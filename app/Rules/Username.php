@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Rules;
 
 use Illuminate\Contracts\Validation\Rule;
@@ -8,15 +9,13 @@ class Username implements Rule
 {
     /**
      * Regex to use when validating usernames.
+     *
+     * Boundary chars allow underscores so Minecraft usernames like "_Notch" or
+     * "Notch_" pass; the body still allows dashes and periods for non-MC admins.
      */
-    public const VALIDATION_REGEX = '/^[a-z0-9]([\w\.-]+)[a-z0-9]$/';
+    public const VALIDATION_REGEX = '/^[a-z0-9_]([\w\.-]+)[a-z0-9_]$/';
 
     /**
-     * Validate that a username contains only the allowed characters and starts/ends
-     * with alphanumeric characters.
-     *
-     * Allowed characters: a-z0-9_-.
-     *
      * @param string $attribute
      */
     public function passes($attribute, $value): bool
@@ -24,13 +23,9 @@ class Username implements Rule
         return preg_match(self::VALIDATION_REGEX, mb_strtolower($value));
     }
 
-    /**
-     * Return a validation message for use when this rule fails.
-     */
     public function message(): string
     {
-        return 'The :attribute must start and end with alpha-numeric characters and
-                contain only letters, numbers, dashes, underscores, and periods.';
+        return 'The :attribute must contain only letters, numbers, dashes, underscores, and periods, and must start and end with a letter, number, or underscore.';
     }
 
     /**

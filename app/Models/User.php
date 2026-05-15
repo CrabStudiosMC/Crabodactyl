@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Pterodactyl\Rules\Username;
@@ -208,14 +209,6 @@ class User extends Model implements
             ->log('sending password reset email');
 
         $this->notify(new ResetPasswordNotification($token));
-    }
-
-    /**
-     * Store the username as a lowercase string.
-     */
-    public function setUsernameAttribute(string $value)
-    {
-        $this->attributes['username'] = mb_strtolower($value);
     }
 
     /**
