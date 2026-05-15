@@ -1,6 +1,8 @@
+// Modified by Crabodactyl.
 import clsx from 'clsx';
 import { useEffect, useMemo, useState } from 'react';
 
+import UptimeDuration from '@/components/server/UptimeDuration';
 import StatBlock from '@/components/server/console/StatBlock';
 import { SocketEvent, SocketRequest } from '@/components/server/events';
 
@@ -108,29 +110,21 @@ const ServerDetailsBlock = ({ className }: { className?: string }) => {
         });
     });
 
+    const animationTimingFunction =
+        'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)';
+
     return (
-        <div className={clsx('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4', className)}>
+        <div className={clsx('grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3', className)}>
             <div
-                className='transform-gpu skeleton-anim-2'
-                style={{
-                    animationDelay: `50ms`,
-                    animationTimingFunction:
-                        'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)',
-                }}
+                className='transform-gpu skeleton-anim-2 col-span-2 sm:col-span-3 lg:col-span-1'
+                style={{ animationDelay: '50ms', animationTimingFunction }}
             >
-                <StatBlock title={'IP Address'} copyOnClick={displayAddress}>
+                <StatBlock title={'IP Address'} copyOnClick={displayAddress} compact>
                     {displayAddress}
                 </StatBlock>
             </div>
-            <div
-                className='transform-gpu skeleton-anim-2'
-                style={{
-                    animationDelay: `75ms`,
-                    animationTimingFunction:
-                        'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)',
-                }}
-            >
-                <StatBlock title={'CPU'}>
+            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '75ms', animationTimingFunction }}>
+                <StatBlock title={'CPU'} compact>
                     {status === 'offline' ? (
                         <span className={'text-zinc-400'}>Offline</span>
                     ) : (
@@ -138,15 +132,8 @@ const ServerDetailsBlock = ({ className }: { className?: string }) => {
                     )}
                 </StatBlock>
             </div>
-            <div
-                className='transform-gpu skeleton-anim-2'
-                style={{
-                    animationDelay: `100ms`,
-                    animationTimingFunction:
-                        'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)',
-                }}
-            >
-                <StatBlock title={'RAM'}>
+            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '100ms', animationTimingFunction }}>
+                <StatBlock title={'RAM'} compact>
                     {status === 'offline' ? (
                         <span className={'text-zinc-400'}>Offline</span>
                     ) : (
@@ -154,16 +141,18 @@ const ServerDetailsBlock = ({ className }: { className?: string }) => {
                     )}
                 </StatBlock>
             </div>
-            <div
-                className='transform-gpu skeleton-anim-2'
-                style={{
-                    animationDelay: `125ms`,
-                    animationTimingFunction:
-                        'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)',
-                }}
-            >
-                <StatBlock title={'Storage'}>
+            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '125ms', animationTimingFunction }}>
+                <StatBlock title={'Storage'} compact>
                     <Limit limit={textLimits.disk}>{bytesToString(stats.disk)}</Limit>
+                </StatBlock>
+            </div>
+            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '150ms', animationTimingFunction }}>
+                <StatBlock title={'Uptime'} compact>
+                    {status === 'offline' || stats.uptime === 0 ? (
+                        <span className={'text-zinc-400'}>Offline</span>
+                    ) : (
+                        <UptimeDuration uptime={stats.uptime} />
+                    )}
                 </StatBlock>
             </div>
         </div>
