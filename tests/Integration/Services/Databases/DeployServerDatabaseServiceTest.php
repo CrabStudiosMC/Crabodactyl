@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Services\Databases;
 
 use Mockery\MockInterface;
@@ -137,6 +138,67 @@ class DeployServerDatabaseServiceTest extends IntegrationTestCase
         ]);
 
         $this->assertInstanceOf(Database::class, $response);
+    }
+
+    /**
+     * Omitting the driver field should default to mysql, not "any". This preserves
+     * deterministic behavior for existing API integrations after a Postgres host
+     * is added to the panel.
+     */
+    public function testOmittedDriverDefaultsToMysql()
+    {
+        $server = $this->createServerModel();
+
+        DatabaseHost::factory()->create(['node_id' => $server->node_id, 'driver' => 'pgsql']);
+
+        $this->expectException(NoSuitableDatabaseHostException::class);
+
+        $this->getService()->handle($server, [
+            'database' => 'something',
+            'remote' => '%',
+        ]);
+    }
+
+    /**
+     * Only hosts matching the requested driver should be considered when one is supplied.
+     */
+    public function testDriverFilterRestrictsHostSelection()
+    {
+        $server = $this->createServerModel();
+
+        DatabaseHost::factory()->create(['node_id' => $server->node_id, 'driver' => 'mysql']);
+        $pgHost = DatabaseHost::factory()->create(['node_id' => $server->node_id, 'driver' => 'pgsql']);
+
+        $this->managementService->expects('create')->with($server, [
+            'database_host_id' => $pgHost->id,
+            'database' => "s{$server->id}_something",
+            'remote' => '%',
+        ])->andReturns(new Database());
+
+        $response = $this->getService()->handle($server, [
+            'database' => 'something',
+            'remote' => '%',
+            'driver' => 'pgsql',
+        ]);
+
+        $this->assertInstanceOf(Database::class, $response);
+    }
+
+    /**
+     * eligibleDriversForServer reports each unique driver present on visible hosts.
+     */
+    public function testEligibleDriversAggregatesDistinctDrivers()
+    {
+        $server = $this->createServerModel();
+
+        DatabaseHost::factory()->create(['node_id' => $server->node_id, 'driver' => 'mysql']);
+        DatabaseHost::factory()->create(['node_id' => $server->node_id, 'driver' => 'pgsql']);
+        DatabaseHost::factory()->create(['node_id' => $server->node_id, 'driver' => 'mysql']);
+
+        $drivers = $this->getService()->eligibleDriversForServer($server);
+
+        sort($drivers);
+        $this->assertSame(['mysql', 'pgsql'], $drivers);
     }
 
     public static function invalidDataProvider(): array

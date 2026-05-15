@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Database, Eye, TrashBin } from '@gravity-ui/icons';
 import { Form, Formik, FormikHelpers } from 'formik';
 import { useState } from 'react';
@@ -43,7 +44,12 @@ const DatabaseRow = ({ database }: Props) => {
     const appendDatabase = ServerContext.useStoreActions((actions) => actions.databases.appendDatabase);
     const removeDatabase = ServerContext.useStoreActions((actions) => actions.databases.removeDatabase);
 
-    const jdbcConnectionString = `jdbc:mysql://${database.username}${database.password ? `:${encodeURIComponent(database.password)}` : ''}@${database.connectionString}/${database.name}`;
+    const jdbcConnectionString =
+        database.driver === 'pgsql'
+            ? `jdbc:postgresql://${database.connectionString}/${database.name}?user=${encodeURIComponent(database.username)}${database.password ? `&password=${encodeURIComponent(database.password)}` : ''}`
+            : `jdbc:mysql://${database.username}${database.password ? `:${encodeURIComponent(database.password)}` : ''}@${database.connectionString}/${database.name}`;
+
+    const driverLabel = database.driver === 'pgsql' ? 'PostgreSQL' : 'MySQL';
 
     const schema = object().shape({
         confirm: string()
@@ -179,9 +185,22 @@ const DatabaseRow = ({ database }: Props) => {
                                 <Database fill='currentColor' className='text-zinc-400 w-4 h-4' />
                             </div>
                             <div className='min-w-0 flex-1'>
-                                <CopyOnClick text={database.name}>
-                                    <h3 className='text-base font-medium text-zinc-100 truncate'>{database.name}</h3>
-                                </CopyOnClick>
+                                <div className='flex items-center gap-2'>
+                                    <CopyOnClick text={database.name}>
+                                        <h3 className='text-base font-medium text-zinc-100 truncate'>
+                                            {database.name}
+                                        </h3>
+                                    </CopyOnClick>
+                                    <span
+                                        className={`text-xs font-medium px-2 py-0.5 rounded border flex-shrink-0 ${
+                                            database.driver === 'pgsql'
+                                                ? 'bg-blue-500/10 border-blue-500/20 text-blue-300'
+                                                : 'bg-[#ffffff08] border-[#ffffff20] text-zinc-300'
+                                        }`}
+                                    >
+                                        {driverLabel}
+                                    </span>
+                                </div>
                             </div>
                         </div>
 

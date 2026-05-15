@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Transformers\Api\Client;
 
 use Pterodactyl\Models\Database;
@@ -41,6 +42,7 @@ class DatabaseTransformer extends BaseClientTransformer
                 'address' => $model->getRelation('host')->host,
                 'port' => $model->getRelation('host')->port,
             ],
+            'driver' => $model->getRelation('host')->driver ?: 'mysql',
             'name' => $model->database,
             'username' => $model->username,
             'connections_from' => $model->remote,

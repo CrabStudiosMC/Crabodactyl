@@ -41,6 +41,7 @@ Route::group([
 
     Route::group(['prefix' => '/databases'], function () {
         Route::get('/', [Wings\DatabaseController::class, 'index']);
+        Route::get('/eligible-drivers', [Wings\DatabaseController::class, 'eligibleDrivers']);
         Route::post('/', [Wings\DatabaseController::class, 'store']);
         Route::post('/{database}/rotate-password', [Wings\DatabaseController::class, 'rotatePassword']);
         Route::delete('/{database}', [Wings\DatabaseController::class, 'delete']);

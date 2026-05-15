@@ -1,47 +1,43 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Databases;
 
 use Pterodactyl\Models\Database;
 use Pterodactyl\Helpers\Utilities;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Contracts\Encryption\Encrypter;
-use Pterodactyl\Extensions\DynamicDatabaseConnection;
-use Pterodactyl\Contracts\Repository\DatabaseRepositoryInterface;
+use Pterodactyl\Extensions\Databases\DatabaseDriverFactory;
 
 class DatabasePasswordService
 {
-    /**
-     * DatabasePasswordService constructor.
-     */
     public function __construct(
         private ConnectionInterface $connection,
-        private DynamicDatabaseConnection $dynamic,
+        private DatabaseDriverFactory $drivers,
         private Encrypter $encrypter,
-        private DatabaseRepositoryInterface $repository,
     ) {
     }
 
     /**
-     * Updates a password for a given database.
+     * Atomically rotates the password on the remote database host and the
+     * encrypted copy stored alongside the Database model.
      *
      * @throws \Throwable
      */
-    public function handle(Database|int $database): string
+    public function handle(Database $database): string
     {
         $password = Utilities::randomStringWithSpecialCharacters(24);
 
         $this->connection->transaction(function () use ($database, $password) {
-            $this->dynamic->set('dynamic', $database->database_host_id);
-
-            $this->repository->withoutFreshModel()->update($database->id, [
+            $database->forceFill([
                 'password' => $this->encrypter->encrypt($password),
-            ]);
+            ])->saveOrFail();
 
-            $this->repository->dropUser($database->username, $database->remote);
-            $this->repository->createUser($database->username, $database->remote, $password, $database->max_connections);
-            $this->repository->assignUserToDatabase($database->database, $database->username, $database->remote);
-            $this->repository->flush();
+            $this->drivers->forHost($database->host)->rotatePassword(
+                $database->username,
+                $database->remote,
+                $password,
+            );
         });
 
         return $password;

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Illuminate\Http\Response;
@@ -37,6 +38,18 @@ class DatabaseController extends ClientApiController
         return $this->fractal->collection($server->databases)
             ->transformWith($this->getTransformer(DatabaseTransformer::class))
             ->toArray();
+    }
+
+    /**
+     * Return the set of database engines (mysql, pgsql) that this server can
+     * provision against right now. Used by the UI to decide whether to show
+     * an engine picker on the create-database form.
+     */
+    public function eligibleDrivers(GetDatabasesRequest $request, Server $server): array
+    {
+        return [
+            'drivers' => $this->deployDatabaseService->eligibleDriversForServer($server),
+        ];
     }
 
     /**

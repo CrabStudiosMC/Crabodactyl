@@ -1,4 +1,5 @@
 {
+    "_comment": "Modified by Crabodactyl.",
     "name": "pyrodactyl-oss/pyrodactyl",
     "description": "Pyrodactyl is the Pterodactyl-based game server panel that's faster, smaller, safer, and more accessible.",
     "license": "Apache-2.0",
@@ -22,6 +23,7 @@
         "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
+        "ext-pdo_pgsql": "*",
         "ext-posix": "*",
         "ext-zip": "*",
         "aws/aws-sdk-php": "~3.324.7",

@@ -1,10 +1,14 @@
+// Modified by Crabodactyl.
 import http from '@/api/http';
 import { getGlobalDaemonType } from '@/api/server/getServer';
+
+export type DatabaseDriver = 'mysql' | 'pgsql';
 
 export interface ServerDatabase {
     id: string;
     name: string;
     username: string;
+    driver: DatabaseDriver;
     connectionString: string;
     allowConnectionsFrom: string;
     password?: string;
@@ -14,6 +18,7 @@ export const rawDataToServerDatabase = (data: any): ServerDatabase => ({
     id: data.id,
     name: data.name,
     username: data.username,
+    driver: (data.driver === 'pgsql' ? 'pgsql' : 'mysql') as DatabaseDriver,
     connectionString: `${data.host.address}:${data.host.port}`,
     allowConnectionsFrom: data.connections_from,
     password: data.relationships.password?.attributes?.password,

@@ -40,6 +40,18 @@ class DatabaseController extends ClientApiController
     }
 
     /**
+     * Return the set of database engines (mysql, pgsql) that this server can
+     * provision against right now. Used by the UI to decide whether to show
+     * an engine picker on the create-database form.
+     */
+    public function eligibleDrivers(GetDatabasesRequest $request, Server $server): array
+    {
+        return [
+            'drivers' => $this->deployDatabaseService->eligibleDriversForServer($server),
+        ];
+    }
+
+    /**
      * Create a new database for the given server and return it.
      *
      * @throws \Throwable

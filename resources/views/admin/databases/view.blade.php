@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -27,14 +28,25 @@
                         <input type="text" id="pName" name="name" class="form-control" value="{{ old('name', $host->name) }}" />
                     </div>
                     <div class="form-group">
+                        <label class="form-label">Engine</label>
+                        <p>
+                            @if($host->driver === 'pgsql')
+                                <span class="label label-info">PostgreSQL</span>
+                            @else
+                                <span class="label label-default">MySQL / MariaDB</span>
+                            @endif
+                        </p>
+                        <p class="text-muted small">The engine cannot be changed after the host is created. Delete this host and re-add it to switch engines.</p>
+                    </div>
+                    <div class="form-group">
                         <label for="pHost" class="form-label">Host</label>
                         <input type="text" id="pHost" name="host" class="form-control" value="{{ old('host', $host->host) }}" />
-                        <p class="text-muted small">The IP address or FQDN that should be used when attempting to connect to this MySQL host <em>from the panel</em> to add new databases.</p>
+                        <p class="text-muted small">The IP address or FQDN the panel uses to connect to this host.</p>
                     </div>
                     <div class="form-group">
                         <label for="pPort" class="form-label">Port</label>
                         <input type="text" id="pPort" name="port" class="form-control" value="{{ old('port', $host->port) }}" />
-                        <p class="text-muted small">The port that MySQL is running on for this host.</p>
+                        <p class="text-muted small">The port the database engine is listening on.</p>
                     </div>
                     <div class="form-group">
                         <label for="pNodeId" class="form-label">Linked Node</label>
@@ -62,15 +74,19 @@
                     <div class="form-group">
                         <label for="pUsername" class="form-label">Username</label>
                         <input type="text" name="username" id="pUsername" class="form-control" value="{{ old('username', $host->username) }}" />
-                        <p class="text-muted small">The username of an account that has enough permissions to create new users and databases on the system.</p>
+                        <p class="text-muted small">An account with permission to create databases and users / roles on this host.</p>
                     </div>
                     <div class="form-group">
                         <label for="pPassword" class="form-label">Password</label>
                         <input type="password" name="password" id="pPassword" class="form-control" />
-                        <p class="text-muted small">The password to the account defined. Leave blank to continue using the assigned password.</p>
+                        <p class="text-muted small">Leave blank to continue using the assigned password.</p>
                     </div>
                     <hr />
-                    <p class="text-danger small text-left">The account defined for this database host <strong>must</strong> have the <code>WITH GRANT OPTION</code> permission. If the defined account does not have this permission requests to create databases <em>will</em> fail. <strong>Do not use the same account details for MySQL that you have defined for this panel.</strong></p>
+                    @if($host->driver === 'pgsql')
+                        <p class="text-danger small text-left">The account defined here <strong>must</strong> have <code>CREATEROLE</code> and <code>CREATEDB</code> attributes (or be a superuser). <strong>Do not reuse the panel's own database credentials.</strong></p>
+                    @else
+                        <p class="text-danger small text-left">The account defined here <strong>must</strong> have the <code>WITH GRANT OPTION</code> permission. <strong>Do not reuse the panel's own database credentials.</strong></p>
+                    @endif
                 </div>
                 <div class="box-footer">
                     {!! csrf_field() !!}

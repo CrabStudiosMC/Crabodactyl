@@ -2,10 +2,12 @@ import { formatDistanceToNow } from 'date-fns';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import { httpErrorToHuman } from '@/api/http';
-import runIntegrityCheck, { IntegrityCheckMode } from '@/api/server/backups/runIntegrityCheck';
 import ActionButton from '@/components/elements/ActionButton';
 import Spinner from '@/components/elements/Spinner';
+
+import { httpErrorToHuman } from '@/api/http';
+import runIntegrityCheck, { IntegrityCheckMode } from '@/api/server/backups/runIntegrityCheck';
+
 import { ServerContext } from '@/state/server';
 
 type LiveState = {
@@ -54,10 +56,11 @@ const BackupIntegrityStatus = () => {
     const uuid = ServerContext.useStoreState((s) => s.server.data!.uuid);
     const initial = ServerContext.useStoreState((s) => s.server.data!.backupIntegrity);
     const [state, setState] = useState<LiveState>(initial);
-    const [running, setRunning] = useState(false);
+    const [runningMode, setRunningMode] = useState<IntegrityCheckMode | null>(null);
+    const running = runningMode !== null;
 
     const run = async (mode: IntegrityCheckMode) => {
-        setRunning(true);
+        setRunningMode(mode);
         try {
             const result = await runIntegrityCheck(uuid, mode);
             setState({
@@ -74,7 +77,7 @@ const BackupIntegrityStatus = () => {
         } catch (error) {
             toast.error(httpErrorToHuman(error));
         } finally {
-            setRunning(false);
+            setRunningMode(null);
         }
     };
 
@@ -90,17 +93,20 @@ const BackupIntegrityStatus = () => {
                     <Badge state={state} />
                 </div>
                 <p className='text-xs text-zinc-400'>{lastCheckedLabel}</p>
-                {state.status === 'error' && state.error && (
-                    <p className='text-xs text-red-400 mt-1'>{state.error}</p>
-                )}
+                {state.status === 'error' && state.error && <p className='text-xs text-red-400 mt-1'>{state.error}</p>}
             </div>
             <div className='flex gap-2'>
                 <ActionButton variant='secondary' onClick={() => run('index')} disabled={running}>
-                    {running && <Spinner size='small' />}
-                    Run quick check
+                    <span className='flex items-center gap-2'>
+                        {runningMode === 'index' && <Spinner size='small' />}
+                        Run quick check
+                    </span>
                 </ActionButton>
                 <ActionButton variant='secondary' onClick={() => run('subset-5')} disabled={running}>
-                    Spot-read 5%
+                    <span className='flex items-center gap-2'>
+                        {runningMode === 'subset-5' && <Spinner size='small' />}
+                        Spot-read 5%
+                    </span>
                 </ActionButton>
             </div>
         </div>

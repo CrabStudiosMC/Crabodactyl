@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Databases;
 
 use Webmozart\Assert\Assert;
@@ -40,6 +41,7 @@ class StoreDatabaseRequest extends ClientApiRequest implements ClientPermissions
                 }),
             ],
             'remote' => Database::getRulesForField('remote'),
+            'driver' => 'sometimes|nullable|string|in:mysql,pgsql',
         ];
     }
 

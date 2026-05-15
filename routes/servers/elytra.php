@@ -40,6 +40,7 @@ Route::group([
 
     Route::group(['prefix' => '/databases'], function () {
         Route::get('/', [Elytra\DatabaseController::class, 'index']);
+        Route::get('/eligible-drivers', [Elytra\DatabaseController::class, 'eligibleDrivers']);
         Route::post('/', [Elytra\DatabaseController::class, 'store']);
         Route::post('/{database}/rotate-password', [Elytra\DatabaseController::class, 'rotatePassword']);
         Route::delete('/{database}', [Elytra\DatabaseController::class, 'delete']);
@@ -116,7 +117,7 @@ Route::group([
         Route::post('/{backup}/lock', [Elytra\BackupsController::class, 'toggleLock']);
         Route::delete('/{backup}', [Elytra\BackupsController::class, 'destroy']);
         Route::post('/integrity-check', [Elytra\BackupsController::class, 'runIntegrityCheck'])
-            ->middleware('throttle:3,60');
+            ->middleware('throttle:5,5');
     });
 
     Route::group(['prefix' => '/startup'], function () {

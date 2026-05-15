@@ -1,7 +1,8 @@
+// Modified by Crabodactyl.
 import { Database } from '@gravity-ui/icons';
 import { Form, Formik, FormikHelpers } from 'formik';
 import { For } from 'million/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { object, string } from 'yup';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
@@ -11,12 +12,13 @@ import Field from '@/components/elements/Field';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import Modal from '@/components/elements/Modal';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
-import { PageListContainer, PageListItem } from '@/components/elements/pages/PageList';
+import { PageListContainer } from '@/components/elements/pages/PageList';
 import DatabaseRow from '@/components/server/databases/DatabaseRow';
 
 import { httpErrorToHuman } from '@/api/http';
 import createServerDatabase from '@/api/server/databases/createServerDatabase';
-import getServerDatabases from '@/api/server/databases/getServerDatabases';
+import getEligibleDrivers from '@/api/server/databases/getEligibleDrivers';
+import getServerDatabases, { DatabaseDriver } from '@/api/server/databases/getServerDatabases';
 
 import { ServerContext } from '@/state/server';
 
@@ -26,6 +28,7 @@ import useFlash from '@/plugins/useFlash';
 interface DatabaseValues {
     databaseName: string;
     connectionsFrom: string;
+    driver: DatabaseDriver;
 }
 
 const databaseSchema = object().shape({
@@ -38,7 +41,10 @@ const databaseSchema = object().shape({
             'Database name should only contain alphanumeric characters, underscores, dashes, and/or periods.',
         ),
     connectionsFrom: string().matches(/^[\w\-/.%:]+$/, 'A valid host address must be provided.'),
+    driver: string().oneOf(['mysql', 'pgsql']).required(),
 });
+
+const driverLabel = (driver: DatabaseDriver): string => (driver === 'pgsql' ? 'PostgreSQL' : 'MySQL / MariaDB');
 
 const DatabasesContainer = () => {
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
@@ -47,16 +53,26 @@ const DatabasesContainer = () => {
     const { addError, clearFlashes } = useFlash();
     const [loading, setLoading] = useState(true);
     const [createModalVisible, setCreateModalVisible] = useState(false);
+    const [eligibleDrivers, setEligibleDrivers] = useState<DatabaseDriver[]>([]);
 
     const databases = useDeepMemoize(ServerContext.useStoreState((state) => state.databases.data));
     const setDatabases = ServerContext.useStoreActions((state) => state.databases.setDatabases);
     const appendDatabase = ServerContext.useStoreActions((actions) => actions.databases.appendDatabase);
 
+    // Prefer mysql when it's available so the picker default matches the API default.
+    const defaultDriver: DatabaseDriver = useMemo(
+        () => (eligibleDrivers.includes('mysql') ? 'mysql' : (eligibleDrivers[0] ?? 'mysql')),
+        [eligibleDrivers],
+    );
+
     const submitDatabase = (values: DatabaseValues, { setSubmitting, resetForm }: FormikHelpers<DatabaseValues>) => {
         clearFlashes('database:create');
         createServerDatabase(uuid, {
             databaseName: values.databaseName,
-            connectionsFrom: values.connectionsFrom || '%',
+            // Postgres can't enforce per-user host restrictions at the SQL level, so the
+            // value is irrelevant there. Persist '%' to match how MySQL hosts default.
+            connectionsFrom: values.driver === 'pgsql' ? '%' : values.connectionsFrom || '%',
+            driver: values.driver,
         })
             .then((database) => {
                 resetForm();
@@ -81,6 +97,10 @@ const DatabasesContainer = () => {
                 addError({ key: 'databases', message: httpErrorToHuman(error) });
             })
             .then(() => setLoading(false));
+
+        getEligibleDrivers(uuid)
+            .then((drivers) => setEligibleDrivers(drivers.length ? drivers : ['mysql']))
+            .catch((error) => console.error(error));
     }, []);
 
     return (
@@ -115,17 +135,18 @@ const DatabasesContainer = () => {
                 }
             >
                 <p className='text-sm text-neutral-400 leading-relaxed'>
-                    Create and manage MySQL databases for your server. Configure database access, manage users, and view
-                    connection details.
+                    Create and manage databases for your server. Configure access, manage users, and view connection
+                    details.
                 </p>
             </MainPageHeader>
 
             <Formik
                 onSubmit={submitDatabase}
-                initialValues={{ databaseName: '', connectionsFrom: '' }}
+                enableReinitialize
+                initialValues={{ databaseName: '', connectionsFrom: '', driver: defaultDriver }}
                 validationSchema={databaseSchema}
             >
-                {({ isSubmitting, resetForm }) => (
+                {({ isSubmitting, resetForm, values, setFieldValue }) => (
                     <Modal
                         visible={createModalVisible}
                         dismissable={!isSubmitting}
@@ -139,6 +160,27 @@ const DatabasesContainer = () => {
                         <div className='flex flex-col'>
                             <FlashMessageRender byKey={'database:create'} />
                             <Form>
+                                {eligibleDrivers.length > 1 && (
+                                    <div className='mb-6'>
+                                        <label className='block text-sm text-zinc-300 mb-2'>Database Type</label>
+                                        <div className='flex gap-2'>
+                                            {eligibleDrivers.map((d) => (
+                                                <button
+                                                    key={d}
+                                                    type='button'
+                                                    onClick={() => setFieldValue('driver', d)}
+                                                    className={`cursor-pointer px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                                                        values.driver === d
+                                                            ? 'bg-brand/20 border-brand text-zinc-100'
+                                                            : 'bg-[#ffffff08] border-[#ffffff20] text-zinc-300 hover:border-[#ffffff40]'
+                                                    }`}
+                                                >
+                                                    {driverLabel(d)}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                                 <Field
                                     type={'string'}
                                     id={'database_name'}
@@ -146,17 +188,24 @@ const DatabasesContainer = () => {
                                     label={'Database Name'}
                                     description={'A descriptive name for your database instance.'}
                                 />
-                                <div className={`mt-6`}>
-                                    <Field
-                                        type={'string'}
-                                        id={'connections_from'}
-                                        name={'connectionsFrom'}
-                                        label={'Connections From'}
-                                        description={
-                                            'Where connections should be allowed from. Leave blank to allow connections from anywhere.'
-                                        }
-                                    />
-                                </div>
+                                {values.driver === 'pgsql' ? (
+                                    <p className='mt-6 text-xs text-zinc-400 leading-relaxed'>
+                                        Postgres host access is managed by the server administrator via{' '}
+                                        <code>pg_hba.conf</code> and isn&apos;t restricted per user from this panel.
+                                    </p>
+                                ) : (
+                                    <div className={`mt-6`}>
+                                        <Field
+                                            type={'string'}
+                                            id={'connections_from'}
+                                            name={'connectionsFrom'}
+                                            label={'Connections From'}
+                                            description={
+                                                'Where connections should be allowed from. Leave blank to allow connections from anywhere.'
+                                            }
+                                        />
+                                    </div>
+                                )}
                                 <div className={`flex gap-3 justify-end my-6`}>
                                     <ActionButton variant='primary' type={'submit'}>
                                         Create Database
@@ -175,7 +224,7 @@ const DatabasesContainer = () => {
             ) : databases.length > 0 ? (
                 <PageListContainer data-pyro-databases>
                     <For each={databases} memo>
-                        {(database, index) => <DatabaseRow key={database.id} database={database} />}
+                        {(database) => <DatabaseRow key={database.id} database={database} />}
                     </For>
                 </PageListContainer>
             ) : (

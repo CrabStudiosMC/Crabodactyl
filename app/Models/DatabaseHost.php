@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 /**
  * @property int $id
  * @property string $name
+ * @property string $driver
  * @property string $host
  * @property int $port
  * @property string $username
@@ -20,6 +22,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  */
 class DatabaseHost extends Model
 {
+    public const DRIVER_MYSQL = 'mysql';
+    public const DRIVER_PGSQL = 'pgsql';
+
+    public const SUPPORTED_DRIVERS = [
+        self::DRIVER_MYSQL,
+        self::DRIVER_PGSQL,
+    ];
+
     /** @use HasFactory<\Database\Factories\DatabaseHostFactory> */
     use HasFactory;
 
@@ -46,6 +56,7 @@ class DatabaseHost extends Model
      */
     protected $fillable = [
         'name',
+        'driver',
         'host',
         'port',
         'username',
@@ -68,6 +79,7 @@ class DatabaseHost extends Model
      */
     public static array $validationRules = [
         'name' => 'required|string|max:191',
+        'driver' => 'sometimes|required|string|in:mysql,pgsql',
         'host' => 'required|string|regex:/^[\w\-\.]+$/',
         'port' => 'required|numeric|between:1,65535',
         'username' => 'required|string|max:32',

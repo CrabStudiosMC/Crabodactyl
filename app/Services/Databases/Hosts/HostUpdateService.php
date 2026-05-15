@@ -1,23 +1,19 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Databases\Hosts;
 
 use Pterodactyl\Models\DatabaseHost;
-use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Contracts\Encryption\Encrypter;
-use Pterodactyl\Extensions\DynamicDatabaseConnection;
+use Pterodactyl\Extensions\Databases\DatabaseDriverFactory;
 use Pterodactyl\Contracts\Repository\DatabaseHostRepositoryInterface;
 
 class HostUpdateService
 {
-    /**
-     * HostUpdateService constructor.
-     */
     public function __construct(
         private ConnectionInterface $connection,
-        private DatabaseManager $databaseManager,
-        private DynamicDatabaseConnection $dynamic,
+        private DatabaseDriverFactory $drivers,
         private Encrypter $encrypter,
         private DatabaseHostRepositoryInterface $repository,
     ) {
@@ -25,6 +21,10 @@ class HostUpdateService
 
     /**
      * Update a database host and persist to the database.
+     *
+     * The driver is intentionally not updatable: changing the engine on a host
+     * that has provisioned databases is destructive (the existing logins live on
+     * the old engine). Admins must delete + re-add to switch engine.
      *
      * @throws \Throwable
      */
@@ -36,10 +36,11 @@ class HostUpdateService
             unset($data['password']);
         }
 
+        unset($data['driver']);
+
         return $this->connection->transaction(function () use ($data, $hostId) {
             $host = $this->repository->update($hostId, $data);
-            $this->dynamic->set('dynamic', $host);
-            $this->databaseManager->connection('dynamic')->select('SELECT 1 FROM dual');
+            $this->drivers->forHost($host)->testConnection();
 
             return $host;
         });

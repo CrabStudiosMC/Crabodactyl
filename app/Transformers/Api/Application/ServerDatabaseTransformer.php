@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Transformers\Api\Application;
 
 use Pterodactyl\Models\Database;
@@ -36,10 +37,13 @@ class ServerDatabaseTransformer extends BaseTransformer
      */
     public function transform(Database $model): array
     {
+        $model->loadMissing('host');
+
         return [
             'id' => $model->id,
             'server' => $model->server_id,
             'host' => $model->database_host_id,
+            'driver' => $model->getRelation('host')?->driver ?: 'mysql',
             'database' => $model->database,
             'username' => $model->username,
             'remote' => $model->remote,

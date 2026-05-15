@@ -1,15 +1,14 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Databases;
 
-use Exception;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Database;
 use Pterodactyl\Helpers\Utilities;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Contracts\Encryption\Encrypter;
-use Pterodactyl\Extensions\DynamicDatabaseConnection;
-use Pterodactyl\Repositories\Eloquent\DatabaseRepository;
+use Pterodactyl\Extensions\Databases\DatabaseDriverFactory;
 use Pterodactyl\Exceptions\Repository\DuplicateDatabaseNameException;
 use Pterodactyl\Exceptions\Service\Database\TooManyDatabasesException;
 use Pterodactyl\Exceptions\Service\Database\DatabaseClientFeatureNotEnabledException;
@@ -34,9 +33,8 @@ class DatabaseManagementService
 
     public function __construct(
         protected ConnectionInterface $connection,
-        protected DynamicDatabaseConnection $dynamic,
+        protected DatabaseDriverFactory $drivers,
         protected Encrypter $encrypter,
-        protected DatabaseRepository $repository,
     ) {}
 
     /**
@@ -104,27 +102,26 @@ class DatabaseManagementService
         try {
             return $this->connection->transaction(function () use ($data, &$database) {
                 $database = $this->createModel($data);
+                $driver = $this->drivers->forHost($database->host);
 
-                $this->dynamic->set('dynamic', $data['database_host_id']);
-
-                $this->repository->createDatabase($database->database);
-                $this->repository->createUser(
+                $driver->provisionDatabase(
+                    $database->database,
                     $database->username,
-                    $database->remote,
                     $this->encrypter->decrypt($database->password),
-                    $database->max_connections
+                    $database->remote,
+                    $database->max_connections,
                 );
-                $this->repository->assignUserToDatabase($database->database, $database->username, $database->remote);
-                $this->repository->flush();
 
                 return $database;
             });
         } catch (\Exception $exception) {
             try {
                 if ($database instanceof Database) {
-                    $this->repository->dropDatabase($database->database);
-                    $this->repository->dropUser($database->username, $database->remote);
-                    $this->repository->flush();
+                    $this->drivers->forHost($database->host)->dropDatabase(
+                        $database->database,
+                        $database->username,
+                        $database->remote,
+                    );
                 }
             } catch (\Exception $deletionException) {
                 // Do nothing here. We've already encountered an issue before this point so no
@@ -142,11 +139,11 @@ class DatabaseManagementService
      */
     public function delete(Database $database): ?bool
     {
-        $this->dynamic->set('dynamic', $database->database_host_id);
-
-        $this->repository->dropDatabase($database->database);
-        $this->repository->dropUser($database->username, $database->remote);
-        $this->repository->flush();
+        $this->drivers->forHost($database->host)->dropDatabase(
+            $database->database,
+            $database->username,
+            $database->remote,
+        );
 
         return $database->delete();
     }
@@ -171,6 +168,7 @@ class DatabaseManagementService
 
         $database = (new Database())->forceFill($data);
         $database->saveOrFail();
+        $database->load('host');
 
         return $database;
     }
