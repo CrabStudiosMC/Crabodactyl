@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import http, { FractalResponseData, FractalResponseList } from '@/api/http';
 import { ServerEggVariable, ServerStatus } from '@/api/server/types';
 import { rawDataToServerAllocation, rawDataToServerEggVariable } from '@/api/transformers';
@@ -50,6 +51,12 @@ export interface Server {
     allocations: Allocation[];
     egg: string;
     daemonType: string;
+    backupIntegrity: {
+        status: 'ok' | 'error' | null;
+        mode: string | null;
+        checkedAt: string | null;
+        error: string | null;
+    };
 }
 
 export const rawDataToServerObject = ({ attributes: data }: FractalResponseData): Server => ({
@@ -79,6 +86,12 @@ export const rawDataToServerObject = ({ attributes: data }: FractalResponseData)
     ),
     egg: data.egg,
     daemonType: data.daemonType,
+    backupIntegrity: {
+        status: data.backup_integrity?.status ?? null,
+        mode: data.backup_integrity?.mode ?? null,
+        checkedAt: data.backup_integrity?.checked_at ?? null,
+        error: data.backup_integrity?.error ?? null,
+    },
 });
 
 export default async (uuid: string): Promise<[Server, string[]]> => {

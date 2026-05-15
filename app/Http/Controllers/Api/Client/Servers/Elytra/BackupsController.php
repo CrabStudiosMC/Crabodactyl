@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Illuminate\Http\Request;
@@ -11,6 +12,7 @@ use Pterodactyl\Models\Permission;
 use PragmaRX\Google2FA\Google2FA;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Auth\Access\AuthorizationException;
+use Pterodactyl\Repositories\Wings\DaemonBackupRepository;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Services\Backups\DownloadLinkService;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
@@ -28,6 +30,7 @@ class BackupsController extends ClientApiController
         private DownloadLinkService $downloadLinkService,
         private BackupTransformer $transformer,
         private Google2FA $google2FA,
+        private DaemonBackupRepository $daemonBackupRepository,
     ) {
         parent::__construct();
     }
@@ -435,5 +438,37 @@ class BackupsController extends ClientApiController
             'job_count' => count($jobIds),
             'backup_count' => count($backupUuids),
         ]);
+    }
+
+    /**
+     * Ask the daemon to run a rustic integrity check against this server's
+     * repositories now. Returns the daemon's immediate result; the daemon
+     * will also have asynchronously POSTed the same result to the panel's
+     * remote callback so the persisted status reflects the new state.
+     */
+    public function runIntegrityCheck(Request $request, Server $server): JsonResponse
+    {
+        if (!$request->user()->can(Permission::ACTION_BACKUP_READ, $server)) {
+            throw new AuthorizationException();
+        }
+
+        $mode = $request->input('mode', 'index');
+        if (!in_array($mode, ['index', 'subset-5', 'full'], true)) {
+            throw new BadRequestHttpException('Invalid integrity check mode.');
+        }
+
+        $response = $this->daemonBackupRepository
+            ->setServer($server)
+            ->triggerIntegrityCheck($mode);
+
+        $payload = json_decode($response->getBody()->getContents(), true) ?: [];
+
+        Activity::event('backup:integrity-check')
+            ->subject($server)
+            ->property('mode', $mode)
+            ->property('status', $payload['status'] ?? 'unknown')
+            ->log();
+
+        return new JsonResponse($payload);
     }
 }

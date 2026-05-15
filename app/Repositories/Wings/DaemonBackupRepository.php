@@ -94,4 +94,25 @@ class DaemonBackupRepository extends DaemonRepository
             throw new DaemonConnectionException($exception);
         }
     }
+
+    /**
+     * Asks the daemon to run a rustic integrity check against the server's
+     * configured backup repositories. Mode is one of "index" (fast),
+     * "subset-5" (sample 5%), or "full".
+     *
+     * @throws DaemonConnectionException
+     */
+    public function triggerIntegrityCheck(string $mode = 'index'): ResponseInterface
+    {
+        Assert::isInstanceOf($this->server, Server::class);
+
+        try {
+            return $this->getHttpClient()->post(
+                sprintf('/api/servers/%s/backup/integrity-check', $this->server->uuid),
+                ['json' => ['mode' => $mode]]
+            );
+        } catch (TransferException $exception) {
+            throw new DaemonConnectionException($exception);
+        }
+    }
 }

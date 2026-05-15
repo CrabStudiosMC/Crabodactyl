@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Api\Client\Servers;
@@ -114,6 +115,8 @@ Route::group([
         Route::post('/{backup}/rename', [Elytra\BackupsController::class, 'rename']);
         Route::post('/{backup}/lock', [Elytra\BackupsController::class, 'toggleLock']);
         Route::delete('/{backup}', [Elytra\BackupsController::class, 'destroy']);
+        Route::post('/integrity-check', [Elytra\BackupsController::class, 'runIntegrityCheck'])
+            ->middleware('throttle:3,60');
     });
 
     Route::group(['prefix' => '/startup'], function () {

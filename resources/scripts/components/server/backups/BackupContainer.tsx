@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { ArrowDownToLine } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { Form, Formik, Field as FormikField, FormikHelpers, useFormikContext } from 'formik';
@@ -33,6 +34,7 @@ import { ServerContext } from '@/state/server';
 import useFlash from '@/plugins/useFlash';
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
 
+import BackupIntegrityStatus from './BackupIntegrityStatus';
 import { useUnifiedBackups } from './useUnifiedBackups';
 
 const BackupItemElytra = lazy(() => import('./elytra/BackupItem'));
@@ -656,6 +658,8 @@ const BackupContainer = () => {
                     </div>
                 </Modal>
             )}
+
+            {daemonType === 'elytra' && <BackupIntegrityStatus />}
 
             {backups.length === 0 ? (
                 <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>

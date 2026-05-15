@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Transformers\Api\Client;
 
 use Pterodactyl\Models\Egg;
@@ -81,6 +82,12 @@ class ServerTransformer extends BaseClientTransformer
             'is_transferring' => !is_null($server->transfer),
             'daemon_type' => $server->node->daemonType,
             'backup_disk' => $server->node->backupDisk,
+            'backup_integrity' => [
+                'status' => $server->backup_integrity_status,
+                'mode' => $server->backup_integrity_mode,
+                'checked_at' => optional($server->backup_integrity_checked_at)->toIso8601String(),
+                'error' => $server->backup_integrity_error,
+            ],
         ];
     }
 

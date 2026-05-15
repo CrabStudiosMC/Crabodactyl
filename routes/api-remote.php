@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Api\Remote\ActivityProcessingController;
 use Pterodactyl\Http\Controllers\Api\Remote\RusticConfigController;
@@ -27,6 +28,7 @@ Route::group(['prefix' => '/servers/{uuid}'], function () {
 
     Route::get('/rustic-config', [RusticConfigController::class, 'show']);
     Route::post('/backup-sizes', [BackupSizeController::class, 'update']);
+    Route::post('/backup-integrity', [Backups\BackupIntegrityStatusController::class, 'update']);
 
     Route::get('/transfer/failure', [ServerTransferController::class, 'failure']);
     Route::get('/transfer/success', [ServerTransferController::class, 'success']);
