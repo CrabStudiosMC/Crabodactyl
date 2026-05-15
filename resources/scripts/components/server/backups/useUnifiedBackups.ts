@@ -1,12 +1,13 @@
+// Modified by Crabodactyl.
 import { useCallback, useContext } from 'react';
 
+import { getGlobalDaemonType } from '@/api/server/getServer';
 import getServerBackups from '@/api/swr/getServerBackups';
 
 import { ServerContext } from '@/state/server';
 
 import { LiveProgressContext } from './BackupContainer';
 import { UnifiedBackup } from './BackupItem';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 
 export const useUnifiedBackups = () => {
     const { data: backups, error, isValidating, mutate } = getServerBackups();
@@ -57,7 +58,9 @@ export const useUnifiedBackups = () => {
     const renameBackup = useCallback(
         async (backupUuid: string, newName: string) => {
             const http = (await import('@/api/http')).default;
-            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/${backupUuid}/rename`, { name: newName });
+            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/${backupUuid}/rename`, {
+                name: newName,
+            });
             mutate();
         },
         [uuid, mutate],

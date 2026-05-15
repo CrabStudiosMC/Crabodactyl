@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Form, Formik, FormikHelpers } from 'formik';
 import { join } from 'pathe';
 import { useContext, useEffect, useState } from 'react';
@@ -108,7 +109,11 @@ const NewDirectoryButton = () => {
     return (
         <>
             <NewDirectoryDialog open={open} onClose={setOpen.bind(this, false)} />
-            <ActionButton variant='secondary' onClick={setOpen.bind(this, true)}>
+            <ActionButton
+                variant='secondary'
+                onClick={setOpen.bind(this, true)}
+                className='bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:text-white'
+            >
                 New Folder
             </ActionButton>
         </>

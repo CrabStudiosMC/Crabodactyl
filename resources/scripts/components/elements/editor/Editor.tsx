@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
@@ -31,7 +32,10 @@ import {
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
+import { propertiesLanguage } from './properties';
 import { ayuMirageHighlightStyle, ayuMirageTheme } from './theme';
+
+const PROPERTIES_EXTENSIONS = new Set(['properties', 'ini', 'in']);
 
 function findLanguageByFilename(filename: string): LanguageDescription | undefined {
     const language = LanguageDescription.matchFilename(languages, filename);
@@ -42,8 +46,21 @@ function findLanguageByFilename(filename: string): LanguageDescription | undefin
     return undefined;
 }
 
+/**
+ * Override certain language loaders with our own implementations when the
+ * stock one from `@codemirror/language-data` produces unstyled tokens against
+ * our theme. For `.properties` files specifically the legacy mode emits
+ * tokens that don't line up with the theme's highlight style.
+ */
+function loadLanguageSupport(language: LanguageDescription) {
+    const ext = language.extensions ?? [];
+    if (ext.some((e) => PROPERTIES_EXTENSIONS.has(e))) {
+        return Promise.resolve(propertiesLanguage);
+    }
+    return language.load();
+}
+
 const defaultExtensions: Extension = [
-    // Ayu Mirage
     ayuMirageTheme,
     syntaxHighlighting(ayuMirageHighlightStyle),
 
@@ -158,7 +175,7 @@ export default function Editor(props: EditorProps) {
             return;
         }
 
-        void language.load().then((support) => {
+        void loadLanguageSupport(language).then((support) => {
             setLanguageSupport(support);
         });
 

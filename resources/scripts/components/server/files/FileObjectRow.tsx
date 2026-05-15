@@ -1,8 +1,9 @@
+// Modified by Crabodactyl.
 import { encodePathSegments } from '@/helpers';
-import { File, FolderOpenFill } from '@gravity-ui/icons';
+import { EllipsisVertical, File, FolderOpenFill } from '@gravity-ui/icons';
 import { differenceInHours, format, formatDistanceToNow } from 'date-fns';
 import { join } from 'pathe';
-import { ReactNode, memo } from 'react';
+import { ReactNode, memo, useRef } from 'react';
 import isEqual from 'react-fast-compare';
 import { NavLink } from 'react-router-dom';
 
@@ -41,38 +42,85 @@ function Clickable({ file, children }: { file: FileObject; children: ReactNode }
 
 const MemoizedClickable = memo(Clickable, isEqual);
 
-const FileObjectRow = ({ file }: { file: FileObject }) => (
-    <ContextMenu>
-        <ContextMenuTrigger asChild>
-            <div className={styles.file_row} key={file.name}>
-                <SelectFileCheckbox name={file.name} />
-                <MemoizedClickable file={file}>
-                    <div className={`flex-none text-zinc-400 mr-4 text-lg pl-3 mb-0.5`}>
-                        {file.isFile ? (
-                            <div>
-                                <File width={22} height={22} />
-                            </div>
-                        ) : (
-                            <div>
-                                <FolderOpenFill width={22} height={22} />
+const FileObjectRow = ({
+    file,
+    isFirst = false,
+    isLast = false,
+}: {
+    file: FileObject;
+    isFirst?: boolean;
+    isLast?: boolean;
+}) => {
+    const rowRef = useRef<HTMLDivElement>(null);
+
+    const openMenuFromButton = (e: React.MouseEvent) => {
+        // Reuse the existing right-click ContextMenu by synthetically firing
+        // a contextmenu event on the row trigger, so we don't have to duplicate
+        // the menu items in a second DropdownMenu.
+        e.preventDefault();
+        e.stopPropagation();
+        const target = rowRef.current;
+        if (!target) return;
+        target.dispatchEvent(
+            new MouseEvent('contextmenu', {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                button: 2,
+                clientX: e.clientX,
+                clientY: e.clientY,
+            }),
+        );
+    };
+
+    const cornerClass = [isFirst ? 'rounded-t-md' : '', isLast ? 'rounded-b-md' : ''].filter(Boolean).join(' ');
+
+    return (
+        <ContextMenu>
+            <ContextMenuTrigger asChild>
+                <div ref={rowRef} className={`${styles.file_row} ${cornerClass}`} key={file.name}>
+                    <SelectFileCheckbox name={file.name} />
+                    <MemoizedClickable file={file}>
+                        <div className={`flex-none text-zinc-400 mr-4 text-lg pl-3 mb-0.5`}>
+                            {file.isFile ? (
+                                <div>
+                                    <File width={22} height={22} />
+                                </div>
+                            ) : (
+                                <div>
+                                    <FolderOpenFill width={22} height={22} />
+                                </div>
+                            )}
+                        </div>
+                        <div className='flex-1 truncate font-bold text-sm'>{file.name}</div>
+                        {file.isFile && (
+                            <div className='w-1/6 text-right mr-4 hidden sm:block text-xs'>
+                                {bytesToString(file.size)}
                             </div>
                         )}
-                    </div>
-                    <div className='flex-1 truncate font-bold text-sm'>{file.name}</div>
-                    {file.isFile && (
-                        <div className='w-1/6 text-right mr-4 hidden sm:block text-xs'>{bytesToString(file.size)}</div>
-                    )}
-                    <div className='w-1/5 text-right mr-4 hidden md:block text-xs' title={file.modifiedAt.toString()}>
-                        {Math.abs(differenceInHours(file.modifiedAt, new Date())) > 48
-                            ? format(file.modifiedAt, 'MMM do, yyyy h:mma')
-                            : formatDistanceToNow(file.modifiedAt, { addSuffix: true })}
-                    </div>
-                </MemoizedClickable>
-            </div>
-        </ContextMenuTrigger>
-        <FileDropdownMenu file={file} />
-    </ContextMenu>
-);
+                        <div
+                            className='w-1/5 text-right mr-4 hidden md:block text-xs'
+                            title={file.modifiedAt.toString()}
+                        >
+                            {Math.abs(differenceInHours(file.modifiedAt, new Date())) > 48
+                                ? format(file.modifiedAt, 'MMM do, yyyy h:mma')
+                                : formatDistanceToNow(file.modifiedAt, { addSuffix: true })}
+                        </div>
+                    </MemoizedClickable>
+                    <button
+                        type='button'
+                        onClick={openMenuFromButton}
+                        aria-label='File options'
+                        className='flex-none mr-2 ml-1 p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-[#ffffff15] transition-colors cursor-pointer'
+                    >
+                        <EllipsisVertical width={16} height={16} />
+                    </button>
+                </div>
+            </ContextMenuTrigger>
+            <FileDropdownMenu file={file} />
+        </ContextMenu>
+    );
+};
 
 export default memo(FileObjectRow, (prevProps, nextProps) => {
     /* eslint-disable @typescript-eslint/no-unused-vars */

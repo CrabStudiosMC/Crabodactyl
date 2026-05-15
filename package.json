@@ -1,4 +1,5 @@
 {
+    "_comment": "Modified by Crabodactyl.",
     "name": "pyrodactyl",
     "version": "canary",
     "buildNumber": "30",
@@ -9,8 +10,11 @@
     "dependencies": {
         "@codemirror/autocomplete": "^6.18.6",
         "@codemirror/commands": "^6.8.1",
+        "@codemirror/lang-json": "^6.0.2",
+        "@codemirror/lang-yaml": "^6.1.3",
         "@codemirror/language": "^6.11.2",
         "@codemirror/language-data": "^6.5.1",
+        "@codemirror/legacy-modes": "^6.5.3",
         "@codemirror/lint": "^6.8.5",
         "@codemirror/search": "^6.5.11",
         "@codemirror/state": "^6.5.2",
@@ -30,6 +34,7 @@
         "@radix-ui/react-switch": "^1.2.5",
         "@radix-ui/react-tabs": "^1.1.12",
         "@radix-ui/react-tooltip": "^1.2.7",
+        "@replit/codemirror-indentation-markers": "^6.5.3",
         "@tailwindcss/postcss": "^4.1.11",
         "@tanstack/react-virtual": "^3.13.12",
         "@xterm/addon-fit": "^0.10.0",
@@ -55,6 +60,8 @@
         "laravel-vite-plugin": "^2.0.0",
         "million": "^3.1.11",
         "motion": "^12.23.12",
+        "overlayscrollbars": "^2.16.0",
+        "overlayscrollbars-react": "^0.5.6",
         "pathe": "^2.0.3",
         "qrcode.react": "^4.2.0",
         "radix-ui": "^1.4.2",
@@ -63,6 +70,7 @@
         "react-dom": "^19.1.1",
         "react-fast-compare": "^3.2.2",
         "react-router-dom": "^7.7.1",
+        "smol-toml": "^1.6.1",
         "sockette": "^2.0.6",
         "sonner": "^2.0.7",
         "styled-components": "^6.1.19",
@@ -73,6 +81,7 @@
         "typescript-eslint": "^8.39.0",
         "uuid": "^11.1.0",
         "vite": "^7.0.6",
+        "yaml": "^2.9.0",
         "yup": "^1.7.0"
     },
     "devDependencies": {

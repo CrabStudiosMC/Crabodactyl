@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { forwardRef } from 'react';
 
 interface ActionButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -15,7 +16,7 @@ const ActionButton = forwardRef<HTMLButtonElement, ActionButtonProps>(
             primary: 'bg-brand text-white hover:bg-brand/80 active:bg-brand/90 border border-brand/20',
             secondary:
                 'bg-[#ffffff11] text-[#ffffff88] hover:bg-[#ffffff23] hover:text-[#ffffff] border border-[#ffffff12]',
-            danger: 'bg-brand/20 text-red-400 hover:bg-brand/30 hover:text-red-300 border border-brand/40 hover:border-brand/60',
+            danger: 'bg-red-500/15 text-red-300 hover:bg-red-500/25 hover:text-red-200 border border-red-500/40 hover:border-red-500/60',
         };
 
         const sizeClasses = {
