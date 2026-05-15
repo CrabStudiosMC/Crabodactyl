@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { forwardRef, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 
@@ -77,10 +78,10 @@ const ServerSidebarNavItem = forwardRef<HTMLAnchorElement, ServerSidebarNavItemP
                 to={to}
                 end={end}
                 onClick={onClick}
-                className='flex flex-row items-center transition-colors duration-200 hover:bg-[#ffffff11] rounded-md'
+                className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
             >
-                {Icon && <Icon className='ml-3' width={22} height={22} fill='currentColor' />}
-                <p>{name}</p>
+                {Icon && <Icon width={22} height={22} fill='currentColor' />}
+                <p className='pyro-sidebar-collapse-hide'>{name}</p>
             </NavLink>
         );
 

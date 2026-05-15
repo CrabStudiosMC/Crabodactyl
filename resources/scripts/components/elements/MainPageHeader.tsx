@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import clsx from 'clsx';
 import { JSX } from 'react';
 import styled from 'styled-components';
@@ -9,6 +10,7 @@ interface MainPageHeaderProps {
     direction?: 'row' | 'column';
     titleChildren?: JSX.Element;
     title?: string;
+    subtitle?: React.ReactNode;
     headChildren?: JSX.Element;
 }
 
@@ -17,6 +19,7 @@ export const MainPageHeader: React.FC<MainPageHeaderProps> = ({
     headChildren,
     titleChildren,
     title,
+    subtitle,
     direction = 'row',
 }) => {
     return (
@@ -31,11 +34,14 @@ export const MainPageHeader: React.FC<MainPageHeaderProps> = ({
                     'gap-4',
                 )}
             >
-                <div className='flex items-center gap-4 min-w-0 flex-wrap flex-1'>
-                    <h1 className=' text-2xl sm:text-3xl md:text-4xl lg:text-[52px] font-extrabold leading-[98%] tracking-[-0.02em] sm:tracking-[-0.06em] md:tracking-[-0.14rem] break-words'>
-                        {title}
-                    </h1>
-                    <div className=''>{headChildren}</div>
+                <div className='min-w-0 flex-1'>
+                    <div className='flex items-center gap-4 min-w-0 flex-wrap'>
+                        <h1 className=' text-2xl sm:text-3xl md:text-4xl lg:text-[52px] font-extrabold leading-[98%] tracking-[-0.02em] sm:tracking-[-0.06em] md:tracking-[-0.14rem] break-words'>
+                            {title}
+                        </h1>
+                        <div className=''>{headChildren}</div>
+                    </div>
+                    {subtitle && <p className='mt-2 text-sm text-zinc-400 leading-relaxed break-words'>{subtitle}</p>}
                 </div>
                 {titleChildren && <div className='flex-shrink-0 w-full sm:w-auto'>{titleChildren}</div>}
             </div>

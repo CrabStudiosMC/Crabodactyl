@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { createGlobalStyle } from 'styled-components';
 
 export default createGlobalStyle`
@@ -84,7 +85,50 @@ export default createGlobalStyle`
 
     .skeleton-anim-2 {
         animation: list-anim 1.5s both;
+        animation-timing-function: linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1);
         will-change: transform;
+    }
+
+    /* Soft staggered entrance for sidebar items. Triggers each time the sidebar
+       mounts — so the dashboard→server flash is replaced by items rolling in. */
+    @keyframes pyro-sidebar-in {
+        0% { opacity: 0; transform: translateY(-6px); }
+        100% { opacity: 1; transform: none; }
+    }
+
+    @keyframes pyro-mobile-menu-in {
+        0% { opacity: 0; transform: translateY(-12px); }
+        100% { opacity: 1; transform: none; }
+    }
+
+    [data-pyro-subnav-routes-wrapper] > a,
+    [data-pyro-subnav-routes-wrapper] > li {
+        animation: pyro-sidebar-in 320ms both;
+        animation-timing-function: linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1);
+        will-change: transform, opacity;
+    }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(1) { animation-delay: 40ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(2) { animation-delay: 60ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(3) { animation-delay: 80ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(4) { animation-delay: 100ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(5) { animation-delay: 120ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(6) { animation-delay: 140ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(7) { animation-delay: 160ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(8) { animation-delay: 180ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(9) { animation-delay: 200ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(10) { animation-delay: 220ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(11) { animation-delay: 240ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(12) { animation-delay: 260ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(13) { animation-delay: 280ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(14) { animation-delay: 300ms; }
+
+    .pyro-sidebar-anim-logo {
+        animation: pyro-sidebar-in 320ms 0ms both;
+        animation-timing-function: linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1);
+    }
+    .pyro-sidebar-anim-footer {
+        animation: pyro-sidebar-in 320ms 320ms both;
+        animation-timing-function: linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1);
     }
 
     [cmdk-dialog] {

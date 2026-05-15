@@ -1,9 +1,20 @@
+// Modified by Crabodactyl.
 'use client';
 
-import { Ellipsis } from '@gravity-ui/icons';
+import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import type { RefObject } from 'react';
-import { Fragment, Suspense, createRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    Fragment,
+    Suspense,
+    createRef,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import { NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
 
 import routes, { type ServerRouteDefinition, getServerNavRoutes } from '@/routers/routes';
@@ -27,9 +38,9 @@ import CommandMenu from '@/components/elements/commandk/CmdK';
 import ConflictStateRenderer from '@/components/server/ConflictStateRenderer';
 import InstallListener from '@/components/server/InstallListener';
 import ServerSidebarNavItem from '@/components/server/ServerSidebarNavItem';
+import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
 import TransferListener from '@/components/server/TransferListener';
 import WebsocketHandler from '@/components/server/WebsocketHandler';
-import StatBlock from '@/components/server/console/StatBlock';
 
 import { httpErrorToHuman } from '@/api/http';
 import http from '@/api/http';
@@ -59,6 +70,22 @@ const ServerRouter = () => {
     // Mobile menu state
     const [isMobileMenuVisible, setMobileMenuVisible] = useState(false);
 
+    // Desktop sidebar collapse state (persisted)
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('pyro:sidebar-collapsed') === '1';
+        } catch {
+            return false;
+        }
+    });
+    useEffect(() => {
+        try {
+            localStorage.setItem('pyro:sidebar-collapsed', sidebarCollapsed ? '1' : '0');
+        } catch {
+            /* ignore */
+        }
+    }, [sidebarCollapsed]);
+
     // Scroll tracking for highlight indicator
     const navContainerRef = useRef<HTMLUListElement>(null);
     const [scrollOffset, setScrollOffset] = useState(0);
@@ -67,6 +94,22 @@ const ServerRouter = () => {
 
     // Get navigation routes from centralized config
     const navRoutes = useMemo(() => getServerNavRoutes(), []);
+
+    // Group nav routes by category in a deterministic display order.
+    const navRouteGroups = useMemo(() => {
+        const CATEGORY_ORDER: (string | undefined)[] = [undefined, 'Files & Data', 'Configuration', 'Management'];
+        const buckets = new Map<string | undefined, ServerRouteDefinition[]>();
+        for (const r of navRoutes) {
+            const cat = r.category;
+            if (!buckets.has(cat)) buckets.set(cat, []);
+            buckets.get(cat)!.push(r);
+        }
+        // Append any unknown categories at the end in first-seen order.
+        for (const r of navRoutes) {
+            if (!CATEGORY_ORDER.includes(r.category)) CATEGORY_ORDER.push(r.category);
+        }
+        return CATEGORY_ORDER.filter((c) => buckets.has(c)).map((c) => ({ category: c, routes: buckets.get(c)! }));
+    }, [navRoutes]);
 
     // Create refs dynamically for each navigation route
     const navRefs = useMemo(() => {
@@ -179,7 +222,14 @@ const ServerRouter = () => {
         return '0';
     };
 
-    const top = calculateTop(location.pathname);
+    const [top, setTop] = useState<string | number>('0');
+
+    // Recompute the highlight position after the DOM has settled — so that
+    // collapsing/expanding the sidebar (which hides category headings via
+    // display:none and shifts NavLink offsets) is reflected immediately.
+    useLayoutEffect(() => {
+        setTop(calculateTop(location.pathname));
+    }, [location.pathname, sidebarCollapsed, id]);
 
     const [height, setHeight] = useState('40px');
 
@@ -277,32 +327,39 @@ const ServerRouter = () => {
 
                     <div className='flex flex-row w-full lg:pt-0 pt-16'>
                         {/* Desktop Sidebar */}
-                        <MainSidebar className='hidden lg:flex lg:relative lg:shrink-0 w-[300px] bg-[#1a1a1a] flex flex-col h-screen'>
-                            <div className='flex flex-row items-center justify-between h-8'>
-                                <NavLink to={'/'} className='flex shrink-0 h-8 w-fit'>
+                        <MainSidebar
+                            $collapsed={sidebarCollapsed}
+                            className='hidden lg:flex lg:relative lg:shrink-0 bg-[#1a1a1a]'
+                        >
+                            <button
+                                type='button'
+                                onClick={() => setSidebarCollapsed((c) => !c)}
+                                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                                className='absolute top-1/2 -translate-y-1/2 z-10 w-4 h-9 flex items-center justify-center rounded-l-full border border-r-0 border-[rgba(255,255,255,0.08)] bg-transparent text-zinc-500 hover:text-zinc-100 cursor-pointer'
+                                style={{ right: 0 }}
+                            >
+                                {sidebarCollapsed ? (
+                                    <ChevronRight width={12} height={12} fill='currentColor' />
+                                ) : (
+                                    <ChevronLeft width={12} height={12} fill='currentColor' />
+                                )}
+                            </button>
+                            <div className='flex flex-row items-center h-14 pyro-sidebar-anim-logo'>
+                                <NavLink to={'/'} className='flex shrink-0 h-14 w-fit pyro-sidebar-collapse-hide'>
                                     <Logo uniqueId='server-desktop-sidebar' />
                                 </NavLink>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <button className='w-10 h-10 flex items-center justify-center rounded-md text-white hover:bg-[#ffffff11] p-2 select-none cursor-pointer'>
-                                            <Ellipsis fill='currentColor' width={26} height={22} />
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent className='z-99999 select-none relative' sideOffset={8}>
-                                        {rootAdmin && (
-                                            <DropdownMenuItem onSelect={onSelectManageServer}>
-                                                Manage Server
-                                                <span className='ml-2 z-10 rounded-full bg-brand px-2 py-1 text-xs select-none'>
-                                                    Staff
-                                                </span>
-                                            </DropdownMenuItem>
-                                        )}
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem onSelect={onTriggerLogout}>Log Out</DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                <NavLink
+                                    to={'/'}
+                                    aria-label='Back to server list'
+                                    className='pyro-sidebar-collapse-show items-center justify-center w-full h-10 rounded-md text-zinc-300 hover:text-brand hover:bg-[#ffffff0d] transition-colors'
+                                >
+                                    <ArrowLeft width={22} height={22} fill='currentColor' />
+                                </NavLink>
                             </div>
-                            <div aria-hidden className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-6'></div>
+                            <div
+                                aria-hidden
+                                className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
+                            ></div>
                             {/* Highlight */}
                             <div
                                 className='absolute bg-brand w-[3px] h-10 left-0 rounded-full pointer-events-none'
@@ -315,7 +372,7 @@ const ServerRouter = () => {
                                 }}
                             />
                             <div
-                                className='absolute bg-zinc-900 w-12 h-10 blur-2xl left-0 rounded-full pointer-events-none'
+                                className='absolute bg-brand w-12 h-10 blur-2xl left-0 rounded-full pointer-events-none'
                                 style={{
                                     top: adjustedTop,
                                     opacity: isHighlightVisible ? 0.5 : 0,
@@ -328,25 +385,36 @@ const ServerRouter = () => {
                                 data-pyro-subnav-routes-wrapper=''
                                 className='pyro-subnav-routes-wrapper flex-grow overflow-y-auto'
                             >
-                                {/* Dynamic navigation items from routes config */}
-                                {navRoutes.map((route) => (
-                                    <ServerSidebarNavItem
-                                        key={route.path || 'home'}
-                                        ref={getRefForRoute(route)}
-                                        route={route}
-                                        serverId={id}
-                                        onClick={() => {}}
-                                    />
+                                {navRouteGroups.map((group) => (
+                                    <Fragment key={group.category ?? '__home'}>
+                                        {group.category && (
+                                            <li
+                                                aria-hidden
+                                                className='pyro-subnav-category mt-4 mb-1 flex items-center h-6'
+                                            >
+                                                <span className='pyro-sidebar-collapse-hide text-[11px] font-semibold uppercase tracking-wider text-zinc-500 leading-none'>
+                                                    {group.category}
+                                                </span>
+                                                <span
+                                                    aria-hidden
+                                                    className='pyro-sidebar-collapse-show w-full h-px bg-[#ffffff22]'
+                                                />
+                                            </li>
+                                        )}
+                                        {group.routes.map((route) => (
+                                            <ServerSidebarNavItem
+                                                key={route.path || 'home'}
+                                                ref={getRefForRoute(route)}
+                                                route={route}
+                                                serverId={id}
+                                                onClick={() => {}}
+                                            />
+                                        ))}
+                                    </Fragment>
                                 ))}
                             </ul>
-                            <div className='shrink-0'>
-                                <div aria-hidden className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-full'></div>
-                                <StatBlock
-                                    title='server'
-                                    className='p-4 bg-[#ffffff09] border-[1px] border-[#ffffff11] shadow-xs rounded-xl text-center hover:cursor-default'
-                                >
-                                    {serverName}
-                                </StatBlock>
+                            <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>
+                                <SidebarUserDropdown />
                             </div>
                         </MainSidebar>
 
@@ -361,7 +429,7 @@ const ServerRouter = () => {
                                 className='relative inset-[1px] w-full h-full overflow-y-auto overflow-x-hidden rounded-md bg-[#08080875]'
                             >
                                 {inConflictState &&
-                                    (!rootAdmin || (rootAdmin && !location.pathname.endsWith(`/server/${id}`))) ? (
+                                (!rootAdmin || (rootAdmin && !location.pathname.endsWith(`/server/${id}`))) ? (
                                     <ConflictStateRenderer />
                                 ) : (
                                     <ErrorBoundary>

@@ -1,11 +1,13 @@
+// Modified by Crabodactyl.
 import { AbbrApi, Gear, House, Key, Xmark } from '@gravity-ui/icons';
-import React, { useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 
 import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routes';
 import { getServerNavRoutes } from '@/routers/routes';
 
 import Can from '@/components/elements/Can';
+import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
 
 import { getSubdomainInfo } from '@/api/server/network/subdomain';
 
@@ -14,29 +16,33 @@ import { ServerContext } from '@/state/server';
 interface MobileFullScreenMenuProps {
     isVisible: boolean;
     onClose: () => void;
+    /** When true, the user dropdown at the bottom only shows Sign out (homepage uses this). */
+    minimalUser?: boolean;
     children: React.ReactNode;
 }
 
-const MobileFullScreenMenu = ({ isVisible, onClose, children }: MobileFullScreenMenuProps) => {
+const MobileFullScreenMenu = ({ isVisible, onClose, minimalUser, children }: MobileFullScreenMenuProps) => {
     if (!isVisible) return null;
 
     return (
-        <div className='lg:hidden fixed inset-0 z-9999 bg-[#1a1a1a] pt-16'>
-            {/* Close button */}
+        <div
+            className='lg:hidden fixed inset-0 z-9999 bg-[#0a0a0a]/98 backdrop-blur-md pt-16 flex flex-col'
+            style={{ animation: 'pyro-mobile-menu-in 220ms both ease-out' }}
+        >
             <button
                 onClick={onClose}
-                className='absolute top-4 right-4 p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-all duration-200'
+                className='absolute top-4 right-4 p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-md transition-colors'
                 aria-label='Close menu'
             >
                 <Xmark width={22} height={22} fill='currentColor' />
             </button>
 
-            {/* Full screen navigation menu */}
-            <div className='h-full overflow-y-auto'>
-                <div className='p-6'>
-                    {/* Menu items */}
-                    <nav className='space-y-2'>{children}</nav>
-                </div>
+            <div className='flex-1 overflow-y-auto px-5 pt-2 pb-4'>
+                <nav className='space-y-1'>{children}</nav>
+            </div>
+
+            <div className='shrink-0 px-3 pt-2 pb-5 border-t border-[#ffffff0d] bg-[#080808]/80'>
+                <SidebarUserDropdown minimal={minimalUser} />
             </div>
         </div>
     );
@@ -55,19 +61,28 @@ const NavigationItem = ({ to, icon: Icon, children, end = false, onClick }: Navi
         to={to}
         end={end}
         className={({ isActive }) =>
-            `flex items-center gap-4 p-4 rounded-md transition-all duration-200 ${
+            `relative flex items-center gap-3 px-4 py-3 rounded-md transition-colors duration-150 ${
                 isActive
-                    ? 'bg-gradient-to-r from-brand/20 to-brand/10 border-l-4 border-brand text-white'
-                    : 'text-white/80 hover:text-white hover:bg-[#ffffff11] border-l-4 border-transparent'
+                    ? 'bg-[#ffffff08] text-brand'
+                    : 'text-zinc-200 hover:text-white hover:bg-[#ffffff08] active:bg-[#ffffff12]'
             }`
         }
         onClick={onClick}
     >
-        <div>
-            <Icon width={22} height={22} fill='currentColor' />
-        </div>
-        <span className='text-lg font-medium'>{children}</span>
+        {({ isActive }) => (
+            <>
+                {isActive && (
+                    <span aria-hidden className='absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-brand' />
+                )}
+                <Icon width={20} height={20} fill='currentColor' className='flex-none' />
+                <span className='text-base font-semibold'>{children}</span>
+            </>
+        )}
     </NavLink>
+);
+
+const CategoryHeading = ({ children }: { children: React.ReactNode }) => (
+    <p className='px-4 mt-5 mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>{children}</p>
 );
 
 interface DashboardMobileMenuProps {
@@ -77,7 +92,7 @@ interface DashboardMobileMenuProps {
 
 export const DashboardMobileMenu = ({ isVisible, onClose }: DashboardMobileMenuProps) => {
     return (
-        <MobileFullScreenMenu isVisible={isVisible} onClose={onClose}>
+        <MobileFullScreenMenu isVisible={isVisible} onClose={onClose} minimalUser>
             <NavigationItem to='/' icon={House} end onClick={onClose}>
                 Servers
             </NavigationItem>
@@ -100,20 +115,14 @@ interface ServerMobileNavItemProps {
     onClose: () => void;
 }
 
-/**
- * Mobile navigation item that handles permission and feature limit checks.
- */
 const ServerMobileNavItem = ({ route, serverId, onClose }: ServerMobileNavItemProps) => {
     const { icon: Icon, name, path, permission, featureLimit, end } = route;
 
-    // Feature limits from server state
     const featureLimits = ServerContext.useStoreState((state) => state.server.data?.featureLimits);
     const uuid = ServerContext.useStoreState((state) => state.server.data?.uuid);
 
-    // State for subdomain support check (only for network route)
     const [subdomainSupported, setSubdomainSupported] = useState(false);
 
-    // Check subdomain support for network feature
     useEffect(() => {
         if (featureLimit !== 'network' || !uuid) return;
 
@@ -129,7 +138,6 @@ const ServerMobileNavItem = ({ route, serverId, onClose }: ServerMobileNavItemPr
         checkSubdomainSupport();
     }, [featureLimit, uuid]);
 
-    // Check if the item should be visible based on feature limits
     const isVisible = (): boolean => {
         if (!featureLimit) return true;
 
@@ -167,8 +175,6 @@ interface ServerMobileMenuProps {
     isVisible: boolean;
     onClose: () => void;
     serverId?: string;
-    // These props are kept for backwards compatibility but are no longer used
-    // The component now reads feature limits directly from ServerContext
     databaseLimit?: number | null;
     backupLimit?: number | null;
     allocationLimit?: number | null;
@@ -178,13 +184,35 @@ interface ServerMobileMenuProps {
 export const ServerMobileMenu = ({ isVisible, onClose, serverId }: ServerMobileMenuProps) => {
     if (!serverId) return null;
 
-    // Get navigation routes from centralized config
     const navRoutes = getServerNavRoutes();
+
+    // Group routes by category — mirrors the desktop sidebar grouping.
+    const CATEGORY_ORDER: (string | undefined)[] = [undefined, 'Files & Data', 'Configuration', 'Management'];
+    const buckets = new Map<string | undefined, ServerRouteDefinition[]>();
+    for (const r of navRoutes) {
+        const cat = r.category;
+        if (!buckets.has(cat)) buckets.set(cat, []);
+        buckets.get(cat)!.push(r);
+    }
+    for (const r of navRoutes) {
+        if (!CATEGORY_ORDER.includes(r.category)) CATEGORY_ORDER.push(r.category);
+    }
+    const groups = CATEGORY_ORDER.filter((c) => buckets.has(c)).map((c) => ({ category: c, routes: buckets.get(c)! }));
 
     return (
         <MobileFullScreenMenu isVisible={isVisible} onClose={onClose}>
-            {navRoutes.map((route) => (
-                <ServerMobileNavItem key={route.path || 'home'} route={route} serverId={serverId} onClose={onClose} />
+            {groups.map((group) => (
+                <Fragment key={group.category ?? '__home'}>
+                    {group.category && <CategoryHeading>{group.category}</CategoryHeading>}
+                    {group.routes.map((route) => (
+                        <ServerMobileNavItem
+                            key={route.path || 'home'}
+                            route={route}
+                            serverId={serverId}
+                            onClose={onClose}
+                        />
+                    ))}
+                </Fragment>
             ))}
         </MobileFullScreenMenu>
     );

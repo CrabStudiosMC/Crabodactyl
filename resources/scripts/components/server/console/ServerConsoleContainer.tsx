@@ -59,9 +59,10 @@ const ServerConsoleContainer = () => {
                 >
                     <MainPageHeader
                         title={name}
+                        subtitle={description}
                         titleChildren={
                             <div
-                                className='transform-gpu skeleton-anim-2'
+                                className='transform-gpu skeleton-anim-2 flex justify-center sm:justify-end mt-4 sm:mt-0'
                                 style={{
                                     animationDelay: '100ms',
                                     animationTimingFunction:
@@ -73,20 +74,6 @@ const ServerConsoleContainer = () => {
                         }
                     />
                 </div>
-                {description && (
-                    <div
-                        className='transform-gpu skeleton-anim-2 mb-3 mt-3 sm:mb-4'
-                        style={{
-                            animationDelay: '100ms',
-                            animationTimingFunction:
-                                'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)',
-                        }}
-                    >
-                        <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl p-3 sm:p-4 hover:border-[#ffffff20] transition-all duration-150 shadow-sm'>
-                            <p className='text-sm text-zinc-300 leading-relaxed'>{description}</p>
-                        </div>
-                    </div>
-                )}
                 <div className='flex flex-col gap-3 sm:gap-4'>
                     <div
                         className='transform-gpu skeleton-anim-2'
@@ -96,7 +83,9 @@ const ServerConsoleContainer = () => {
                                 'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)',
                         }}
                     >
-                        <ServerDetailsBlock />
+                        <div className='border border-[#ffffff12] rounded-xl bg-[#0e0e0e] p-3 sm:p-4'>
+                            <ServerDetailsBlock />
+                        </div>
                     </div>
 
                     {/* Crash Analysis Card - only shows if mclogs feature is enabled */}

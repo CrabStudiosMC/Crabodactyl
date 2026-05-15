@@ -1,6 +1,7 @@
-import { Ellipsis, Gear, House, Key, Lock } from '@gravity-ui/icons';
+// Modified by Crabodactyl.
+import { ChevronLeft, ChevronRight, Ellipsis, Gear, House, Key, Lock } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
-import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
 import routes from '@/routers/routes';
@@ -19,6 +20,7 @@ import { DashboardMobileMenu } from '@/components/elements/MobileFullScreenMenu'
 import MobileTopBar from '@/components/elements/MobileTopBar';
 import Logo from '@/components/elements/PyroLogo';
 import { NotFound } from '@/components/elements/ScreenBlock';
+import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
 
 import http from '@/api/http';
 
@@ -28,6 +30,22 @@ const DashboardRouter = () => {
 
     // Mobile menu state
     const [isMobileMenuVisible, setMobileMenuVisible] = useState(false);
+
+    // Desktop sidebar collapse state — shared with ServerRouter via localStorage.
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('pyro:sidebar-collapsed') === '1';
+        } catch {
+            return false;
+        }
+    });
+    useEffect(() => {
+        try {
+            localStorage.setItem('pyro:sidebar-collapsed', sidebarCollapsed ? '1' : '0');
+        } catch {
+            /* ignore */
+        }
+    }, [sidebarCollapsed]);
 
     const toggleMobileMenu = () => {
         setMobileMenuVisible(!isMobileMenuVisible);
@@ -73,7 +91,14 @@ const DashboardRouter = () => {
         return '0';
     };
 
-    const top = calculateTop(location.pathname);
+    const [top, setTop] = useState<string | number>('0');
+
+    // Read offsetTop after the DOM is committed so collapsing/expanding the
+    // sidebar (and the route change itself) snap the highlight to the correct
+    // NavLink position.
+    useLayoutEffect(() => {
+        setTop(calculateTop(location.pathname));
+    }, [location.pathname, sidebarCollapsed]);
 
     const [height, setHeight] = useState('40px');
 
@@ -98,7 +123,23 @@ const DashboardRouter = () => {
 
             <div className='flex flex-row w-full lg:pt-0 pt-16'>
                 {/* Desktop Sidebar */}
-                <MainSidebar className='hidden lg:flex lg:relative lg:shrink-0 w-[300px] bg-[#1a1a1a]'>
+                <MainSidebar
+                    $collapsed={sidebarCollapsed}
+                    className='hidden lg:flex lg:relative lg:shrink-0 bg-[#1a1a1a]'
+                >
+                    <button
+                        type='button'
+                        onClick={() => setSidebarCollapsed((c) => !c)}
+                        aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                        className='absolute top-1/2 -translate-y-1/2 z-10 w-4 h-9 flex items-center justify-center rounded-l-full border border-r-0 border-[rgba(255,255,255,0.08)] bg-transparent text-zinc-500 hover:text-zinc-100 cursor-pointer'
+                        style={{ right: 0 }}
+                    >
+                        {sidebarCollapsed ? (
+                            <ChevronRight width={12} height={12} fill='currentColor' />
+                        ) : (
+                            <ChevronLeft width={12} height={12} fill='currentColor' />
+                        )}
+                    </button>
                     <div
                         className='absolute bg-brand w-[3px] h-10 left-0 rounded-full pointer-events-none '
                         style={{
@@ -118,51 +159,39 @@ const DashboardRouter = () => {
                                 'top linear(0,0.006,0.025 2.8%,0.101 6.1%,0.539 18.9%,0.721 25.3%,0.849 31.5%,0.937 38.1%,0.968 41.8%,0.991 45.7%,1.006 50.1%,1.015 55%,1.017 63.9%,1.001) 390ms',
                         }}
                     />
-                    <div className='relative flex flex-row items-center justify-between h-8'>
-                        <NavLink to={'/'} className='flex shrink-0 h-8 w-fit'>
+                    <div className='relative flex flex-row items-center h-14 pyro-sidebar-anim-logo'>
+                        <NavLink to={'/'} className='flex shrink-0 h-14 w-fit pyro-sidebar-collapse-hide'>
                             <Logo uniqueId='desktop-sidebar' />
-                            {/* <h1 className='text-[35px] font-semibold leading-[98%] tracking-[-0.05rem] mb-8'>Panel</h1> */}
                         </NavLink>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <button className='w-10 h-10 flex items-center justify-center rounded-md text-white hover:bg-white/10 p-2 cursor-pointer'>
-                                    {' '}
-                                    <Ellipsis fill='currentColor' width={26} height={22} />
-                                </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent className='z-99999' sideOffset={8}>
-                                {rootAdmin && (
-                                    <DropdownMenuItem onSelect={onSelectAdminPanel}>
-                                        Admin Panel
-                                        <span className='ml-2 z-10 rounded-full bg-brand px-2 py-1 text-xs text-white'>
-                                            Staff
-                                        </span>
-                                    </DropdownMenuItem>
-                                )}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem onSelect={onTriggerLogout}>Log Out</DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
                     </div>
-                    <div aria-hidden className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-6'></div>
-                    <ul data-pyro-subnav-routes-wrapper='' className='pyro-subnav-routes-wrapper'>
+                    <div
+                        aria-hidden
+                        className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
+                    ></div>
+                    <ul
+                        data-pyro-subnav-routes-wrapper=''
+                        className='pyro-subnav-routes-wrapper flex-grow overflow-y-auto'
+                    >
                         <NavLink to={'/'} end className='flex flex-row items-center' ref={NavigationHome}>
                             <House width={22} height={22} fill='currentColor' />
-                            <p>Servers</p>
+                            <p className='pyro-sidebar-collapse-hide'>Servers</p>
                         </NavLink>
                         <NavLink to={'/account/api'} end className='flex flex-row items-center' ref={NavigationApi}>
                             <Lock width={22} height={22} fill='currentColor' />
-                            <p>API Keys</p>
+                            <p className='pyro-sidebar-collapse-hide'>API Keys</p>
                         </NavLink>
                         <NavLink to={'/account/ssh'} end className='flex flex-row items-center' ref={NavigationSSH}>
                             <Key width={22} height={22} fill='currentColor' />
-                            <p>SSH Keys</p>
+                            <p className='pyro-sidebar-collapse-hide'>SSH Keys</p>
                         </NavLink>
                         <NavLink to={'/account'} end className='flex flex-row items-center' ref={NavigationSettings}>
                             <Gear width={22} height={22} fill='currentColor' />
-                            <p>Settings</p>
+                            <p className='pyro-sidebar-collapse-hide'>Settings</p>
                         </NavLink>
                     </ul>
+                    <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>
+                        <SidebarUserDropdown minimal />
+                    </div>
                 </MainSidebar>
 
                 <Suspense fallback={null}>

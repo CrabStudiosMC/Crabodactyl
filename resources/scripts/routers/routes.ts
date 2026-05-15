@@ -66,25 +66,11 @@ interface RouteDefinition {
 
 export interface ServerRouteDefinition extends RouteDefinition {
     permission?: string | string[] | null;
-    /**
-     * Icon to display in the sidebar/navigation.
-     * If undefined, the route won't have a navigation element.
-     */
     icon?: IconComponent;
-    /**
-     * Feature limit key to check. If the limit is 0, the nav item is hidden.
-     * Special value 'network' checks both allocations limit AND subdomain support.
-     */
     featureLimit?: FeatureLimitKey | 'network';
-    /**
-     * Whether this is a sub-route that shouldn't appear in navigation.
-     */
     isSubRoute?: boolean;
-    /**
-     * Route path patterns that should highlight this nav item.
-     * Used for matching nested routes to parent nav items.
-     */
     highlightPatterns?: RegExp[];
+    category?: string;
 }
 
 interface Routes {
@@ -139,6 +125,7 @@ const routes: Routes = {
             name: 'Files',
             component: FileManagerContainer,
             icon: FolderOpen,
+            category: 'Files & Data',
             highlightPatterns: [/^\/server\/[^/]+\/files(\/.*)?$/],
         },
         {
@@ -156,6 +143,7 @@ const routes: Routes = {
             component: DatabasesContainer,
             icon: Database,
             featureLimit: 'databases',
+            category: 'Files & Data',
             end: true,
         },
         {
@@ -166,6 +154,7 @@ const routes: Routes = {
             component: BackupContainer,
             icon: CloudArrowUpIn,
             featureLimit: 'backups',
+            category: 'Files & Data',
             end: true,
         },
         {
@@ -176,6 +165,7 @@ const routes: Routes = {
             component: NetworkContainer,
             icon: BranchesDown,
             featureLimit: 'network',
+            category: 'Files & Data',
             end: true,
         },
         {
@@ -185,6 +175,7 @@ const routes: Routes = {
             name: 'Users',
             component: UsersContainer,
             icon: Persons,
+            category: 'Management',
             end: true,
         },
         {
@@ -208,6 +199,7 @@ const routes: Routes = {
             name: 'Startup',
             component: StartupContainer,
             icon: Terminal,
+            category: 'Configuration',
             end: true,
         },
         {
@@ -217,6 +209,7 @@ const routes: Routes = {
             name: 'Schedules',
             component: ScheduleContainer,
             icon: ClockArrowRotateLeft,
+            category: 'Configuration',
             highlightPatterns: [/^\/server\/[^/]+\/schedules(\/\d+)?$/],
         },
         {
@@ -233,6 +226,7 @@ const routes: Routes = {
             name: 'Settings',
             component: SettingsContainer,
             icon: Gear,
+            category: 'Configuration',
             end: true,
         },
         {
@@ -242,6 +236,7 @@ const routes: Routes = {
             name: 'Activity',
             component: ServerActivityLogContainer,
             icon: PencilToLine,
+            category: 'Management',
             end: true,
         },
         {
@@ -251,6 +246,7 @@ const routes: Routes = {
             name: 'Software',
             component: ShellContainer,
             icon: Box,
+            category: 'Configuration',
             end: true,
         },
         {
