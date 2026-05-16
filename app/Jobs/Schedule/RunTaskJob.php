@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Jobs\Schedule;
 
 use Exception;
@@ -104,7 +105,10 @@ class RunTaskJob extends Job implements ShouldQueue
                             'backup_create',
                             [
                                 'operation' => 'create',
-                                'adapter' => config('backups.default', 'elytra'),
+                                // Mirror the manual-backup endpoint: prefer the node's configured
+                                // backup disk over the global default, which may still be `wings`
+                                // on legacy configs that elytra doesn't understand.
+                                'adapter' => $server->node->backupDisk ?: config('backups.default', 'elytra'),
                                 'ignored' => implode("\n", $ignoredFiles),
                                 'name' => 'Scheduled Backup - ' . now()->format('Y-m-d H:i'),
                                 'is_automatic' => true,

@@ -1,15 +1,17 @@
+// Modified by Crabodactyl.
+import { ArrowLeft } from '@gravity-ui/icons';
 import { format } from 'date-fns';
 import { useCallback, useEffect, useState } from 'react';
 import isEqual from 'react-fast-compare';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import ItemContainer from '@/components/elements/ItemContainer';
-import PageContentBlock from '@/components/elements/PageContentBlock';
+import { MainPageHeader } from '@/components/elements/MainPageHeader';
+import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
-import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
 import DeleteScheduleButton from '@/components/server/schedules/DeleteScheduleButton';
 import EditScheduleModal from '@/components/server/schedules/EditScheduleModal';
 import ScheduleTaskRow from '@/components/server/schedules/ScheduleTaskRow';
@@ -27,7 +29,13 @@ const CronBox = ({ title, value }: { title: string; value: string }) => (
 );
 
 const ActivePill = ({ active }: { active: boolean }) => (
-    <span className='flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase bg-neutral-600 text-white'>
+    <span
+        className={`inline-flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase border ${
+            active
+                ? 'bg-green-500/10 border-green-500/20 text-green-300'
+                : 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
+        }`}
+    >
         {active ? 'Active' : 'Inactive'}
     </span>
 );
@@ -87,8 +95,26 @@ const ScheduleEditContainer = () => {
     }, [schedule, id, clearFlashes, clearAndAddHttpError, appendSchedule]);
 
     return (
-        <PageContentBlock title={'Schedules'}>
+        <ServerContentBlock title={'Schedules'}>
             <FlashMessageRender byKey={'schedules'} />
+            <MainPageHeader
+                direction='column'
+                title={'Schedules'}
+                titleChildren={
+                    <Link
+                        to={`/server/${id}/schedules`}
+                        className='inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100 transition-colors'
+                    >
+                        <ArrowLeft width={14} height={14} fill='currentColor' />
+                        Back to schedules
+                    </Link>
+                }
+            >
+                <p className='text-sm text-neutral-400 leading-relaxed'>
+                    Automate server tasks with scheduled commands. Create recurring tasks to manage your server, run
+                    backups, or execute custom commands.
+                </p>
+            </MainPageHeader>
             {!schedule || isLoading ? (
                 <Spinner size={'large'} centered />
             ) : (
@@ -100,9 +126,7 @@ const ScheduleEditContainer = () => {
                             <h3 className={`flex items-center text-neutral-100 text-2xl`}>
                                 {schedule.name}
                                 {schedule.isProcessing ? (
-                                    <span
-                                        className={`flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase bg-neutral-600 text-white`}
-                                    >
+                                    <span className='inline-flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase border bg-blue-500/10 border-blue-500/20 text-blue-300'>
                                         Processing
                                     </span>
                                 ) : (
@@ -137,13 +161,6 @@ const ScheduleEditContainer = () => {
                                 >
                                     Edit
                                 </ActionButton>
-                                <ActionButton
-                                    variant='primary'
-                                    onClick={() => setShowTaskModal(true)}
-                                    className={'flex-1 min-w-max'}
-                                >
-                                    New Task
-                                </ActionButton>
                             </Can>
                         </div>
                     </div>
@@ -154,20 +171,48 @@ const ScheduleEditContainer = () => {
                         <CronBox title={'Month'} value={schedule.cron.month} />
                         <CronBox title={'Day (Week)'} value={schedule.cron.dayOfWeek} />
                     </div>
-                    <div>
-                        {schedule.tasks.length > 0
-                            ? schedule.tasks
-                                  .sort((a, b) =>
-                                      a.sequenceId === b.sequenceId ? 0 : a.sequenceId > b.sequenceId ? 1 : -1,
-                                  )
-                                  .map((task) => (
-                                      <ScheduleTaskRow
-                                          key={`${schedule.id}_${task.id}`}
-                                          task={task}
-                                          schedule={schedule}
-                                      />
-                                  ))
-                            : null}
+                    <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl shadow-sm'>
+                        <div className='flex items-center justify-between gap-3 px-6 py-4 border-b border-[#ffffff08]'>
+                            <h3 className='text-xl font-extrabold tracking-tight text-zinc-100'>Tasks</h3>
+                            <Can action={'schedule.update'}>
+                                <div className='flex items-center gap-2'>
+                                    {schedule.tasks.length > 0 && (
+                                        <ActionButton
+                                            variant='secondary'
+                                            disabled={schedule.isProcessing || runLoading}
+                                            onClick={onTriggerExecute}
+                                        >
+                                            {runLoading && <Spinner size='small' />}
+                                            {runLoading ? 'Starting…' : 'Run Now'}
+                                        </ActionButton>
+                                    )}
+                                    <ActionButton variant='primary' onClick={() => setShowTaskModal(true)}>
+                                        New Task
+                                    </ActionButton>
+                                </div>
+                            </Can>
+                        </div>
+                        {schedule.tasks.length > 0 ? (
+                            <div className='p-4 space-y-2'>
+                                {schedule.tasks
+                                    .sort((a, b) =>
+                                        a.sequenceId === b.sequenceId ? 0 : a.sequenceId > b.sequenceId ? 1 : -1,
+                                    )
+                                    .map((task) => (
+                                        <ScheduleTaskRow
+                                            key={`${schedule.id}_${task.id}`}
+                                            task={task}
+                                            schedule={schedule}
+                                        />
+                                    ))}
+                            </div>
+                        ) : (
+                            <div className='px-6 py-10 text-center'>
+                                <p className='text-sm text-zinc-400'>
+                                    This schedule has no tasks. Add one to make it do something.
+                                </p>
+                            </div>
+                        )}
                     </div>
                     <EditScheduleModal visible={showEditModal} schedule={schedule} onModalDismissed={toggleEditModal} />
                     <div className={`gap-3 flex sm:justify-end`}>
@@ -177,19 +222,6 @@ const ScheduleEditContainer = () => {
                                 onDeleted={() => navigate(`/server/${id}/schedules`)}
                             />
                         </Can>
-                        {schedule.tasks.length > 0 && (
-                            <Can action={'schedule.update'}>
-                                <SpinnerOverlay visible={runLoading} size={'large'} />
-                                <ActionButton
-                                    variant='secondary'
-                                    className={'flex-1 sm:flex-none'}
-                                    disabled={schedule.isProcessing}
-                                    onClick={onTriggerExecute}
-                                >
-                                    Run Now
-                                </ActionButton>
-                            </Can>
-                        )}
                     </div>
                     <TaskDetailsModal
                         schedule={schedule}
@@ -198,7 +230,7 @@ const ScheduleEditContainer = () => {
                     />
                 </div>
             )}
-        </PageContentBlock>
+        </ServerContentBlock>
     );
 };
 

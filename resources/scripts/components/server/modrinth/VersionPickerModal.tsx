@@ -5,7 +5,7 @@ import ActionButton from '@/components/elements/ActionButton';
 import Modal from '@/components/elements/Modal';
 
 import { Mod, ModrinthService } from './config';
-import { useInstallMod, ModrinthVersion } from './useInstallMod';
+import { ModrinthVersion, useInstallMod } from './useInstallMod';
 
 interface Props {
     mod: Mod;

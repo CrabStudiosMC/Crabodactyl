@@ -160,7 +160,10 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                             onCheckedChange={onToggleSelect}
                             onClick={(e: React.MouseEvent) => e.stopPropagation()}
                         />
-                    ) : backup.isLocked && backup.status === 'completed' && backup.isSuccessful && !backup.isLiveOnly ? (
+                    ) : backup.isLocked &&
+                      backup.status === 'completed' &&
+                      backup.isSuccessful &&
+                      !backup.isLiveOnly ? (
                         // Locked backups can't be bulk-deleted; show the box
                         // so the column doesn't look empty, but disable it
                         // with a tooltip explaining why.
@@ -198,9 +201,7 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                         </div>
                         {isActive ? (
                             <p className='text-[11px] text-blue-300/80 truncate font-mono'>
-                                {backup.progress != null && backup.progress > 0
-                                    ? `${backup.progress}% · `
-                                    : ''}
+                                {backup.progress != null && backup.progress > 0 ? `${backup.progress}% · ` : ''}
                                 {backup.message || 'Processing…'}
                             </p>
                         ) : backup.checksum ? (

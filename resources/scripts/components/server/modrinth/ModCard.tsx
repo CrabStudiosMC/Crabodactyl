@@ -5,9 +5,9 @@ import { useRef, useState } from 'react';
 import Spinner from '@/components/elements/Spinner';
 import { Dialog } from '@/components/elements/dialog';
 
+import VersionPickerModal from './VersionPickerModal';
 import { Mod } from './config';
 import { ModrinthVersion, useInstallMod } from './useInstallMod';
-import VersionPickerModal from './VersionPickerModal';
 
 interface ModCardProps {
     mod: Mod;
@@ -101,7 +101,11 @@ export const ModCard = ({ mod }: ModCardProps) => {
                         disabled={isInstalling}
                         className='inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-zinc-200 bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
                     >
-                        {isInstalling ? <Spinner size='small' /> : <ArrowDownToLine width={14} height={14} fill='currentColor' />}
+                        {isInstalling ? (
+                            <Spinner size='small' />
+                        ) : (
+                            <ArrowDownToLine width={14} height={14} fill='currentColor' />
+                        )}
                         {isInstalling ? 'Installing…' : 'Install'}
                     </button>
                     <button
@@ -136,11 +140,13 @@ export const ModCard = ({ mod }: ModCardProps) => {
                 confirm='Replace'
             >
                 <div className='space-y-3'>
-                    <p className='text-sm text-zinc-300'>
-                        These files look like older versions of {mod.title}:
-                    </p>
+                    <p className='text-sm text-zinc-300'>These files look like older versions of {mod.title}:</p>
                     <ul className='text-xs text-zinc-400 font-mono bg-[#ffffff05] border border-[#ffffff12] rounded-lg p-3 max-h-40 overflow-y-auto space-y-1'>
-                        {conflict?.map((f) => <li key={f} className='truncate'>{f}</li>)}
+                        {conflict?.map((f) => (
+                            <li key={f} className='truncate'>
+                                {f}
+                            </li>
+                        ))}
                     </ul>
                     <p className='text-sm text-zinc-300'>Delete them and install the new version?</p>
                 </div>

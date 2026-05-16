@@ -84,16 +84,8 @@ export const useUnifiedBackups = () => {
             // When there's no live progress and the backup hasn't completed,
             // it's still in-flight from a previous session — show it as
             // running instead of mislabeling it as failed.
-            const fallbackStatus = backup.isSuccessful
-                ? 'completed'
-                : backup.completedAt
-                  ? 'failed'
-                  : 'running';
-            const fallbackMessage = backup.isSuccessful
-                ? 'Completed'
-                : backup.completedAt
-                  ? 'Failed'
-                  : 'In progress…';
+            const fallbackStatus = backup.isSuccessful ? 'completed' : backup.completedAt ? 'failed' : 'running';
+            const fallbackMessage = backup.isSuccessful ? 'Completed' : backup.completedAt ? 'Failed' : 'In progress…';
 
             unifiedBackups.push({
                 uuid: backup.uuid,

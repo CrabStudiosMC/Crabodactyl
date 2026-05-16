@@ -100,8 +100,7 @@ export const useInstallMod = () => {
 
                 if (!picked) {
                     const loaders = selectedLoaders.length > 0 ? selectedLoaders : autoLoaders;
-                    const versions =
-                        selectedVersions.length > 0 ? selectedVersions : autoVersion ? [autoVersion] : [];
+                    const versions = selectedVersions.length > 0 ? selectedVersions : autoVersion ? [autoVersion] : [];
 
                     const all: ModrinthVersion[] = await (
                         await import('./config')
@@ -183,10 +182,9 @@ export const useInstallMod = () => {
                 });
 
                 const replacedNote = conflicts.length > 0 ? ` (replaced ${conflicts.length})` : '';
-                toast.success(
-                    `Installed ${modTitle} ${picked.version_number} to ${directory}${replacedNote}`,
-                    { id: toastId },
-                );
+                toast.success(`Installed ${modTitle} ${picked.version_number} to ${directory}${replacedNote}`, {
+                    id: toastId,
+                });
             } catch (error: any) {
                 const msg = error?.message || httpErrorToHuman(error) || 'Install failed';
                 toast.error(msg, { id: toastId });

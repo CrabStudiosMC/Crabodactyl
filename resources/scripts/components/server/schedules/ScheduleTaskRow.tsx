@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { CircleQuestion, CloudArrowUpIn, PencilToLine, Power, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useState } from 'react';
 
@@ -68,7 +69,7 @@ const ScheduleTaskRow = ({ schedule, task }: Props) => {
                 task.payload && task.payload.length > 100 ? `${task.payload.substring(0, 100)}...` : task.payload
             }
             icon={icon}
-            divClasses={`mb-2 gap-6`}
+            divClasses={`gap-6`}
             copyDescription={copyOnClick}
             descriptionClasses={`whitespace-nowrap overflow-hidden text-ellipsis`}
         >

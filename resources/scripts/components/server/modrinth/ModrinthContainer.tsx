@@ -1,17 +1,12 @@
 // Modified by Crabodactyl.
+import debounce from 'debounce';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-} from '@/components/elements/DropdownMenu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/elements/DropdownMenu';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
-import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import ModrinthLogo from '@/components/elements/ModrinthLogo';
-
-import debounce from 'debounce';
+import ServerContentBlock from '@/components/elements/ServerContentBlock';
 
 import { ModList } from './ModList';
 import { GlobalStateProvider, ModrinthService, appVersion, useGlobalStateContext } from './config';
@@ -98,7 +93,17 @@ const BrowseView = () => {
             setSelectedVersions([autoVersion]);
         }
         setAutoApplied(true);
-    }, [autoApplied, loaders, gameVersions, autoLoaders, autoVersion, selectedLoaders, selectedVersions, setSelectedLoaders, setSelectedVersions]);
+    }, [
+        autoApplied,
+        loaders,
+        gameVersions,
+        autoLoaders,
+        autoVersion,
+        selectedLoaders,
+        selectedVersions,
+        setSelectedLoaders,
+        setSelectedVersions,
+    ]);
 
     const [searchTerm, setSearchTerm] = useState(searchQuery);
     const debouncedSetSearchTerm = useCallback(
@@ -125,8 +130,7 @@ const BrowseView = () => {
         setSearchQuery('');
     };
 
-    const hasActiveFilters =
-        selectedLoaders.length > 0 || selectedVersions.length > 0 || searchQuery.length > 0;
+    const hasActiveFilters = selectedLoaders.length > 0 || selectedVersions.length > 0 || searchQuery.length > 0;
 
     const isLoading = loaders.length === 0 && gameVersions.length === 0;
 
@@ -281,19 +285,17 @@ const FilterDropdown = ({
                 >
                     <span>
                         {label}
-                        {selected.length > 0 && (
-                            <span className='ml-1.5 text-xs text-brand'>
-                                {selected.length}
-                            </span>
-                        )}
+                        {selected.length > 0 && <span className='ml-1.5 text-xs text-brand'>{selected.length}</span>}
                     </span>
-                    <svg
-                        aria-hidden
-                        viewBox='0 0 12 12'
-                        className='w-3 h-3 text-zinc-400'
-                        fill='currentColor'
-                    >
-                        <path d='M3 5l3 3 3-3' stroke='currentColor' strokeWidth={1.5} fill='none' strokeLinecap='round' strokeLinejoin='round' />
+                    <svg aria-hidden viewBox='0 0 12 12' className='w-3 h-3 text-zinc-400' fill='currentColor'>
+                        <path
+                            d='M3 5l3 3 3-3'
+                            stroke='currentColor'
+                            strokeWidth={1.5}
+                            fill='none'
+                            strokeLinecap='round'
+                            strokeLinejoin='round'
+                        />
                     </svg>
                 </button>
             </DropdownMenuTrigger>
@@ -338,7 +340,11 @@ const FilterDropdown = ({
                                                 stroke='currentColor'
                                                 strokeWidth={2.5}
                                             >
-                                                <path d='M2.5 6.5L5 9l4.5-5' strokeLinecap='round' strokeLinejoin='round' />
+                                                <path
+                                                    d='M2.5 6.5L5 9l4.5-5'
+                                                    strokeLinecap='round'
+                                                    strokeLinejoin='round'
+                                                />
                                             </svg>
                                         )}
                                     </span>

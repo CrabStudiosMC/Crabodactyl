@@ -1,8 +1,7 @@
 // Modified by Crabodactyl.
+import { Box } from '@gravity-ui/icons';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-
-import { Box } from '@gravity-ui/icons';
 
 import { ModCard } from './ModCard';
 import { ModrinthService, useGlobalStateContext } from './config';

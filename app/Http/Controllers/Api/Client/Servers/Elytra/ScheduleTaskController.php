@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Pterodactyl\Models\Task;
@@ -167,10 +168,13 @@ class ScheduleTaskController extends ClientApiController
             throw new HttpForbiddenException('Cannot delete a task that is currently queued or processing.');
         }
 
-        $schedule->tasks()
-            ->where('sequence_id', '>', $task->sequence_id)
-            ->decrement('sequence_id');
+        // Delete before decrementing — otherwise the (schedule_id, sequence_id)
+        // unique index trips when the next task is shifted into this task's slot.
+        $deletedSequenceId = $task->sequence_id;
         $task->delete();
+        $schedule->tasks()
+            ->where('sequence_id', '>', $deletedSequenceId)
+            ->decrement('sequence_id');
 
         Activity::event('server:task.delete')->subject($schedule, $task)->property('name', $schedule->name)->log();
 

@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 
@@ -6,7 +7,6 @@ import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
-import { PageListContainer, PageListItem } from '@/components/elements/pages/PageList';
 import EditScheduleModal from '@/components/server/schedules/EditScheduleModal';
 import ScheduleRow from '@/components/server/schedules/ScheduleRow';
 
@@ -60,39 +60,42 @@ function ScheduleContainer() {
             <Can action={'schedule.create'}>
                 <EditScheduleModal visible={visible} onModalDismissed={() => setVisible(false)} />
             </Can>
-            {!schedules.length && loading ? null : (
-                <>
-                    {schedules.length === 0 ? (
-                        <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>
-                            <div className='text-center'>
-                                <div className='w-16 h-16 mx-auto mb-4 rounded-full bg-[#ffffff11] flex items-center justify-center'>
-                                    <svg className='w-8 h-8 text-zinc-400' fill='currentColor' viewBox='0 0 20 20'>
-                                        <path
-                                            fillRule='evenodd'
-                                            d='M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z'
-                                            clipRule='evenodd'
-                                        />
-                                    </svg>
-                                </div>
-                                <h3 className='text-lg font-medium text-zinc-200 mb-2'>No schedules found</h3>
-                                <p className='text-sm text-zinc-400 max-w-sm'>
-                                    Your server does not have any scheduled tasks. Create one to automate server
-                                    management.
-                                </p>
-                            </div>
+            {!schedules.length && loading ? null : schedules.length === 0 ? (
+                <div className='flex flex-col items-center justify-center py-12 px-4'>
+                    <div className='text-center'>
+                        <div className='w-12 h-12 mx-auto mb-4 rounded-full bg-[#ffffff11] flex items-center justify-center'>
+                            <svg className='w-6 h-6 text-zinc-400' fill='currentColor' viewBox='0 0 20 20'>
+                                <path
+                                    fillRule='evenodd'
+                                    d='M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z'
+                                    clipRule='evenodd'
+                                />
+                            </svg>
                         </div>
-                    ) : (
-                        <PageListContainer data-pyro-schedules>
-                            {schedules.map((schedule) => (
-                                <NavLink key={schedule.id} to={`${schedule.id}`} end>
-                                    <PageListItem>
-                                        <ScheduleRow schedule={schedule} />
-                                    </PageListItem>
-                                </NavLink>
-                            ))}
-                        </PageListContainer>
-                    )}
-                </>
+                        <h3 className='text-lg font-medium text-zinc-200 mb-2'>No schedules found</h3>
+                        <p className='text-sm text-zinc-400 max-w-sm text-center'>
+                            Your server does not have any scheduled tasks. Create one to automate server management.
+                        </p>
+                    </div>
+                </div>
+            ) : (
+                <div
+                    data-pyro-schedules
+                    className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'
+                >
+                    {/* Table header — desktop only */}
+                    <div className='hidden md:flex items-center px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                        <div className='flex-1 pr-6'>Name</div>
+                        <div className='w-48 pr-6'>Schedule</div>
+                        <div className='w-44 pr-6 hidden lg:block text-right'>Next run</div>
+                        <div className='w-24 text-right'>Status</div>
+                    </div>
+                    {schedules.map((schedule) => (
+                        <NavLink key={schedule.id} to={`${schedule.id}`} end className='block'>
+                            <ScheduleRow schedule={schedule} />
+                        </NavLink>
+                    ))}
+                </div>
             )}
         </ServerContentBlock>
     );
