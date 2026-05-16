@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Servers;
 
 use Pterodactyl\Models\Mount;
@@ -74,10 +75,12 @@ class ServerConfigurationStructureService
             'allocations' => [
                 'force_outgoing_ip' => $server->egg->force_outgoing_ip,
                 'default' => [
-                    'ip' => $server->allocation->ip,
-                    'port' => $server->allocation->port,
+                    'ip' => $server->allocation?->ip ?? '',
+                    'port' => $server->allocation?->port ?? 0,
                 ],
-                'mappings' => $server->getAllocationMappings(),
+                // Force object cast so an empty map serializes to `{}` not `[]`,
+                // which the daemon expects when unmarshalling map[string][]int.
+                'mappings' => (object) $server->getAllocationMappings(),
             ],
             'mounts' => $server->mounts->map(function (Mount $mount) {
                 return [
@@ -105,10 +108,10 @@ class ServerConfigurationStructureService
             'uuid' => $server->uuid,
             'build' => [
                 'default' => [
-                    'ip' => $server->allocation->ip,
-                    'port' => $server->allocation->port,
+                    'ip' => $server->allocation?->ip ?? '',
+                    'port' => $server->allocation?->port ?? 0,
                 ],
-                'ports' => $server->allocations->groupBy('ip')->map(function ($item) {
+                'ports' => (object) $server->allocations->groupBy('ip')->map(function ($item) {
                     return $item->pluck('port');
                 })->toArray(),
                 'env' => $this->environment->handle($server),

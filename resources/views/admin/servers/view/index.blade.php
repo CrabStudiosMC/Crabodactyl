@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -106,12 +107,18 @@
                             </tr>
                             <tr>
                                 <td>Default Connection</td>
-                                <td><code>{{ $server->allocation->ip }}:{{ $server->allocation->port }}</code></td>
+                                <td>
+                                    @if($server->allocation)
+                                        <code>{{ $server->allocation->ip }}:{{ $server->allocation->port }}</code>
+                                    @else
+                                        <span class="label label-default">None</span>
+                                    @endif
+                                </td>
                             </tr>
                             <tr>
                                 <td>Connection Alias</td>
                                 <td>
-                                    @if($server->allocation->alias !== $server->allocation->ip)
+                                    @if($server->allocation && $server->allocation->alias !== $server->allocation->ip)
                                         <code>{{ $server->allocation->alias }}:{{ $server->allocation->port }}</code>
                                     @else
                                         <span class="label label-default">No Alias Assigned</span>

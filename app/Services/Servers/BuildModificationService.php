@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Servers;
 
 use Illuminate\Support\Arr;
@@ -103,16 +104,11 @@ class BuildModificationService
 
         if (!empty($data['remove_allocations'])) {
             foreach ($data['remove_allocations'] as $allocation) {
-                // If we are attempting to remove the default allocation for the server, see if we can reassign
-                // to the first provided value in add_allocations. If there is no new first allocation then we
-                // will throw an exception back.
+                // If removing the default allocation, prefer reassigning to the first
+                // allocation being added in the same request. Otherwise allocation_id
+                // becomes null.
                 if ($allocation === ($data['allocation_id'] ?? $server->allocation_id)) {
-                    if (empty($freshlyAllocated)) {
-                        throw new DisplayException('You are attempting to delete the default allocation for this server but there is no fallback allocation to use.');
-                    }
-
-                    // Update the default allocation to be the first allocation that we are creating.
-                    $data['allocation_id'] = $freshlyAllocated;
+                    $data['allocation_id'] = !empty($freshlyAllocated) ? $freshlyAllocated : null;
                 }
             }
 

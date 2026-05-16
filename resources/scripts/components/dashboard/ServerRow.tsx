@@ -122,13 +122,11 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
                         <div className={'status-bar'} />
                     </div>
                     <p className={`text-sm text-[#ffffff66]`}>
-                        {server.allocations
-                            .filter((alloc) => alloc.isDefault)
-                            .map((allocation) => (
-                                <Fragment key={allocation.ip + allocation.port.toString()}>
-                                    {allocation.alias || ip(allocation.ip)}:{allocation.port}
-                                </Fragment>
-                            ))}
+                        {(() => {
+                            const primary = server.allocations.find((alloc) => alloc.isDefault);
+                            if (!primary) return 'No allocation';
+                            return `${primary.alias || ip(primary.ip)}:${primary.port}`;
+                        })()}
                     </p>
                 </div>
             </div>

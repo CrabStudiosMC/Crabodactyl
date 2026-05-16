@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin\Servers;
 
 use Illuminate\View\View;
@@ -73,6 +74,11 @@ class CreateServerController extends Controller
         if (!empty($data['custom_image'])) {
             $data['image'] = $data['custom_image'];
             unset($data['custom_image']);
+        }
+
+        // Normalize the empty string the HTML form posts into a real null.
+        if (array_key_exists('allocation_id', $data) && $data['allocation_id'] === '') {
+            $data['allocation_id'] = null;
         }
 
         $server = $this->creationService->handle($data);

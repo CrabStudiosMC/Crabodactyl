@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Servers;
 
 use Pterodactyl\Models\Server;
@@ -22,8 +23,8 @@ class StartupCommandService
         
         $replace = [
             $server->memory,
-            $server->allocation->ip,
-            $server->allocation->port,
+            $server->allocation?->ip ?? '',
+            $server->allocation?->port ?? 0,
             $server->uuid,
             $server->name,
             $server->cpu

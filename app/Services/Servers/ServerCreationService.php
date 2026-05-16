@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Servers;
 
 use Ramsey\Uuid\Uuid;
@@ -59,10 +60,10 @@ class ServerCreationService
             $data['node_id'] = $allocation->node_id;
         }
 
-        // Auto-configure the node based on the selected allocation
-        // if no node was defined.
+        // Auto-configure the node from the allocation if one was provided but no
+        // node was. Without an allocation, node_id must be supplied explicitly.
         if (empty($data['node_id'])) {
-            Assert::false(empty($data['allocation_id']), 'Expected a non-empty allocation_id in server creation data.');
+            Assert::false(empty($data['allocation_id']), 'A node_id must be provided when creating a server without an allocation.');
 
             $data['node_id'] = Allocation::query()->findOrFail($data['allocation_id'])->node_id;
         }
@@ -175,9 +176,16 @@ class ServerCreationService
      */
     private function storeAssignedAllocations(Server $server, array $data): void
     {
-        $records = [$data['allocation_id']];
+        $records = [];
+        if (!empty($data['allocation_id'])) {
+            $records[] = $data['allocation_id'];
+        }
         if (isset($data['allocation_additional']) && is_array($data['allocation_additional'])) {
             $records = array_merge($records, $data['allocation_additional']);
+        }
+
+        if (empty($records)) {
+            return;
         }
 
         Allocation::query()->whereIn('id', $records)->update([

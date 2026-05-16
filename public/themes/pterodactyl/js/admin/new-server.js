@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 // Copyright (c) 2015 - 2017 Dane Everitt <dane@daneeveritt.com>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -36,7 +37,8 @@ $(document).ready(function() {
     }).change();
 
     $('#pAllocation').select2({
-        placeholder: 'Select a Default Allocation',
+        placeholder: 'None (optional)',
+        allowClear: true,
     });
 
     $('#pAllocationAdditional').select2({
@@ -58,10 +60,14 @@ $('#pNodeId').on('change', function() {
 
     $.each(Pyrodactyl.nodeData, function(i, v) {
         if (v.id == currentNode) {
+            // Prepend an empty option so the selection can be cleared.
+            const allocData = [{ id: '', text: '' }].concat(v.allocations);
             $('#pAllocation').html('').select2({
-                data: v.allocations,
-                placeholder: 'Select a Default Allocation',
+                data: allocData,
+                placeholder: 'None (optional)',
+                allowClear: true,
             });
+            $('#pAllocation').val('').trigger('change');
 
             updateAdditionalAllocations();
         }

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Admin;
 
 use Pterodactyl\Models\Server;
@@ -30,8 +31,8 @@ class ServerFormRequest extends AdminFormRequest
                 return !$input->auto_deploy;
             });
 
+            // Allocation is optional — when provided it must exist and be unassigned.
             $validator->sometimes('allocation_id', [
-                'required',
                 'numeric',
                 'bail',
                 Rule::exists('allocations', 'id')->where(function ($query) {
@@ -39,7 +40,7 @@ class ServerFormRequest extends AdminFormRequest
                     $query->whereNull('server_id');
                 }),
             ], function ($input) {
-                return !$input->auto_deploy;
+                return !$input->auto_deploy && !empty($input->allocation_id);
             });
 
             $validator->sometimes('allocation_additional.*', [

@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -87,7 +88,7 @@
                     <div class="form-group col-sm-4">
                         <label for="pAllocation">Default Allocation</label>
                         <select id="pAllocation" name="allocation_id" class="form-control"></select>
-                        <p class="small text-muted no-margin">The main allocation that will be assigned to this server.</p>
+                        <p class="small text-muted no-margin">Optional. Leave blank if the server doesn't need a port.</p>
                     </div>
 
                     <div class="form-group col-sm-4">

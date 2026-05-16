@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -50,7 +51,11 @@
                                 <td><a href="{{ route('admin.users.view', $server->user->id) }}">{{ $server->user->username }} ({{ $server->user->email }})</a></td>
                                 <td><a href="{{ route('admin.nodes.view', $server->node->id) }}">{{ $server->node->name }}</a></td>
                                 <td>
-                                    <code>{{ $server->allocation->alias }}:{{ $server->allocation->port }}</code>
+                                    @if($server->allocation)
+                                        <code>{{ $server->allocation->alias }}:{{ $server->allocation->port }}</code>
+                                    @else
+                                        <span class="text-muted">—</span>
+                                    @endif
                                 </td>
                                 <!-- <td>{{ $server->domain }}</td> -->
                                 <td class="text-center">
