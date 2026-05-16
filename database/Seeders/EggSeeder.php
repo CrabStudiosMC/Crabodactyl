@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Database\Seeders;
 
 use Pterodactyl\Models\Egg;
@@ -20,7 +21,6 @@ class EggSeeder extends Seeder
      */
     public static array $import = [
         'Minecraft',
-        'Hytale',
         'Source Engine',
         'Voice Servers',
         'Rust',
