@@ -12,7 +12,6 @@ import Field from '@/components/elements/Field';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import Modal from '@/components/elements/Modal';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
-import { PageListContainer } from '@/components/elements/pages/PageList';
 import DatabaseRow from '@/components/server/databases/DatabaseRow';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -104,41 +103,44 @@ const DatabasesContainer = () => {
     }, []);
 
     return (
-        <ServerContentBlock title={'Databases'}>
+        <ServerContentBlock className='p-0!' title={'Databases'}>
             <FlashMessageRender byKey={'databases'} />
-            <MainPageHeader
-                direction='column'
-                title={'Databases'}
-                titleChildren={
-                    <Can action={'database.create'}>
-                        <div className='flex flex-col sm:flex-row items-center justify-end gap-4'>
-                            {databaseLimit === null && (
-                                <p className='text-sm text-zinc-300 text-center sm:text-right'>
-                                    {databases.length} databases (unlimited)
-                                </p>
-                            )}
-                            {databaseLimit > 0 && (
-                                <p className='text-sm text-zinc-300 text-center sm:text-right'>
-                                    {databases.length} of {databaseLimit} databases
-                                </p>
-                            )}
-                            {databaseLimit === 0 && (
-                                <p className='text-sm text-red-400 text-center sm:text-right'>Databases disabled</p>
-                            )}
-                            {(databaseLimit === null || (databaseLimit > 0 && databaseLimit !== databases.length)) && (
-                                <ActionButton variant='primary' onClick={() => setCreateModalVisible(true)}>
-                                    New Database
-                                </ActionButton>
-                            )}
-                        </div>
-                    </Can>
-                }
-            >
-                <p className='text-sm text-neutral-400 leading-relaxed'>
-                    Create and manage databases for your server. Configure access, manage users, and view connection
-                    details.
-                </p>
-            </MainPageHeader>
+            <div className='px-2 sm:px-14 pt-2 sm:pt-14'>
+                <MainPageHeader
+                    direction='column'
+                    title={'Databases'}
+                    titleChildren={
+                        <Can action={'database.create'}>
+                            <div className='flex flex-col sm:flex-row items-center justify-end gap-4'>
+                                {databaseLimit === null && (
+                                    <p className='text-sm text-zinc-300 text-center sm:text-right'>
+                                        {databases.length} databases (unlimited)
+                                    </p>
+                                )}
+                                {databaseLimit > 0 && (
+                                    <p className='text-sm text-zinc-300 text-center sm:text-right'>
+                                        {databases.length} of {databaseLimit} databases
+                                    </p>
+                                )}
+                                {databaseLimit === 0 && (
+                                    <p className='text-sm text-red-400 text-center sm:text-right'>Databases disabled</p>
+                                )}
+                                {(databaseLimit === null ||
+                                    (databaseLimit > 0 && databaseLimit !== databases.length)) && (
+                                    <ActionButton variant='primary' onClick={() => setCreateModalVisible(true)}>
+                                        New Database
+                                    </ActionButton>
+                                )}
+                            </div>
+                        </Can>
+                    }
+                >
+                    <p className='text-sm text-neutral-400 leading-relaxed'>
+                        Create and manage databases for your server. Configure access, manage users, and view connection
+                        details.
+                    </p>
+                </MainPageHeader>
+            </div>
 
             <Formik
                 onSubmit={submitDatabase}
@@ -222,11 +224,24 @@ const DatabasesContainer = () => {
                     <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
                 </div>
             ) : databases.length > 0 ? (
-                <PageListContainer data-pyro-databases>
+                <div
+                    data-pyro-databases
+                    className='sm:mx-14 mx-2 border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'
+                >
+                    {/* Table header — desktop only; mobile rows already self-label. */}
+                    <div className='hidden md:flex items-center w-full px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                        <div className='w-64 min-w-0 pr-6'>Name</div>
+                        <div className='w-28 pr-6'>Type</div>
+                        <div className='flex-1 min-w-0 pr-6'>Endpoint</div>
+                        <div className='w-44 pr-6'>Username</div>
+                        <div className='w-48 pr-6 hidden xl:block'>Connections From</div>
+                        <div className='w-36 pr-6'>Created At</div>
+                        <div className='w-32 text-right' aria-hidden />
+                    </div>
                     <For each={databases} memo>
                         {(database) => <DatabaseRow key={database.id} database={database} />}
                     </For>
-                </PageListContainer>
+                </div>
             ) : (
                 <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>
                     <div className='text-center'>

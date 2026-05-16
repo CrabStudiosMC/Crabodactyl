@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { BarsPlay, Copy, FileArrowDown, FileZipper, PencilToLine, Shield, TrashBin } from '@gravity-ui/icons';
 import { join } from 'pathe';
 import { memo, useState } from 'react';
@@ -10,6 +11,7 @@ import { Dialog } from '@/components/elements/dialog';
 import ChmodFileModal from '@/components/server/files/ChmodFileModal';
 import RenameFileModal from '@/components/server/files/RenameFileModal';
 
+import { httpErrorToHuman } from '@/api/http';
 import compressFiles from '@/api/server/files/compressFiles';
 import copyFile from '@/api/server/files/copyFile';
 import decompressFiles from '@/api/server/files/decompressFiles';
@@ -48,12 +50,29 @@ const FileDropdownMenu = ({ file }: { file: FileObject }) => {
 
     const doCopy = () => {
         clearFlashes('files');
-        toast.info('Duplicating...');
+
+        const toastId = toast.loading(
+            <span className='flex items-center gap-2'>
+                <span
+                    aria-hidden
+                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                />
+                <span>Duplicating {file.name}…</span>
+            </span>,
+            { icon: <span aria-hidden /> },
+        );
 
         copyFile(uuid, join(directory, file.name))
             .then(() => mutate())
-            .then(() => toast.success('File successfully duplicated.'))
-            .catch((error) => clearAndAddHttpError({ key: 'files', error }));
+            .then(() => {
+                toast.success(`Duplicated ${file.name}`);
+                setTimeout(() => toast.dismiss(toastId), 1200);
+            })
+            .catch((error) => {
+                toast.error(httpErrorToHuman(error) || 'Failed to duplicate');
+                setTimeout(() => toast.dismiss(toastId), 1200);
+                clearAndAddHttpError({ key: 'files', error });
+            });
     };
 
     const doDownload = () => {
@@ -79,12 +98,38 @@ const FileDropdownMenu = ({ file }: { file: FileObject }) => {
 
     const doUnarchive = () => {
         clearFlashes('files');
-        toast.info('Unarchiving files...');
+
+        // Embed the spinner inside the message so it's part of the rendered
+        // toast body. Sonner's `icon` prop sticks across status transitions
+        // when reused via `id`, which was making the spinner appear on the
+        // success toast instead of the loading one.
+        const toastId = toast.loading(
+            <span className='flex items-center gap-2'>
+                <span
+                    aria-hidden
+                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                />
+                <span>Unarchiving {file.name}…</span>
+            </span>,
+            // Empty icon overrides sonner's default loading spinner so we only
+            // see the one embedded in the message body above.
+            { icon: <span aria-hidden /> },
+        );
 
         decompressFiles(uuid, directory, file.name)
             .then(() => mutate())
-            .then(() => toast.success('Files successfully unarchived.'))
-            .catch((error) => clearAndAddHttpError({ key: 'files', error }));
+            .then(() => {
+                // Fire a fresh success toast so the user sees a clear state
+                // change, then let the loading toast linger briefly before
+                // fading out instead of swapping in place.
+                toast.success(`Unarchived ${file.name}`);
+                setTimeout(() => toast.dismiss(toastId), 1200);
+            })
+            .catch((error) => {
+                toast.error(httpErrorToHuman(error) || 'Failed to unarchive');
+                setTimeout(() => toast.dismiss(toastId), 1200);
+                clearAndAddHttpError({ key: 'files', error });
+            });
     };
 
     return (

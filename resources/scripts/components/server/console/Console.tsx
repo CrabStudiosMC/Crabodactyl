@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -58,6 +59,7 @@ const Console = () => {
             new Terminal({
                 ...terminalProps,
                 rows: window.innerWidth < 640 ? 20 : 25,
+                scrollback: 10000,
             }),
         [],
     );

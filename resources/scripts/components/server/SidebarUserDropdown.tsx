@@ -1,7 +1,7 @@
 import { ArrowRightFromSquare, ChevronUp, Person, PersonFill, Server, ShieldCheck } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import {
     DropdownMenu,
@@ -23,10 +23,14 @@ interface SidebarUserDropdownProps {
     /** When true, the dropdown only renders a Sign-out option. Used on the homepage
      *  where Profile / Server list / Admin would be redundant or available elsewhere. */
     minimal?: boolean;
+    /** When set, the Admin link points to that server's admin page instead of /admin. */
+    serverInternalId?: number;
 }
 
-const SidebarUserDropdown = ({ minimal = false }: SidebarUserDropdownProps) => {
-    const navigate = useNavigate();
+const sharedItemClass =
+    'flex items-center gap-2.5 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden no-underline';
+
+const SidebarUserDropdown = ({ minimal = false, serverInternalId }: SidebarUserDropdownProps) => {
     const [open, setOpen] = useState(false);
     const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -46,6 +50,8 @@ const SidebarUserDropdown = ({ minimal = false }: SidebarUserDropdownProps) => {
             window.location = '/';
         });
     };
+
+    const adminHref = serverInternalId !== undefined ? `/admin/servers/view/${serverInternalId}` : '/admin';
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -87,31 +93,29 @@ const SidebarUserDropdown = ({ minimal = false }: SidebarUserDropdownProps) => {
             >
                 {!minimal && (
                     <>
-                        <DropdownMenuItem
-                            className='flex items-center gap-2.5 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden'
-                            onSelect={() => navigate('/account')}
-                        >
-                            <Person width={14} height={14} fill='currentColor' />
-                            Profile
+                        <DropdownMenuItem asChild className={sharedItemClass}>
+                            <Link to='/account'>
+                                <Person width={14} height={14} fill='currentColor' />
+                                Profile
+                            </Link>
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                            className='flex items-center gap-2.5 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden'
-                            onSelect={() => navigate('/')}
-                        >
-                            <Server width={14} height={14} fill='currentColor' />
-                            Server list
+                        <DropdownMenuItem asChild className={sharedItemClass}>
+                            <Link to='/'>
+                                <Server width={14} height={14} fill='currentColor' />
+                                Server list
+                            </Link>
                         </DropdownMenuItem>
                     </>
                 )}
                 {rootAdmin && (
-                    <DropdownMenuItem
-                        className='flex items-center gap-2.5 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden'
-                        onSelect={() => {
-                            window.location.href = '/admin';
-                        }}
-                    >
-                        <ShieldCheck width={14} height={14} fill='currentColor' />
-                        Admin
+                    <DropdownMenuItem asChild className={sharedItemClass}>
+                        {/* Plain <a> so middle-click / cmd-click open in a new tab and
+                            so the admin panel (which is server-rendered, not part of the
+                            SPA) actually navigates with a full page load. */}
+                        <a href={adminHref}>
+                            <ShieldCheck width={14} height={14} fill='currentColor' />
+                            Admin
+                        </a>
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuItem

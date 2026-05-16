@@ -1,5 +1,6 @@
 // Modified by Crabodactyl.
-import { Database, Eye, TrashBin } from '@gravity-ui/icons';
+import { Database, Eye, Key, TrashBin } from '@gravity-ui/icons';
+import { differenceInHours, format, formatDistanceToNow } from 'date-fns';
 import { Form, Formik, FormikHelpers } from 'formik';
 import { useState } from 'react';
 import styled from 'styled-components';
@@ -13,7 +14,6 @@ import Field from '@/components/elements/Field';
 import Input from '@/components/elements/Input';
 import Modal from '@/components/elements/Modal';
 import Spinner from '@/components/elements/Spinner';
-import { PageListItem } from '@/components/elements/pages/PageList';
 import RotatePasswordButton from '@/components/server/databases/RotatePasswordButton';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -177,79 +177,138 @@ const DatabaseRow = ({ database }: Props) => {
                 </div>
             </Modal>
 
-            <PageListItem>
-                <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 w-full'>
-                    <div className='flex-1 min-w-0'>
-                        <div className='flex items-center gap-3 mb-2'>
-                            <div className='flex-shrink-0 w-8 h-8 rounded-lg bg-[#ffffff11] flex items-center justify-center'>
-                                <Database fill='currentColor' className='text-zinc-400 w-4 h-4' />
-                            </div>
-                            <div className='min-w-0 flex-1'>
-                                <div className='flex items-center gap-2'>
-                                    <CopyOnClick text={database.name}>
-                                        <h3 className='text-base font-medium text-zinc-100 truncate'>
-                                            {database.name}
-                                        </h3>
-                                    </CopyOnClick>
-                                    <span
-                                        className={`text-xs font-medium px-2 py-0.5 rounded border flex-shrink-0 ${
-                                            database.driver === 'pgsql'
-                                                ? 'bg-blue-500/10 border-blue-500/20 text-blue-300'
-                                                : 'bg-[#ffffff08] border-[#ffffff20] text-zinc-300'
-                                        }`}
-                                    >
-                                        {driverLabel}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className='grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm'>
-                            <div>
-                                <p className='text-xs text-zinc-500 uppercase tracking-wide mb-1'>Endpoint</p>
-                                <CopyOnClick text={database.connectionString}>
-                                    <p className='text-zinc-300 font-mono truncate'>{database.connectionString}</p>
-                                </CopyOnClick>
-                            </div>
-                            <div>
-                                <p className='text-xs text-zinc-500 uppercase tracking-wide mb-1'>From</p>
-                                <CopyOnClick text={database.allowConnectionsFrom}>
-                                    <p className='text-zinc-300 font-mono truncate'>{database.allowConnectionsFrom}</p>
-                                </CopyOnClick>
-                            </div>
-                            <div>
-                                <p className='text-xs text-zinc-500 uppercase tracking-wide mb-1'>Username</p>
-                                <CopyOnClick text={database.username}>
-                                    <p className='text-zinc-300 font-mono truncate'>{database.username}</p>
-                                </CopyOnClick>
-                            </div>
-                        </div>
+            <div className='flex md:items-center w-full px-4 py-3 border-b border-[#ffffff08] hover:bg-[#ffffff05] transition-colors flex-col md:flex-row gap-3 md:gap-0 last:border-b-0'>
+                {/* Name (always shown) */}
+                <div className='md:w-64 flex-1 md:flex-none min-w-0 flex items-center gap-3 pr-6'>
+                    <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
+                        <Database fill='currentColor' className='text-zinc-400 w-3.5 h-3.5' />
                     </div>
+                    <CopyOnClick text={database.name}>
+                        <span className='font-mono text-sm text-zinc-100 truncate'>{database.name}</span>
+                    </CopyOnClick>
+                    {/* Type badge inline on mobile, where the dedicated column is hidden */}
+                    <span
+                        className={`shrink-0 md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                            database.driver === 'pgsql'
+                                ? 'bg-blue-500/10 border-blue-500/20 text-blue-300'
+                                : 'bg-[#ffffff08] border-[#ffffff20] text-zinc-300'
+                        }`}
+                    >
+                        {driverLabel}
+                    </span>
+                </div>
 
-                    <div className='flex items-center gap-2 sm:flex-col sm:gap-3'>
-                        <ActionButton
-                            variant='secondary'
-                            size='sm'
-                            onClick={() => setConnectionVisible(true)}
-                            className='flex items-center gap-2'
-                        >
-                            <Eye fill='currentColor' className='w-4 h-4' />
-                            <span className='hidden sm:inline'>Details</span>
-                        </ActionButton>
-                        <Can action={'database.delete'}>
-                            <ActionButton
-                                variant='danger'
-                                size='sm'
-                                onClick={() => setVisible(true)}
-                                className='flex items-center gap-2'
-                            >
-                                <TrashBin fill='currentColor' className='w-4 h-4' />
-                                <span className='hidden sm:inline'>Delete</span>
-                            </ActionButton>
-                        </Can>
+                {/* Type column (md+) */}
+                <div className='w-28 pr-6 hidden md:block'>
+                    <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded border ${
+                            database.driver === 'pgsql'
+                                ? 'bg-blue-500/10 border-blue-500/20 text-blue-300'
+                                : 'bg-[#ffffff08] border-[#ffffff20] text-zinc-300'
+                        }`}
+                    >
+                        {driverLabel}
+                    </span>
+                </div>
+
+                {/* Endpoint */}
+                <div className='flex-1 min-w-0 pr-6 hidden md:block'>
+                    <CopyOnClick text={database.connectionString}>
+                        <span className='block font-mono text-xs text-zinc-300 truncate'>
+                            {database.connectionString}
+                        </span>
+                    </CopyOnClick>
+                </div>
+
+                {/* Username (md+) */}
+                <div className='w-44 pr-6 hidden md:block'>
+                    <CopyOnClick text={database.username}>
+                        <span className='block font-mono text-xs text-zinc-300 truncate'>{database.username}</span>
+                    </CopyOnClick>
+                </div>
+
+                {/* Connections from (xl+) — postgres ignores it (host access
+                    lives in pg_hba.conf), so we render "—" rather than `%` to
+                    avoid implying a SQL-level filter that doesn't exist. */}
+                <div className='w-48 pr-6 hidden xl:block text-xs text-zinc-300 font-mono'>
+                    {database.driver === 'pgsql' ? (
+                        <span className='text-zinc-500 italic font-sans'>n/a</span>
+                    ) : (
+                        <CopyOnClick text={database.allowConnectionsFrom}>
+                            <span className='block truncate'>{database.allowConnectionsFrom}</span>
+                        </CopyOnClick>
+                    )}
+                </div>
+
+                {/* Created at (md+) */}
+                <div
+                    className='w-36 pr-6 hidden md:block text-xs text-zinc-300'
+                    title={database.createdAt?.toString() ?? ''}
+                >
+                    {database.createdAt
+                        ? Math.abs(differenceInHours(database.createdAt, new Date())) > 48
+                            ? format(database.createdAt, 'MMM do, yyyy')
+                            : formatDistanceToNow(database.createdAt, { addSuffix: true })
+                        : '—'}
+                </div>
+
+                {/* Mobile-only labelled rows */}
+                <div className='md:hidden text-xs text-zinc-400 font-mono space-y-1'>
+                    <div className='flex items-center gap-2'>
+                        <span className='text-zinc-500 uppercase tracking-wide text-[10px] w-16'>Endpoint</span>
+                        <CopyOnClick text={database.connectionString}>
+                            <span className='truncate'>{database.connectionString}</span>
+                        </CopyOnClick>
+                    </div>
+                    <div className='flex items-center gap-2'>
+                        <span className='text-zinc-500 uppercase tracking-wide text-[10px] w-16'>Username</span>
+                        <CopyOnClick text={database.username}>
+                            <span className='truncate'>{database.username}</span>
+                        </CopyOnClick>
                     </div>
                 </div>
-            </PageListItem>
+
+                {/* Actions */}
+                <div className='w-32 flex items-center justify-end gap-1'>
+                    {database.password && (
+                        <Can action='database.view_password'>
+                            <CopyOnClick text={database.password} showInNotification={false}>
+                                <ActionButton
+                                    variant='secondary'
+                                    size='sm'
+                                    aria-label='Copy password'
+                                    title='Copy password'
+                                    className='p-2'
+                                >
+                                    <Key fill='currentColor' className='w-4 h-4' />
+                                </ActionButton>
+                            </CopyOnClick>
+                        </Can>
+                    )}
+                    <ActionButton
+                        variant='secondary'
+                        size='sm'
+                        onClick={() => setConnectionVisible(true)}
+                        aria-label='Connection details'
+                        title='Details'
+                        className='p-2'
+                    >
+                        <Eye fill='currentColor' className='w-4 h-4' />
+                    </ActionButton>
+                    <Can action={'database.delete'}>
+                        <ActionButton
+                            variant='danger'
+                            size='sm'
+                            onClick={() => setVisible(true)}
+                            aria-label='Delete database'
+                            title='Delete'
+                            className='p-2'
+                        >
+                            <TrashBin fill='currentColor' className='w-4 h-4' />
+                        </ActionButton>
+                    </Can>
+                </div>
+            </div>
         </>
     );
 };

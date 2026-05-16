@@ -13,6 +13,7 @@ import SelectFileCheckbox from '@/components/server/files/SelectFileCheckbox';
 import { bytesToString } from '@/lib/formatters';
 
 import { FileObject } from '@/api/server/files/loadDirectory';
+import prefetchDirectory from '@/api/server/files/prefetchDirectory';
 
 // import FileDropdownMenu from '@/components/server/files/FileDropdownMenu';
 import { ServerContext } from '@/state/server';
@@ -52,6 +53,29 @@ const FileObjectRow = ({
     isLast?: boolean;
 }) => {
     const rowRef = useRef<HTMLDivElement>(null);
+    const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
+    const directory = ServerContext.useStoreState((state) => state.files.directory);
+
+    // Debounced hover prefetch — when the cursor lingers on a folder for ~100ms
+    // we ask SWR to fetch that folder's listing into its cache. A subsequent
+    // click then resolves instantly. Files are skipped (clicking opens an editor
+    // route, not another directory listing).
+    const onRowEnter = () => {
+        if (file.isFile) return;
+        if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
+        prefetchTimerRef.current = setTimeout(() => {
+            prefetchDirectory(uuid, join(directory, file.name));
+        }, 100);
+    };
+
+    const onRowLeave = () => {
+        if (prefetchTimerRef.current) {
+            clearTimeout(prefetchTimerRef.current);
+            prefetchTimerRef.current = null;
+        }
+    };
 
     const openMenuFromButton = (e: React.MouseEvent) => {
         // Reuse the existing right-click ContextMenu by synthetically firing
@@ -78,7 +102,13 @@ const FileObjectRow = ({
     return (
         <ContextMenu>
             <ContextMenuTrigger asChild>
-                <div ref={rowRef} className={`${styles.file_row} ${cornerClass}`} key={file.name}>
+                <div
+                    ref={rowRef}
+                    className={`${styles.file_row} ${cornerClass}`}
+                    key={file.name}
+                    onMouseEnter={onRowEnter}
+                    onMouseLeave={onRowLeave}
+                >
                     <SelectFileCheckbox name={file.name} />
                     <MemoizedClickable file={file}>
                         <div className={`flex-none text-zinc-400 mr-4 text-lg pl-3 mb-0.5`}>
@@ -94,12 +124,12 @@ const FileObjectRow = ({
                         </div>
                         <div className='flex-1 truncate font-bold text-sm'>{file.name}</div>
                         {file.isFile && (
-                            <div className='w-1/6 text-right mr-4 hidden sm:block text-xs'>
+                            <div className='w-24 text-right mr-8 hidden sm:block text-xs'>
                                 {bytesToString(file.size)}
                             </div>
                         )}
                         <div
-                            className='w-1/5 text-right mr-4 hidden md:block text-xs'
+                            className='w-40 text-right mr-8 hidden md:block text-xs'
                             title={file.modifiedAt.toString()}
                         >
                             {Math.abs(differenceInHours(file.modifiedAt, new Date())) > 48

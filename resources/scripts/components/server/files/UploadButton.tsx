@@ -1,11 +1,16 @@
+// Modified by Crabodactyl.
+import { CloudArrowUpIn, Globe } from '@gravity-ui/icons';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import ActionButton from '@/components/elements/ActionButton';
-import { ModalMask } from '@/components/elements/Modal';
+import Modal, { ModalMask } from '@/components/elements/Modal';
 import FadeTransition from '@/components/elements/transitions/FadeTransition';
 
+import { httpErrorToHuman } from '@/api/http';
 import getFileUploadUrl from '@/api/server/files/getFileUploadUrl';
+import pullFileFromUrl from '@/api/server/files/pullFileFromUrl';
 
 import { ServerContext } from '@/state/server';
 
@@ -24,9 +29,74 @@ function isFileOrDirectory(event: DragEvent): boolean {
 const UploadButton = () => {
     const fileUploadInput = useRef<HTMLInputElement>(null);
     const [timeouts, _] = useState<NodeJS.Timeout[]>([]);
-    const [visible, setVisible] = useState(false);
+    const [dropOverlayVisible, setDropOverlayVisible] = useState(false);
+    const [modalVisible, setModalVisible] = useState(false);
+    const [mode, setMode] = useState<'device' | 'url'>('device');
+    const [pullUrl, setPullUrl] = useState('');
+    const [pullFilename, setPullFilename] = useState('');
+    const [pulling, setPulling] = useState(false);
+    const [dropzoneActive, setDropzoneActive] = useState(false);
     const { mutate } = useFileManagerSwr();
     const { addError, clearAndAddHttpError } = useFlashKey('files');
+
+    // Polling state for tracking URL-pull progress. We re-fetch the directory
+    // on a loop so file sizes update live as the daemon writes more bytes.
+    const pullPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pullPollUntilRef = useRef<number>(0);
+    const pullPollSnapshotRef = useRef<string>('');
+    const pullPollStableRef = useRef<number>(0);
+
+    const startOrExtendPullPolling = () => {
+        // Each pull extends the polling window by 60s so concurrent pulls keep
+        // updating until the latest one settles. Stop early when the directory
+        // contents stop changing across three consecutive polls.
+        pullPollUntilRef.current = Math.max(pullPollUntilRef.current, Date.now() + 60_000);
+
+        if (pullPollTimerRef.current !== null) {
+            return;
+        }
+
+        const tick = async () => {
+            if (Date.now() > pullPollUntilRef.current) {
+                pullPollTimerRef.current = null;
+                pullPollSnapshotRef.current = '';
+                pullPollStableRef.current = 0;
+                return;
+            }
+
+            try {
+                const data = await mutate();
+                const snapshot = JSON.stringify((data ?? []).map((f) => `${f.name}:${f.size}`));
+                if (snapshot === pullPollSnapshotRef.current) {
+                    pullPollStableRef.current += 1;
+                    if (pullPollStableRef.current >= 3) {
+                        pullPollTimerRef.current = null;
+                        pullPollSnapshotRef.current = '';
+                        pullPollStableRef.current = 0;
+                        return;
+                    }
+                } else {
+                    pullPollSnapshotRef.current = snapshot;
+                    pullPollStableRef.current = 0;
+                }
+            } catch {
+                // Swallow transient errors — we'll try again on the next tick.
+            }
+
+            pullPollTimerRef.current = setTimeout(tick, 1500);
+        };
+
+        pullPollTimerRef.current = setTimeout(tick, 1500);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (pullPollTimerRef.current !== null) {
+                clearTimeout(pullPollTimerRef.current);
+                pullPollTimerRef.current = null;
+            }
+        };
+    }, []);
 
     const name = ServerContext.useStoreState((state) => state.server.data!.name);
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
@@ -41,21 +111,31 @@ const UploadButton = () => {
             e.preventDefault();
             e.stopPropagation();
             if (isFileOrDirectory(e)) {
-                return setVisible(true);
+                return setDropOverlayVisible(true);
             }
         },
         { capture: true },
     );
 
-    useEventListener('dragexit', () => setVisible(false), { capture: true });
+    useEventListener('dragexit', () => setDropOverlayVisible(false), { capture: true });
 
     useEventListener('keydown', () => {
-        if (visible) setVisible(false);
+        if (dropOverlayVisible) setDropOverlayVisible(false);
     });
 
     useEffect(() => {
         return () => timeouts.forEach(clearTimeout);
     }, []);
+
+    // Reset the URL form whenever the modal is closed so a stale URL doesn't
+    // linger between sessions.
+    useEffect(() => {
+        if (!modalVisible) {
+            setPullUrl('');
+            setPullFilename('');
+            setMode('device');
+        }
+    }, [modalVisible]);
 
     const onFileSubmission = (files: FileList) => {
         clearAndAddHttpError();
@@ -95,82 +175,202 @@ const UploadButton = () => {
             });
     };
 
+    const onSubmitPull = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!pullUrl.trim()) return;
+        setPulling(true);
+        clearAndAddHttpError();
+        pullFileFromUrl(uuid, {
+            url: pullUrl.trim(),
+            directory,
+            filename: pullFilename.trim() || undefined,
+            foreground: false,
+        })
+            .then(() => {
+                toast.success('Download started — the file will appear shortly.');
+                setModalVisible(false);
+                // Kick off the polling loop so the file row's size ticks up as
+                // the daemon writes more bytes.
+                startOrExtendPullPolling();
+            })
+            .catch((error) => {
+                toast.error(httpErrorToHuman(error));
+                clearAndAddHttpError(error);
+            })
+            .finally(() => setPulling(false));
+    };
+
     return (
         <>
-            <FadeTransition show={visible} duration='duration-75' key='upload_modal_mask' appear unmount>
+            {/* Global drop overlay — visible whenever the user drags a file
+                anywhere on the page. */}
+            <FadeTransition show={dropOverlayVisible} duration='duration-75' key='upload_drop_mask' appear unmount>
                 <ModalMask
                     className='flex'
-                    onClick={() => setVisible(false)}
+                    onClick={() => setDropOverlayVisible(false)}
                     onDragOver={(e) => e.preventDefault()}
-                    // why doesn't vanilla pterodactyl have this?
-                    onDragLeave={() => {
-                        setVisible(false);
-                    }}
+                    onDragLeave={() => setDropOverlayVisible(false)}
                     onDrop={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
 
-                        setVisible(false);
+                        setDropOverlayVisible(false);
                         if (!e.dataTransfer?.files.length) return;
 
                         onFileSubmission(e.dataTransfer.files);
                     }}
                 >
-                    <div className={'w-full flex items-center justify-center pointer-events-none'}>
-                        <div
-                            className={
-                                'relative flex flex-col items-center gap-4 bg-brand w-full rounded-2xl py-12 px-4 mx-10 max-w-sm'
-                            }
-                        >
-                            <div className='absolute inset-4 border-dashed border-[#ffffff88] border-2 rounded-xl'></div>
-                            <svg
-                                width='24'
-                                height='24'
-                                viewBox='0 0 24 24'
-                                fill='none'
-                                xmlns='http://www.w3.org/2000/svg'
-                                className='w-8 h-8'
-                            >
-                                <path
-                                    d='M16.2812 1.25C17.5268 1.24996 18.5627 1.24993 19.3845 1.36163C20.2516 1.47949 21.0278 1.73812 21.6498 2.36687C22.2702 2.9941 22.524 3.77443 22.6399 4.64582C22.7501 5.47443 22.75 6.51982 22.75 7.78076V10.7193C22.75 11.9802 22.7501 13.0256 22.6399 13.8542C22.524 14.7256 22.2702 15.5059 21.6498 16.1331C21.0278 16.7619 20.2516 17.0205 19.3845 17.1384C18.5627 17.2501 17.5268 17.25 16.2812 17.25L15.2876 17.25C14.7353 17.25 14.2876 16.8023 14.2876 16.25C14.2876 15.6977 14.7353 15.25 15.2876 15.25H16.2108C17.545 15.25 18.4439 15.2478 19.1151 15.1566C19.7564 15.0694 20.0386 14.918 20.2278 14.7267C20.4186 14.5338 20.5704 14.2441 20.6573 13.5905C20.7479 12.9093 20.75 11.9979 20.75 10.65V7.85C20.75 6.5021 20.7479 5.59069 20.6573 4.90947C20.5704 4.2559 20.4186 3.96621 20.2278 3.77334C20.0386 3.58198 19.7564 3.43057 19.1151 3.34341C18.4439 3.25217 17.545 3.25 16.2108 3.25H15.2876C13.9534 3.25 13.0545 3.25217 12.3833 3.34341C12.2051 3.36763 12.1496 3.58343 12.285 3.70185L14.9085 5.99743C15.263 6.30758 15.3458 6.81271 15.1369 7.21248C15.0964 7.2899 15.0762 7.32861 15.0131 7.3711C14.9501 7.41358 14.8886 7.41953 14.7656 7.43142L9.74449 7.91666C9.19222 7.91361 8.74697 7.46344 8.75002 6.91116C8.75496 6.01395 8.77445 5.23439 8.86797 4.57713C8.96274 3.91111 9.14328 3.29001 9.52575 2.75108C9.62278 2.61437 9.73032 2.48648 9.84864 2.36687C10.4706 1.73812 11.2468 1.47949 12.1139 1.36163C12.9357 1.24993 13.9716 1.24996 15.2172 1.25H16.2812Z'
-                                    fill='white'
-                                />
-                                <path
-                                    fillRule='evenodd'
-                                    clipRule='evenodd'
-                                    d='M9.59334 5.25H9.59333H9.59332H8.40669H8.40667H8.40666C6.93025 5.24998 5.74683 5.24997 4.81751 5.37372C3.85586 5.50178 3.05447 5.77447 2.41849 6.4044C1.78151 7.03531 1.50485 7.83196 1.3751 8.78785C1.24997 9.70973 1.24998 10.8831 1.25 12.3443V12.3443V12.3443V15.6557V15.6557V15.6557C1.24998 17.1169 1.24997 18.2903 1.3751 19.2122C1.50485 20.168 1.78151 20.9647 2.41849 21.5956C3.05447 22.2255 3.85586 22.4982 4.81751 22.6263C5.74682 22.75 6.93025 22.75 8.40666 22.75H9.59335C11.0698 22.75 12.2532 22.75 13.1825 22.6263C14.1441 22.4982 14.9455 22.2255 15.5815 21.5956C16.2185 20.9647 16.4952 20.168 16.6249 19.2122C16.75 18.2903 16.75 17.1169 16.75 15.6557V12.3443C16.75 10.8831 16.75 9.70973 16.6249 8.78785C16.4952 7.83196 16.2185 7.03531 15.5815 6.4044C14.9455 5.77447 14.1441 5.50178 13.1825 5.37372C12.2532 5.24997 11.0698 5.24998 9.59334 5.25ZM6 11C5.44772 11 5 11.4477 5 12C5 12.5523 5.44772 13 6 13H9C9.55229 13 10 12.5523 10 12C10 11.4477 9.55229 11 9 11H6ZM6 16C5.44772 16 5 16.4477 5 17C5 17.5523 5.44772 18 6 18H11C11.5523 18 12 17.5523 12 17C12 16.4477 11.5523 16 11 16H6Z'
-                                    fill='white'
-                                />
-                            </svg>
-                            <h1
-                                className={
-                                    'flex-1 text-lg font-bold tracking-tight text-center truncate w-full relative px-4'
-                                }
-                            >
+                    <div className='w-full flex items-center justify-center pointer-events-none'>
+                        <div className='relative flex flex-col items-center gap-4 bg-brand w-full rounded-2xl py-12 px-4 mx-10 max-w-sm'>
+                            <div className='absolute inset-4 border-dashed border-[#ffffff88] border-2 rounded-xl' />
+                            <CloudArrowUpIn width={32} height={32} fill='currentColor' />
+                            <h1 className='flex-1 text-lg font-bold tracking-tight text-center truncate w-full relative px-4'>
                                 Upload to {name}
                             </h1>
                         </div>
                     </div>
                 </ModalMask>
             </FadeTransition>
+
+            {/* Hidden file input — triggered by the device tab in the modal. */}
             <input
-                type={'file'}
+                type='file'
                 ref={fileUploadInput}
-                className={`hidden`}
+                className='hidden'
+                multiple
                 onChange={(e) => {
                     if (!e.currentTarget.files) return;
-
                     onFileSubmission(e.currentTarget.files);
-                    if (fileUploadInput.current) {
-                        fileUploadInput.current.files = null;
-                    }
+                    if (fileUploadInput.current) fileUploadInput.current.files = null;
+                    setModalVisible(false);
                 }}
-                multiple
             />
-            <ActionButton
-                variant='secondary'
-                onClick={() => fileUploadInput.current && fileUploadInput.current.click()}
+
+            {/* The actual modal with both options. */}
+            <Modal
+                visible={modalVisible}
+                onDismissed={() => setModalVisible(false)}
+                title='Add files'
+                dismissable={!pulling}
             >
+                <div className='w-full flex flex-col gap-4'>
+                    {/* Mode switcher with a sliding bouncy indicator */}
+                    <div className='relative flex p-1 bg-[#ffffff08] rounded-md'>
+                        <span
+                            aria-hidden
+                            className='absolute top-1 bottom-1 rounded-md bg-[#ffffff15] pointer-events-none'
+                            style={{
+                                width: 'calc(50% - 4px)',
+                                left: mode === 'device' ? '4px' : '50%',
+                                transition: 'left 260ms cubic-bezier(0.34, 1.4, 0.64, 1)',
+                            }}
+                        />
+                        <button
+                            type='button'
+                            onClick={() => setMode('device')}
+                            className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
+                                mode === 'device' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
+                            }`}
+                        >
+                            <CloudArrowUpIn width={16} height={16} fill='currentColor' />
+                            From device
+                        </button>
+                        <button
+                            type='button'
+                            onClick={() => setMode('url')}
+                            className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
+                                mode === 'url' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
+                            }`}
+                        >
+                            <Globe width={16} height={16} fill='currentColor' />
+                            From URL
+                        </button>
+                    </div>
+
+                    {mode === 'device' ? (
+                        <div className='flex flex-col gap-3 pt-1 pb-1 min-h-[220px]'>
+                            <button
+                                type='button'
+                                onClick={() => fileUploadInput.current && fileUploadInput.current.click()}
+                                onDragOver={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setDropzoneActive(true);
+                                }}
+                                onDragLeave={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setDropzoneActive(false);
+                                }}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setDropzoneActive(false);
+                                    setDropOverlayVisible(false);
+                                    if (!e.dataTransfer?.files.length) return;
+                                    onFileSubmission(e.dataTransfer.files);
+                                    setModalVisible(false);
+                                }}
+                                className={`group relative flex flex-col items-center justify-center gap-3 w-full px-6 py-10 rounded-lg border-2 border-dashed transition-colors cursor-pointer ${
+                                    dropzoneActive
+                                        ? 'border-brand bg-brand/10'
+                                        : 'border-[#ffffff20] hover:border-[#ffffff35] bg-[#ffffff06] hover:bg-[#ffffff09]'
+                                }`}
+                            >
+                                <div
+                                    className={`flex items-center justify-center w-12 h-12 rounded-full transition-colors ${
+                                        dropzoneActive
+                                            ? 'bg-brand/20 text-brand'
+                                            : 'bg-[#ffffff0d] text-zinc-300 group-hover:text-zinc-100'
+                                    }`}
+                                >
+                                    <CloudArrowUpIn width={22} height={22} fill='currentColor' />
+                                </div>
+                                <div className='text-center'>
+                                    <p className='text-sm font-semibold text-zinc-100'>
+                                        {dropzoneActive ? 'Drop to upload' : 'Click to choose files'}
+                                    </p>
+                                    <p className='text-xs text-zinc-500 mt-1'>or drag and drop here</p>
+                                </div>
+                            </button>
+                        </div>
+                    ) : (
+                        <form className='flex flex-col gap-3 pt-1 min-h-[220px]' onSubmit={onSubmitPull}>
+                            <label className='flex flex-col gap-1'>
+                                <span className='text-xs uppercase tracking-wide text-zinc-400'>URL</span>
+                                <input
+                                    type='url'
+                                    required
+                                    value={pullUrl}
+                                    onChange={(e) => setPullUrl(e.target.value)}
+                                    placeholder='https://example.com/server.jar'
+                                    className='px-3 py-2 rounded-md bg-[#ffffff0f] text-sm text-zinc-100 placeholder:text-zinc-500 outline-none focus:bg-[#ffffff15] transition-colors'
+                                    autoFocus
+                                />
+                            </label>
+                            <label className='flex flex-col gap-1'>
+                                <span className='text-xs uppercase tracking-wide text-zinc-400'>
+                                    Save as <span className='lowercase text-zinc-500'>(optional)</span>
+                                </span>
+                                <input
+                                    type='text'
+                                    value={pullFilename}
+                                    onChange={(e) => setPullFilename(e.target.value)}
+                                    placeholder='Defaults to the name from the URL'
+                                    className='px-3 py-2 rounded-md bg-[#ffffff0f] text-sm text-zinc-100 placeholder:text-zinc-500 outline-none focus:bg-[#ffffff15] transition-colors'
+                                />
+                            </label>
+                            <div className='flex justify-end mt-4 -mb-2'>
+                                <ActionButton type='submit' variant='primary' disabled={pulling || !pullUrl.trim()}>
+                                    {pulling ? 'Starting…' : 'Download'}
+                                </ActionButton>
+                            </div>
+                        </form>
+                    )}
+                </div>
+            </Modal>
+
+            <ActionButton variant='secondary' onClick={() => setModalVisible(true)}>
                 Upload
             </ActionButton>
         </>

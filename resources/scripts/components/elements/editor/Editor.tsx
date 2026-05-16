@@ -1,6 +1,8 @@
 // Modified by Crabodactyl.
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { json, jsonParseLinter } from '@codemirror/lang-json';
+import { yaml } from '@codemirror/lang-yaml';
 import {
     LanguageDescription,
     LanguageSupport,
@@ -13,7 +15,7 @@ import {
     syntaxHighlighting,
 } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { lintKeymap } from '@codemirror/lint';
+import { lintGutter, lintKeymap, linter } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
 import { Compartment, EditorState } from '@codemirror/state';
@@ -29,6 +31,7 @@ import {
     lineNumbers,
     rectangularSelection,
 } from '@codemirror/view';
+import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -36,6 +39,8 @@ import { propertiesLanguage } from './properties';
 import { ayuMirageHighlightStyle, ayuMirageTheme } from './theme';
 
 const PROPERTIES_EXTENSIONS = new Set(['properties', 'ini', 'in']);
+const JSON_EXTENSIONS = new Set(['json', 'json5']);
+const YAML_EXTENSIONS = new Set(['yaml', 'yml']);
 
 function findLanguageByFilename(filename: string): LanguageDescription | undefined {
     const language = LanguageDescription.matchFilename(languages, filename);
@@ -49,13 +54,20 @@ function findLanguageByFilename(filename: string): LanguageDescription | undefin
 /**
  * Override certain language loaders with our own implementations when the
  * stock one from `@codemirror/language-data` produces unstyled tokens against
- * our theme. For `.properties` files specifically the legacy mode emits
- * tokens that don't line up with the theme's highlight style.
+ * our theme, or when we want to bundle a linter alongside the language.
  */
-function loadLanguageSupport(language: LanguageDescription) {
+function loadLanguageSupport(language: LanguageDescription): Promise<LanguageSupport> {
     const ext = language.extensions ?? [];
     if (ext.some((e) => PROPERTIES_EXTENSIONS.has(e))) {
         return Promise.resolve(propertiesLanguage);
+    }
+    if (ext.some((e) => JSON_EXTENSIONS.has(e))) {
+        // Bundle the JSON parse linter so syntax errors surface as red squiggles.
+        return Promise.resolve(new LanguageSupport(json().language, [linter(jsonParseLinter())]));
+    }
+    if (ext.some((e) => YAML_EXTENSIONS.has(e))) {
+        // The YAML language pack ships its own parser-driven diagnostics.
+        return Promise.resolve(yaml());
     }
     return language.load();
 }
@@ -73,6 +85,17 @@ const defaultExtensions: Extension = [
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
+    lintGutter(),
+    indentationMarkers({
+        thickness: 1,
+        activeThickness: 1,
+        colors: {
+            light: 'rgba(255,255,255,0.08)',
+            dark: 'rgba(255,255,255,0.08)',
+            activeLight: 'rgba(255,255,255,0.18)',
+            activeDark: 'rgba(255,255,255,0.18)',
+        },
+    }),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
     bracketMatching(),
     closeBrackets(),
@@ -107,9 +130,15 @@ export interface EditorProps {
     // Options
     filename?: string;
     initialContent?: string;
+    /** Wrap long lines instead of horizontal scrolling. */
+    wordWrap?: boolean;
 
     // ?
     fetchContent?: (callback: () => Promise<string>) => void;
+    /** Receives a setter that replaces the editor's current document. Useful
+     *  for injecting reformatted content after a save without remounting the
+     *  editor (which would lose undo history + cursor position). */
+    bindSetContent?: (setter: (content: string) => void) => void;
 
     // Events
     onContentSaved?: () => void;
@@ -125,6 +154,10 @@ export default function Editor(props: EditorProps) {
 
     const [keybindings] = useState(new Compartment());
 
+    // Compartment for runtime-toggleable view options. Reconfiguring keeps
+    // the document/history intact instead of recreating the editor.
+    const [wordWrapConfig] = useState(new Compartment());
+
     const [languageSupport, setLanguageSupport] = useState<LanguageSupport>();
 
     const createEditorState = () =>
@@ -134,6 +167,7 @@ export default function Editor(props: EditorProps) {
                 defaultExtensions,
                 props.extensions === undefined ? [] : props.extensions,
                 languageConfig.of(languageSupport ?? []),
+                wordWrapConfig.of(props.wordWrap ? EditorView.lineWrapping : []),
                 keybindings.of([]),
             ],
         });
@@ -195,6 +229,13 @@ export default function Editor(props: EditorProps) {
     }, [view, languageSupport]);
 
     useEffect(() => {
+        if (view === undefined) return;
+        view.dispatch({
+            effects: wordWrapConfig.reconfigure(props.wordWrap ? EditorView.lineWrapping : []),
+        });
+    }, [view, props.wordWrap]);
+
+    useEffect(() => {
         if (props.fetchContent === undefined) {
             return;
         }
@@ -242,6 +283,15 @@ export default function Editor(props: EditorProps) {
 
         props.fetchContent(async () => view.state.doc.toJSON().join('\n'));
     }, [view, props.fetchContent, props.onContentSaved]);
+
+    useEffect(() => {
+        if (!view || !props.bindSetContent) return;
+        props.bindSetContent((next) => {
+            view.dispatch({
+                changes: { from: 0, to: view.state.doc.length, insert: next },
+            });
+        });
+    }, [view, props.bindSetContent]);
 
     return <div ref={ref} className={props.className} style={props.style} />;
 }

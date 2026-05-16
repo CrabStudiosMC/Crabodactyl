@@ -1,5 +1,7 @@
+// Modified by Crabodactyl.
 import { Form, Formik, FormikHelpers } from 'formik';
 import { join } from 'pathe';
+import { useEffect } from 'react';
 import { object, string } from 'yup';
 
 import ActionButton from '@/components/elements/ActionButton';
@@ -18,6 +20,16 @@ interface Values {
 
 const FileNameModal = ({ onFileNamed, onDismissed, ...props }: Props) => {
     const directory = ServerContext.useStoreState((state) => state.files.directory);
+
+    // Headless UI's Dialog steals initial focus, so the input's autoFocus
+    // never lands. Force focus once the modal has actually mounted.
+    useEffect(() => {
+        if (!props.visible) return;
+        const timer = setTimeout(() => {
+            (document.getElementById('fileName') as HTMLInputElement | null)?.focus();
+        }, 180);
+        return () => clearTimeout(timer);
+    }, [props.visible]);
 
     const submit = (values: Values, { setSubmitting }: FormikHelpers<Values>) => {
         onFileNamed(join(directory, values.fileName));

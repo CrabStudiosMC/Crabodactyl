@@ -47,6 +47,7 @@ class DatabaseTransformer extends BaseClientTransformer
             'username' => $model->username,
             'connections_from' => $model->remote,
             'max_connections' => $model->max_connections,
+            'created_at' => $model->created_at?->toAtomString(),
         ];
     }
 

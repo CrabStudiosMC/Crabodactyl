@@ -12,6 +12,7 @@ export interface ServerDatabase {
     connectionString: string;
     allowConnectionsFrom: string;
     password?: string;
+    createdAt: Date | null;
 }
 
 export const rawDataToServerDatabase = (data: any): ServerDatabase => ({
@@ -22,6 +23,7 @@ export const rawDataToServerDatabase = (data: any): ServerDatabase => ({
     connectionString: `${data.host.address}:${data.host.port}`,
     allowConnectionsFrom: data.connections_from,
     password: data.relationships.password?.attributes?.password,
+    createdAt: data.created_at ? new Date(data.created_at) : null,
 });
 
 export default (uuid: string, includePassword = true): Promise<ServerDatabase[]> => {

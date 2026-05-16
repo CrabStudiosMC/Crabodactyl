@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { useEffect, useState } from 'react';
 
 import ActionButton from '@/components/elements/ActionButton';
@@ -70,22 +71,36 @@ const MassActionsBar = () => {
                     {loadingMessage}
                 </SpinnerOverlay>
                 <Dialog.Confirm
-                    title={'Delete Files'}
+                    title={selectedFiles.length === 1 ? 'Delete File' : 'Delete Files'}
                     open={showConfirm}
                     confirm={'Delete'}
                     onClose={() => setShowConfirm(false)}
                     onConfirmed={onClickConfirmDeletion}
                     loading={loading}
                 >
-                    <p className={'mb-2'}>
-                        Are you sure you want to delete&nbsp;
-                        <span className={'font-semibold text-zinc-50'}>{selectedFiles.length} files</span>? This is a
-                        permanent action and the files cannot be recovered.
+                    <p className='mb-3 text-sm'>
+                        Are you sure you want to delete{' '}
+                        <span className='font-semibold text-zinc-50'>
+                            {selectedFiles.length === 1 ? '1 file' : `${selectedFiles.length} files`}
+                        </span>
+                        ? This is a permanent action and the files cannot be recovered.
                     </p>
-                    {selectedFiles.slice(0, 15).map((file) => (
-                        <li key={file}>{file}</li>
-                    ))}
-                    {selectedFiles.length > 15 && <li>and {selectedFiles.length - 15} others</li>}
+                    <div className='max-h-48 overflow-y-auto rounded-md border border-[#ffffff12] bg-[#0e0e0e] divide-y divide-[#ffffff08]'>
+                        {selectedFiles.slice(0, 50).map((file) => (
+                            <div
+                                key={file}
+                                className='px-3 py-1.5 text-xs font-mono text-zinc-300 truncate'
+                                title={file}
+                            >
+                                {file}
+                            </div>
+                        ))}
+                        {selectedFiles.length > 50 && (
+                            <div className='px-3 py-1.5 text-xs italic text-zinc-500'>
+                                and {selectedFiles.length - 50} more…
+                            </div>
+                        )}
+                    </div>
                 </Dialog.Confirm>
                 {showMove && (
                     <RenameFileModal

@@ -3,6 +3,8 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
+import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
+import 'overlayscrollbars/overlayscrollbars.css';
 import type { RefObject } from 'react';
 import {
     Fragment,
@@ -414,7 +416,7 @@ const ServerRouter = () => {
                                 ))}
                             </ul>
                             <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>
-                                <SidebarUserDropdown />
+                                <SidebarUserDropdown serverInternalId={serverId} />
                             </div>
                         </MainSidebar>
 
@@ -423,10 +425,20 @@ const ServerRouter = () => {
                             <InstallListener />
                             <TransferListener />
                             <WebsocketHandler />
-                            <main
+                            <OverlayScrollbarsComponent
+                                element='main'
                                 data-pyro-main=''
                                 data-pyro-transitionrouter=''
-                                className='relative inset-[1px] w-full h-full overflow-y-auto overflow-x-hidden rounded-md bg-[#08080875]'
+                                className='relative inset-[1px] w-full h-full rounded-md bg-[#08080875]'
+                                options={{
+                                    overflow: { x: 'hidden', y: 'scroll' },
+                                    paddingAbsolute: true,
+                                    scrollbars: {
+                                        autoHide: 'leave',
+                                        autoHideDelay: 600,
+                                        theme: 'os-theme-light',
+                                    },
+                                }}
                             >
                                 {inConflictState &&
                                 (!rootAdmin || (rootAdmin && !location.pathname.endsWith(`/server/${id}`))) ? (
@@ -452,7 +464,7 @@ const ServerRouter = () => {
                                         </Routes>
                                     </ErrorBoundary>
                                 )}
-                            </main>
+                            </OverlayScrollbarsComponent>
                         </MainWrapper>
                     </div>
                 </>
