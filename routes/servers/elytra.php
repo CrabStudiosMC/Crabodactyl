@@ -106,9 +106,9 @@ Route::group([
         Route::post('/', [Elytra\BackupsController::class, 'store'])
             ->middleware('server.operation.rate-limit');
         Route::delete('/delete-all', [Elytra\BackupsController::class, 'deleteAll'])
-            ->middleware('throttle:2,60');
+            ->middleware('throttle:20,60');
         Route::post('/bulk-delete', [Elytra\BackupsController::class, 'bulkDelete'])
-            ->middleware('throttle:10,60');
+            ->middleware('throttle:60,60');
         Route::get('/{backup}', [Elytra\BackupsController::class, 'show']);
         Route::get('/{backup}/download', [Elytra\BackupsController::class, 'download']);
         Route::post('/{backup}/restore', [Elytra\BackupsController::class, 'restore'])
@@ -117,7 +117,9 @@ Route::group([
         Route::post('/{backup}/lock', [Elytra\BackupsController::class, 'toggleLock']);
         Route::delete('/{backup}', [Elytra\BackupsController::class, 'destroy']);
         Route::post('/integrity-check', [Elytra\BackupsController::class, 'runIntegrityCheck'])
-            ->middleware('throttle:5,5');
+            ->middleware('throttle:30,60');
+        Route::post('/prune', [Elytra\BackupsController::class, 'prune'])
+            ->middleware('throttle:30,60');
     });
 
     Route::group(['prefix' => '/startup'], function () {

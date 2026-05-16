@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Elytra\Jobs;
 
 use Carbon\CarbonImmutable;
@@ -27,7 +28,7 @@ class BackupJob implements Job
 
     public static function getSupportedJobTypes(): array
     {
-        return ['backup_create', 'backup_delete', 'backup_restore', 'backup_download', 'backup_delete_all'];
+        return ['backup_create', 'backup_delete', 'backup_restore', 'backup_download', 'backup_delete_all', 'backup_prune'];
     }
 
     public function getRequiredPermissions(string $operation): array
@@ -50,6 +51,7 @@ class BackupJob implements Job
                 'ignored' => 'nullable|string',
                 'name' => 'nullable|string|max:255',
                 'is_automatic' => 'nullable|boolean',
+                'is_locked' => 'nullable|boolean',
             ],
             'delete' => [
                 'operation' => 'required|string|in:delete',
@@ -68,6 +70,10 @@ class BackupJob implements Job
             ],
             'delete_all' => [
                 'operation' => 'required|string|in:delete_all',
+            ],
+            'prune' => [
+                'operation' => 'required|string|in:prune',
+                'adapter' => 'required|string|in:rustic_local,rustic_s3',
             ],
             default => throw new \Exception('Invalid or missing operation'),
         };
@@ -92,6 +98,7 @@ class BackupJob implements Job
             'restore' => $this->submitRestoreJob($server, $job, $elytraRepository),
             'download' => $this->submitDownloadJob($server, $job, $elytraRepository),
             'delete_all' => $this->submitDeleteAllJob($server, $job, $elytraRepository),
+            'prune' => $this->submitPruneJob($server, $job, $elytraRepository),
             default => throw new \Exception("Unsupported backup operation: {$operation}"),
         };
     }
@@ -138,6 +145,7 @@ class BackupJob implements Job
             'restore' => $this->handleRestoreCompletion($job, $statusData),
             'download' => $this->handleDownloadCompletion($job, $statusData),
             'delete_all' => $this->handleDeleteAllCompletion($job, $statusData),
+            'prune' => $this->handlePruneCompletion($job, $statusData),
             default => Log::warning("Unknown backup operation for status update: {$operation}"),
         };
     }
@@ -149,6 +157,11 @@ class BackupJob implements Job
 
         $response = [
             'operation' => $operation,
+            // Always expose the UUID. For `create` the Backup model row only
+            // exists once the daemon finishes, so callers (e.g. the panel UI
+            // hydrating in-flight jobs on cold load) need the UUID to track
+            // the job even before any model exists.
+            'backup_uuid' => $jobData['backup_uuid'] ?? null,
         ];
 
         if (isset($jobData['backup_uuid'])) {
@@ -257,6 +270,20 @@ class BackupJob implements Job
         throw new \Exception('Download jobs not yet implemented');
     }
 
+    private function submitPruneJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
+    {
+        $jobData = $job->job_data;
+
+        $elytraJobData = [
+            'server_id' => $server->uuid,
+            'adapter_type' => $jobData['adapter'],
+        ];
+
+        $response = $elytraRepository->setServer($server)->createJob('backup_prune', $elytraJobData);
+
+        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+    }
+
     private function handleCreateCompletion(ElytraJob $job, array $statusData): void
     {
         $jobData = $job->job_data;
@@ -280,7 +307,7 @@ class BackupJob implements Job
                 'ignored_files' => $this->parseIgnoredFiles($jobData['ignored'] ?? ''),
                 'disk' => $actualAdapter,
                 'is_successful' => true,
-                'is_locked' => false,
+                'is_locked' => $jobData['is_locked'] ?? false,
                 'is_automatic' => $jobData['is_automatic'] ?? false,
                 'checksum' => ($statusData['checksum_type'] ?? 'sha1') . ':' . ($statusData['checksum'] ?? ''),
                 'bytes' => $statusData['size'] ?? 0,
@@ -376,6 +403,30 @@ class BackupJob implements Job
 
     private function handleDownloadCompletion(ElytraJob $job, array $statusData): void {}
 
+    private function handlePruneCompletion(ElytraJob $job, array $statusData): void
+    {
+        if (!($statusData['successful'] ?? false)) {
+            Log::warning("Prune job failed", [
+                'job_id' => $job->id,
+                'error' => $statusData['error_message'] ?? 'unknown',
+            ]);
+            return;
+        }
+
+        if (!isset($statusData['repository_size'])) {
+            Log::warning("Prune completed without repository_size", ['job_id' => $job->id]);
+            return;
+        }
+
+        $server = $job->server;
+        $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
+
+        Log::info("Repository pruned, updated size", [
+            'server_uuid' => $server->uuid,
+            'repository_size_mb' => round($statusData['repository_size'] / 1024 / 1024, 2),
+        ]);
+    }
+
     private function submitDeleteAllJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         // Get all backups for this server with necessary information
@@ -421,6 +472,7 @@ class BackupJob implements Job
             'backup_restore' => 'restore',
             'backup_download' => 'download',
             'backup_delete_all' => 'delete_all',
+            'backup_prune' => 'prune',
             default => 'unknown',
         };
     }

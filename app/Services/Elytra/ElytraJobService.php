@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Elytra;
 
 use Carbon\CarbonImmutable;
@@ -206,6 +207,17 @@ class ElytraJobService
         $currentStatus = $job->status;
         $newStatus = $statusData['status'] ?? 'unknown';
 
+        // Terminal — late async callbacks from elytra can otherwise revert state.
+        if (in_array($currentStatus, [ElytraJob::STATUS_COMPLETED, ElytraJob::STATUS_FAILED], true)) {
+            Log::debug('Ignoring late status update for terminal job', [
+                'job_id' => $job->uuid,
+                'elytra_job_id' => $elytraJobId,
+                'current_status' => $currentStatus,
+                'incoming_status' => $newStatus,
+            ]);
+            return;
+        }
+
         $errorMessage = $statusData['error_message'] ?? null;
         if ($errorMessage && str_starts_with($job->job_type, 'backup_')) {
             $errorMessage = 'Backup operation failed. Please contact an administrator for details.';
@@ -293,6 +305,11 @@ class ElytraJobService
             ['backup_restore', 'running'] => 'backup.restore.progress',
             ['backup_restore', 'completed'] => 'backup.restore.completed',
             ['backup_restore', 'failed'] => 'backup.restore.failed',
+
+            ['backup_prune', 'pending'] => 'backup.prune.started',
+            ['backup_prune', 'running'] => 'backup.prune.progress',
+            ['backup_prune', 'completed'] => 'backup.prune.completed',
+            ['backup_prune', 'failed'] => 'backup.prune.failed',
 
             default => "job.{$status}",
         };

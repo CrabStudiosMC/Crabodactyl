@@ -1,74 +1,100 @@
+import { ChevronDown } from '@gravity-ui/icons';
 import { formatDistanceToNow } from 'date-fns';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import ActionButton from '@/components/elements/ActionButton';
 import Spinner from '@/components/elements/Spinner';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/elements/DropdownMenu';
 
 import { httpErrorToHuman } from '@/api/http';
 import runIntegrityCheck, { IntegrityCheckMode } from '@/api/server/backups/runIntegrityCheck';
 
 import { ServerContext } from '@/state/server';
 
-type LiveState = {
+type CheckRecord = {
     status: 'ok' | 'error' | null;
-    mode: string | null;
     checkedAt: string | null;
     error: string | null;
 };
 
-const labelForMode = (mode: string | null): string => {
-    switch (mode) {
-        case 'index':
-            return 'index';
-        case 'subset-5':
-            return '5% sample';
-        case 'full':
-            return 'full read';
-        default:
-            return mode ?? '';
-    }
+type PerModeState = {
+    index: CheckRecord;
+    subset5: CheckRecord;
 };
 
-const Badge = ({ state }: { state: LiveState }) => {
-    if (!state.status) {
-        return (
-            <span className='bg-zinc-500/15 border border-zinc-500/30 py-0.5 px-2 rounded text-zinc-300 text-xs font-medium'>
-                No integrity check yet
-            </span>
-        );
-    }
-    if (state.status === 'ok') {
-        return (
-            <span className='bg-green-500/20 border border-green-500/30 py-0.5 px-2 rounded text-green-300 text-xs font-medium'>
-                Healthy ({labelForMode(state.mode)})
-            </span>
-        );
-    }
-    return (
-        <span className='bg-red-500/20 border border-red-500/30 py-0.5 px-2 rounded text-red-300 text-xs font-medium'>
-            Integrity check failed ({labelForMode(state.mode)})
-        </span>
-    );
+interface StorageInfo {
+    repository_usage_mb?: number;
+    overhead_mb?: number;
+}
+
+interface Props {
+    storage?: StorageInfo;
+    canPrune: boolean;
+    isPruning: boolean;
+    onPrune: () => void;
+}
+
+const emptyCheck: CheckRecord = { status: null, checkedAt: null, error: null };
+
+const formatMb = (mb: number | undefined | null): string => {
+    if (mb == null) return '0MB';
+    if (mb >= 1024) return `${(mb / 1024).toFixed(1)}GB`;
+    return `${mb.toFixed(0)}MB`;
 };
 
-const BackupIntegrityStatus = () => {
+type HealthLevel = 'healthy' | 'unhealthy' | 'unknown';
+
+const healthMap: Record<HealthLevel, { dot: string; text: string; ring: string }> = {
+    healthy: { dot: 'bg-green-400', text: 'text-green-300', ring: 'border-green-500/30' },
+    unhealthy: { dot: 'bg-red-400', text: 'text-red-300', ring: 'border-red-500/30' },
+    unknown: { dot: 'bg-zinc-400', text: 'text-zinc-300', ring: 'border-zinc-500/30' },
+};
+
+const MaintenanceStatusButton = ({ storage, canPrune, isPruning, onPrune }: Props) => {
     const uuid = ServerContext.useStoreState((s) => s.server.data!.uuid);
     const initial = ServerContext.useStoreState((s) => s.server.data!.backupIntegrity);
-    const [state, setState] = useState<LiveState>(initial);
+
+    const [state, setState] = useState<PerModeState>(() => ({
+        index: initial?.mode === 'index' ? { ...initial } : emptyCheck,
+        subset5: initial?.mode === 'subset-5' ? { ...initial } : emptyCheck,
+    }));
     const [runningMode, setRunningMode] = useState<IntegrityCheckMode | null>(null);
     const running = runningMode !== null;
+
+    const overheadMb = storage?.overhead_mb ?? 0;
+    const hasOverhead = overheadMb > 0;
+    const showPrune = canPrune;
+
+    const worst =
+        state.index.status === 'error' || state.subset5.status === 'error'
+            ? 'error'
+            : state.index.status === 'ok' || state.subset5.status === 'ok'
+              ? 'ok'
+              : null;
+
+    const level: HealthLevel = worst === 'error' ? 'unhealthy' : worst === 'ok' ? 'healthy' : 'unknown';
+    const label = worst === 'error' ? 'Integrity failed' : worst === 'ok' ? 'Healthy' : 'Not checked';
+    const colors = healthMap[level];
 
     const run = async (mode: IntegrityCheckMode) => {
         setRunningMode(mode);
         try {
             const result = await runIntegrityCheck(uuid, mode);
-            setState({
-                status: result.status,
-                mode: result.mode,
-                checkedAt: result.checked_at,
-                error: result.error ?? null,
-            });
+            setState((prev) => ({
+                ...prev,
+                [mode === 'index' ? 'index' : 'subset5']: {
+                    status: result.status,
+                    checkedAt: result.checked_at,
+                    error: result.error ?? null,
+                },
+            }));
             if (result.status === 'ok') {
                 toast.success('Integrity check passed.');
             } else {
@@ -81,36 +107,82 @@ const BackupIntegrityStatus = () => {
         }
     };
 
-    const lastCheckedLabel = state.checkedAt
-        ? `Last checked ${formatDistanceToNow(new Date(state.checkedAt), { addSuffix: true })}`
-        : 'No previous check';
+    const lastCheckedLine = (record: CheckRecord) => {
+        if (!record.checkedAt) return 'not run this session';
+        const when = formatDistanceToNow(new Date(record.checkedAt), { addSuffix: true });
+        return `${record.status === 'ok' ? 'healthy' : record.status === 'error' ? 'failed' : '—'} · ${when}`;
+    };
 
     return (
-        <div className='mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-xl bg-[#ffffff08] border border-zinc-700'>
-            <div className='flex flex-col gap-1'>
-                <div className='flex items-center gap-3'>
-                    <span className='text-sm font-medium text-zinc-200'>Backup repository integrity</span>
-                    <Badge state={state} />
-                </div>
-                <p className='text-xs text-zinc-400'>{lastCheckedLabel}</p>
-                {state.status === 'error' && state.error && <p className='text-xs text-red-400 mt-1'>{state.error}</p>}
-            </div>
-            <div className='flex gap-2'>
-                <ActionButton variant='secondary' onClick={() => run('index')} disabled={running}>
-                    <span className='flex items-center gap-2'>
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type='button'
+                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors text-sm font-medium cursor-pointer ${colors.ring} ${colors.text}`}
+                    aria-label={`Maintenance: ${label}`}
+                >
+                    <span aria-hidden className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                    <span>{label}</span>
+                    <ChevronDown width={14} height={14} fill='currentColor' className='opacity-60' />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+                align='end'
+                className='w-72 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06]'
+            >
+                <DropdownMenuLabel className='text-xs text-zinc-400 font-normal'>
+                    Integrity
+                </DropdownMenuLabel>
+                <DropdownMenuItem className='cursor-pointer' onSelect={() => run('index')} disabled={running}>
+                    <div className='flex items-center justify-between gap-3 w-full'>
+                        <div className='flex flex-col'>
+                            <span className='text-sm text-zinc-100'>Quick check</span>
+                            <span className='text-[11px] text-zinc-500'>{lastCheckedLine(state.index)}</span>
+                        </div>
                         {runningMode === 'index' && <Spinner size='small' />}
-                        Run quick check
-                    </span>
-                </ActionButton>
-                <ActionButton variant='secondary' onClick={() => run('subset-5')} disabled={running}>
-                    <span className='flex items-center gap-2'>
+                    </div>
+                </DropdownMenuItem>
+                <DropdownMenuItem className='cursor-pointer' onSelect={() => run('subset-5')} disabled={running}>
+                    <div className='flex items-center justify-between gap-3 w-full'>
+                        <div className='flex flex-col'>
+                            <span className='text-sm text-zinc-100'>Spot-read 5%</span>
+                            <span className='text-[11px] text-zinc-500'>{lastCheckedLine(state.subset5)}</span>
+                        </div>
                         {runningMode === 'subset-5' && <Spinner size='small' />}
-                        Spot-read 5%
-                    </span>
-                </ActionButton>
-            </div>
-        </div>
+                    </div>
+                </DropdownMenuItem>
+                {showPrune && (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className='text-xs text-zinc-400 font-normal'>Storage</DropdownMenuLabel>
+                        <DropdownMenuItem
+                            className='cursor-pointer'
+                            onSelect={(e) => {
+                                if (isPruning || !hasOverhead) {
+                                    e.preventDefault();
+                                    return;
+                                }
+                                onPrune();
+                            }}
+                            disabled={isPruning || !hasOverhead}
+                        >
+                            <div className='flex items-center justify-between gap-3 w-full'>
+                                <div className='flex flex-col'>
+                                    <span className='text-sm text-zinc-100'>Prune now</span>
+                                    <span className='text-[11px] text-zinc-500'>
+                                        {hasOverhead
+                                            ? `${formatMb(overheadMb)} reclaimable · auto-prunes daily`
+                                            : 'No reclaimable overhead'}
+                                    </span>
+                                </div>
+                                {isPruning && <Spinner size='small' />}
+                            </div>
+                        </DropdownMenuItem>
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 };
 
-export default BackupIntegrityStatus;
+export default MaintenanceStatusButton;

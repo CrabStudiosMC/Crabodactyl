@@ -1,12 +1,10 @@
 // Modified by Crabodactyl.
-import { ArrowDownToLine } from '@gravity-ui/icons';
-import { useStoreState } from 'easy-peasy';
+import { ArrowDownToLine, Copy, CopyCheck } from '@gravity-ui/icons';
 import { Form, Formik, Field as FormikField, FormikHelpers, useFormikContext } from 'formik';
 import { createContext, lazy, useCallback, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { boolean, object, string } from 'yup';
 
-import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import { Checkbox } from '@/components/elements/CheckboxNew';
@@ -23,18 +21,17 @@ import { PageListContainer } from '@/components/elements/pages/PageList';
 import { SocketEvent } from '@/components/server/events';
 
 import { httpErrorToHuman } from '@/api/http';
-import deleteAllServerBackups from '@/api/server/backups/deleteAllServerBackups';
 import { getGlobalDaemonType } from '@/api/server/getServer';
 import { Context as ServerBackupContext } from '@/api/swr/getServerBackups';
 import getServerBackups from '@/api/swr/getServerBackups';
 
-import { ApplicationStore } from '@/state';
 import { ServerContext } from '@/state/server';
 
-import useFlash from '@/plugins/useFlash';
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
 
-import BackupIntegrityStatus from './BackupIntegrityStatus';
+import MaintenanceStatusButton from './BackupIntegrityStatus';
+import { cancelTrack, completeDelete, trackDelete } from './deleteToastTracker';
+import { cancelPruneTrack, completePrune, failPrune, trackPrune } from './pruneToastTracker';
 import { useUnifiedBackups } from './useUnifiedBackups';
 
 const BackupItemElytra = lazy(() => import('./elytra/BackupItem'));
@@ -80,7 +77,6 @@ const ModalContent = ({ ...props }: RequiredModalProps) => {
     return (
         <Modal {...props} showSpinnerOverlay={isSubmitting} title='Create server backup'>
             <Form>
-                <FlashMessageRender byKey={'backups:create'} />
                 <Field
                     name={'name'}
                     label={'Backup name'}
@@ -128,23 +124,29 @@ const ModalContent = ({ ...props }: RequiredModalProps) => {
 
 const BackupContainer = () => {
     const { page, setPage } = useContext(ServerBackupContext);
-    const { clearFlashes, clearAndAddHttpError, addFlash } = useFlash();
     const liveProgress = useContext(LiveProgressContext);
     const [createModalVisible, setCreateModalVisible] = useState(false);
-    const [deleteAllModalVisible, setDeleteAllModalVisible] = useState(false);
-    const [isDeleting, setIsDeleting] = useState(false);
-    const [deleteAllPassword, setDeleteAllPassword] = useState('');
-    const [deleteAllTotpCode, setDeleteAllTotpCode] = useState('');
 
     // Bulk operations state
     const [selectedBackups, setSelectedBackups] = useState<Set<string>>(new Set());
     const [bulkDeleteModalVisible, setBulkDeleteModalVisible] = useState(false);
     const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-    const [bulkDeletePassword, setBulkDeletePassword] = useState('');
-    const [bulkDeleteTotpCode, setBulkDeleteTotpCode] = useState('');
+    const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState('');
+    const [isPruning, setIsPruning] = useState(false);
+    const [bulkPhraseCopied, setBulkPhraseCopied] = useState(false);
     const daemonType = getGlobalDaemonType();
 
-    const hasTwoFactor = useStoreState((state: ApplicationStore) => state.user.data?.useTotp || false);
+    const BULK_DELETE_PHRASE = 'DELETE';
+
+    const copyBulkPhrase = async () => {
+        try {
+            await navigator.clipboard.writeText(BULK_DELETE_PHRASE);
+            setBulkPhraseCopied(true);
+            setTimeout(() => setBulkPhraseCopied(false), 1500);
+        } catch {
+            toast.error('Failed to copy to clipboard.');
+        }
+    };
 
     const { backups, backupCount, storage, pagination, error, isValidating, createBackup, retryBackup, refresh } =
         useUnifiedBackups();
@@ -156,54 +158,53 @@ const BackupContainer = () => {
     // Check if any backup operation is in progress
     const hasActiveOperation = Object.values(liveProgress).some((op) => !op.completed);
 
-    useEffect(() => {
-        clearFlashes('backups:create');
-    }, [createModalVisible]);
-
     const submitBackup = async (values: BackupValues, { setSubmitting }: FormikHelpers<BackupValues>) => {
-        clearFlashes('backups:create');
-
         try {
             await createBackup(values.name, values.ignored, values.isLocked);
-
-            // Clear any existing flash messages
-            clearFlashes('backups');
-            clearFlashes('backups:create');
-
             setSubmitting(false);
             setCreateModalVisible(false);
         } catch (error) {
-            clearAndAddHttpError({ key: 'backups:create', error });
+            toast.error(httpErrorToHuman(error) || 'Failed to start backup');
             setSubmitting(false);
         }
     };
 
-    const handleDeleteAll = async () => {
-        if (!deleteAllPassword) {
-            toast.error('Password is required to delete all backups.');
+    useWebsocketEvent(SocketEvent.BACKUP_STATUS, (raw: any) => {
+        let parsed;
+        try {
+            parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        } catch {
             return;
         }
-
-        if (hasTwoFactor && !deleteAllTotpCode) {
-            toast.error('Two-factor authentication code is required.');
-            return;
+        if (parsed?.operation !== 'prune') return;
+        if (parsed?.status === 'completed' || parsed?.status === 'failed') {
+            setIsPruning(false);
         }
+    });
 
-        setIsDeleting(true);
+    const handlePrune = async () => {
+        if (isPruning) return;
+        setIsPruning(true);
+
+        const toastId = toast.loading(
+            <span className='flex items-center gap-2'>
+                <span
+                    aria-hidden
+                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                />
+                <span>Pruning backup repository…</span>
+            </span>,
+            { icon: <span aria-hidden /> },
+        );
+        trackPrune(uuid, toastId);
 
         try {
-            await deleteAllServerBackups(uuid, deleteAllPassword, hasTwoFactor, deleteAllTotpCode);
-            toast.success('All backups and repositories are being deleted. This may take a few minutes.');
-
-            setDeleteAllModalVisible(false);
-            setDeleteAllPassword('');
-            setDeleteAllTotpCode('');
-
-            // Websocket events will handle the UI updates automatically
+            const http = (await import('@/api/http')).default;
+            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/prune`, {});
         } catch (error) {
-            toast.error(httpErrorToHuman(error));
-        } finally {
-            setIsDeleting(false);
+            cancelPruneTrack(uuid);
+            toast.error(httpErrorToHuman(error) || 'Failed to start prune', { id: toastId });
+            setIsPruning(false);
         }
     };
 
@@ -232,71 +233,76 @@ const BackupContainer = () => {
         setSelectedBackups(new Set());
     };
 
-    // Get backups that can be selected (completed and not active)
-    const selectableBackups = backups.filter((b) => b.status === 'completed' && b.isSuccessful && !b.isLiveOnly);
+    const selectableBackups = backups.filter(
+        (b) => b.status === 'completed' && b.isSuccessful && !b.isLiveOnly && !b.isLocked,
+    );
 
     const handleBulkDelete = async () => {
-        if (!bulkDeletePassword) {
-            addFlash({
-                key: 'backups:bulk_delete',
-                type: 'error',
-                message: 'Password is required to delete backups.',
-            });
-            return;
-        }
-
-        if (hasTwoFactor && !bulkDeleteTotpCode) {
-            addFlash({
-                key: 'backups:bulk_delete',
-                type: 'error',
-                message: 'Two-factor authentication code is required.',
-            });
+        if (bulkDeleteConfirm.trim() !== BULK_DELETE_PHRASE) {
+            toast.error(`Type "${BULK_DELETE_PHRASE}" to confirm.`);
             return;
         }
 
         setIsBulkDeleting(true);
-        clearFlashes('backups:bulk_delete');
+
+        const selectedUuids = Array.from(selectedBackups);
+        const toastIds = new Map<string, string | number>();
+        for (const id of selectedUuids) {
+            const target = backups.find((b) => b.uuid === id);
+            const name = target?.name || 'backup';
+            const tId = toast.loading(
+                <span className='flex items-center gap-2'>
+                    <span
+                        aria-hidden
+                        className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                    />
+                    <span>Deleting {name}…</span>
+                </span>,
+                { icon: <span aria-hidden /> },
+            );
+            toastIds.set(id, tId);
+            trackDelete(id, tId, name);
+        }
 
         try {
             const http = (await import('@/api/http')).default;
-            await http.post(`/api/client/servers/${uuid}/backups/bulk-delete`, {
-                backup_uuids: Array.from(selectedBackups),
-                password: bulkDeletePassword,
-                ...(hasTwoFactor ? { totp_code: bulkDeleteTotpCode } : {}),
-            });
-
-            addFlash({
-                key: 'backups',
-                type: 'success',
-                message: `${selectedBackups.size} backup${selectedBackups.size > 1 ? 's are' : ' is'} being deleted.`,
+            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/bulk-delete`, {
+                backup_uuids: selectedUuids,
             });
 
             setBulkDeleteModalVisible(false);
-            setBulkDeletePassword('');
-            setBulkDeleteTotpCode('');
+            setBulkDeleteConfirm('');
             clearSelection();
 
-            // Refresh the backup list to reflect the deletions
             await refresh();
         } catch (error) {
-            clearAndAddHttpError({ key: 'backups:bulk_delete', error });
+            const message = httpErrorToHuman(error) || 'Failed to delete backups';
+            for (const id of selectedUuids) {
+                cancelTrack(id);
+                const tId = toastIds.get(id);
+                if (tId !== undefined) toast.error(message, { id: tId });
+            }
         } finally {
             setIsBulkDeleting(false);
         }
     };
 
     useEffect(() => {
-        if (!error) {
-            clearFlashes('backups');
-            return;
-        }
-        clearAndAddHttpError({ error, key: 'backups' });
+        if (!error) return;
+        const msg = httpErrorToHuman(error) || 'Failed to load backups';
+        toast.error(msg, { id: `error:${msg}` });
     }, [error]);
+
+    // Walk back a page when the current one empties (e.g. after bulk delete).
+    useEffect(() => {
+        if (!isValidating && backups.length === 0 && page > 1) {
+            setPage((p) => Math.max(1, p - 1));
+        }
+    }, [backups.length, page, isValidating, setPage]);
 
     if (!backups || (error && isValidating)) {
         return (
             <ServerContentBlock title={'Backups'}>
-                <FlashMessageRender byKey={'backups'} />
                 <MainPageHeader direction='column' title={'Backups'}>
                     <p className='text-sm text-neutral-400 leading-relaxed'>
                         Create and manage server backups to protect your data. Schedule automated backups, download
@@ -312,120 +318,30 @@ const BackupContainer = () => {
 
     return (
         <ServerContentBlock title={'Backups'}>
-            <FlashMessageRender byKey={'backups'} />
             <MainPageHeader
                 direction='column'
                 title={'Backups'}
                 titleChildren={
                     <Can action={'backup.create'}>
-                        <div className='flex flex-col sm:flex-row items-center justify-end gap-4'>
-                            <div className='flex flex-col gap-1 text-center sm:text-right'>
-                                {/* Backup Count Display */}
-                                {backupLimit === null && <p className='text-sm text-zinc-300'>{backupCount} backups</p>}
-                                {backupLimit > 0 && (
-                                    <p className='text-sm text-zinc-300'>
-                                        {backupCount} of {backupLimit} backups
-                                    </p>
-                                )}
-                                {backupLimit === 0 && <p className='text-sm text-red-400'>Backups disabled</p>}
-
-                                {/* Storage Usage Display */}
-                                {storage && (
-                                    <div className='flex flex-col gap-0.5'>
-                                        {backupStorageLimit === null ? (
-                                            <>
-                                                <p
-                                                    className='text-sm text-zinc-300 cursor-help'
-                                                    title={`${storage.used_mb?.toFixed(2) || 0}MB total (Repository: ${storage.repository_usage_mb?.toFixed(2) || 0}MB, Legacy: ${storage.legacy_usage_mb?.toFixed(2) || 0}MB)`}
-                                                >
-                                                    <span className='font-medium'>
-                                                        {formatStorage(storage.used_mb)}
-                                                    </span>{' '}
-                                                    storage used
-                                                </p>
-                                                {(storage.repository_usage_mb > 0 || storage.legacy_usage_mb > 0) &&
-                                                    storage.repository_usage_mb > 0 &&
-                                                    storage.legacy_usage_mb > 0 && (
-                                                        <p className='text-xs text-zinc-400'>
-                                                            {storage.repository_usage_mb > 0 &&
-                                                                `${formatStorage(storage.repository_usage_mb)} deduplicated`}
-                                                            {storage.repository_usage_mb > 0 &&
-                                                                storage.legacy_usage_mb > 0 &&
-                                                                ' + '}
-                                                            {storage.legacy_usage_mb > 0 &&
-                                                                `${formatStorage(storage.legacy_usage_mb)} legacy`}
-                                                        </p>
-                                                    )}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <p
-                                                    className='text-sm text-zinc-300 cursor-help'
-                                                    title={`${storage.used_mb?.toFixed(2) || 0}MB used of ${backupStorageLimit}MB (Repository: ${storage.repository_usage_mb?.toFixed(2) || 0}MB, Legacy: ${storage.legacy_usage_mb?.toFixed(2) || 0}MB, ${storage.available_mb?.toFixed(2) || 0}MB Available)`}
-                                                >
-                                                    <span className='font-medium'>
-                                                        {formatStorage(storage.used_mb)}
-                                                    </span>{' '}
-                                                    {backupStorageLimit === null ? (
-                                                        'used'
-                                                    ) : (
-                                                        <span className='font-medium'>
-                                                            of {formatStorage(backupStorageLimit)} used
-                                                        </span>
-                                                    )}
-                                                </p>
-                                                {(storage.repository_usage_mb > 0 || storage.legacy_usage_mb > 0) &&
-                                                    storage.repository_usage_mb > 0 &&
-                                                    storage.legacy_usage_mb > 0 && (
-                                                        <p className='text-xs text-zinc-400'>
-                                                            {storage.repository_usage_mb > 0 &&
-                                                                `${formatStorage(storage.repository_usage_mb)} deduplicated`}
-                                                            {storage.repository_usage_mb > 0 &&
-                                                                storage.legacy_usage_mb > 0 &&
-                                                                ' + '}
-                                                            {storage.legacy_usage_mb > 0 &&
-                                                                `${formatStorage(storage.legacy_usage_mb)} legacy`}
-                                                        </p>
-                                                    )}
-                                            </>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                            <div className='flex gap-2'>
-                                {backupCount > 0 && (
+                        <div className='flex items-center justify-end gap-2'>
+                            {daemonType === 'elytra' && (
+                                <MaintenanceStatusButton
+                                    storage={storage}
+                                    canPrune={(storage?.repository_usage_mb ?? 0) > 0}
+                                    isPruning={isPruning}
+                                    onPrune={handlePrune}
+                                />
+                            )}
+                            {(backupLimit === null || backupLimit > backupCount) &&
+                                (!backupStorageLimit || !storage?.is_over_limit) && (
                                     <ActionButton
-                                        variant='danger'
-                                        onClick={() => setDeleteAllModalVisible(true)}
+                                        variant='primary'
+                                        onClick={() => setCreateModalVisible(true)}
                                         disabled={hasActiveOperation}
                                     >
-                                        <svg
-                                            className='w-4 h-4 mr-2'
-                                            fill='none'
-                                            viewBox='0 0 24 24'
-                                            stroke='currentColor'
-                                        >
-                                            <path
-                                                strokeLinecap='round'
-                                                strokeLinejoin='round'
-                                                strokeWidth={2}
-                                                d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16'
-                                            />
-                                        </svg>
-                                        Delete All Backups
+                                        New Backup
                                     </ActionButton>
                                 )}
-                                {(backupLimit === null || backupLimit > backupCount) &&
-                                    (!backupStorageLimit || !storage?.is_over_limit) && (
-                                        <ActionButton
-                                            variant='primary'
-                                            onClick={() => setCreateModalVisible(true)}
-                                            disabled={hasActiveOperation}
-                                        >
-                                            New Backup
-                                        </ActionButton>
-                                    )}
-                            </div>
                         </div>
                     </Can>
                 }
@@ -451,188 +367,65 @@ const BackupContainer = () => {
                 </Formik>
             )}
 
-            {deleteAllModalVisible && (
-                <Modal
-                    visible={deleteAllModalVisible}
-                    onDismissed={() => {
-                        setDeleteAllModalVisible(false);
-                        setDeleteAllPassword('');
-                        setDeleteAllTotpCode('');
-                    }}
-                    title='Delete All Backups'
-                >
-                    <div className='space-y-4'>
-                        <p className='text-sm text-zinc-300'>
-                            You are about to permanently delete{' '}
-                            <span className='font-medium text-red-400'>
-                                {backupCount} {backupCount === 1 ? 'backup' : 'backups'}
-                            </span>{' '}
-                            and completely destroy the backup repository for this server.
-                        </p>
-
-                        <div className='p-4 bg-red-500/10 border border-red-500/20 rounded-lg'>
-                            <div className='flex items-start gap-3'>
-                                <svg
-                                    className='w-5 h-5 text-red-400 mt-0.5 flex-shrink-0'
-                                    fill='none'
-                                    viewBox='0 0 24 24'
-                                    stroke='currentColor'
-                                >
-                                    <path
-                                        strokeLinecap='round'
-                                        strokeLinejoin='round'
-                                        strokeWidth={2}
-                                        d='M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
-                                    />
-                                </svg>
-                                <div className='text-sm'>
-                                    <p className='font-medium text-red-300'>This action cannot be undone</p>
-                                    <ul className='text-red-400 mt-2 space-y-1 list-disc list-inside'>
-                                        <li>All backup data will be permanently deleted</li>
-                                        <li>Locked backups will also be deleted</li>
-                                        <li>The entire backup repository will be destroyed</li>
-                                        <li>This operation may take several minutes to complete</li>
-                                        <li>You will not be able to restore any of these backups</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className='space-y-3'>
-                            <div>
-                                <label htmlFor='password' className='block text-sm font-medium text-zinc-300 mb-1'>
-                                    Password
-                                </label>
-                                <input
-                                    id='password'
-                                    type='password'
-                                    className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
-                                    placeholder='Enter your password'
-                                    value={deleteAllPassword}
-                                    onChange={(e) => setDeleteAllPassword(e.target.value)}
-                                    disabled={isDeleting}
-                                />
-                            </div>
-
-                            {hasTwoFactor && (
-                                <div>
-                                    <label htmlFor='totp_code' className='block text-sm font-medium text-zinc-300 mb-1'>
-                                        Two-Factor Authentication Code
-                                    </label>
-                                    <input
-                                        id='totp_code'
-                                        type='text'
-                                        className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
-                                        placeholder='6-digit code'
-                                        maxLength={6}
-                                        value={deleteAllTotpCode}
-                                        onChange={(e) => setDeleteAllTotpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                                        disabled={isDeleting}
-                                    />
-                                </div>
-                            )}
-                        </div>
-
-                        <div className='flex justify-end gap-3 pb-6 pt-2'>
-                            <ActionButton
-                                variant='secondary'
-                                onClick={() => {
-                                    setDeleteAllModalVisible(false);
-                                    setDeleteAllPassword('');
-                                    setDeleteAllTotpCode('');
-                                }}
-                                disabled={isDeleting}
-                            >
-                                Cancel
-                            </ActionButton>
-                            <ActionButton variant='danger' onClick={handleDeleteAll} disabled={isDeleting}>
-                                {isDeleting && <Spinner size='small' />}
-                                {isDeleting ? 'Deleting...' : 'Delete All Backups'}
-                            </ActionButton>
-                        </div>
-                    </div>
-                </Modal>
-            )}
-
             {/* Bulk delete modal */}
             {bulkDeleteModalVisible && (
                 <Modal
                     visible={bulkDeleteModalVisible}
                     onDismissed={() => {
                         setBulkDeleteModalVisible(false);
-                        setBulkDeletePassword('');
-                        setBulkDeleteTotpCode('');
+                        setBulkDeleteConfirm('');
                     }}
-                    title='Delete Selected Backups'
+                    title={`Delete ${selectedBackups.size} backup${selectedBackups.size > 1 ? 's' : ''}`}
                 >
-                    <FlashMessageRender byKey={'backups:bulk_delete'} />
-                    <div className='space-y-4'>
+                    <div className='w-full space-y-4'>
                         <p className='text-sm text-zinc-300'>
-                            You are about to permanently delete{' '}
-                            <span className='font-medium text-red-400'>
-                                {selectedBackups.size} backup{selectedBackups.size > 1 ? 's' : ''}
-                            </span>
-                            . This action cannot be undone.
+                            This permanently deletes{' '}
+                            <span className='font-semibold text-zinc-100'>{selectedBackups.size}</span>{' '}
+                            backup{selectedBackups.size > 1 ? 's' : ''} and their snapshots. There is no undo.
                         </p>
 
-                        <div className='p-4 bg-red-500/10 border border-red-500/20 rounded-lg'>
-                            <div className='flex items-start gap-3'>
-                                <svg
-                                    className='w-5 h-5 text-red-400 mt-0.5 flex-shrink-0'
-                                    fill='none'
-                                    viewBox='0 0 24 24'
-                                    stroke='currentColor'
-                                >
-                                    <path
-                                        strokeLinecap='round'
-                                        strokeLinejoin='round'
-                                        strokeWidth={2}
-                                        d='M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
-                                    />
-                                </svg>
-                                <div className='text-sm'>
-                                    <p className='font-medium text-red-300'>Warning</p>
-                                    <p className='text-red-400 mt-1'>
-                                        The selected backup files and their snapshots will be permanently deleted. You
-                                        will not be able to restore them.
-                                    </p>
-                                </div>
-                            </div>
+                        <div className='max-h-40 overflow-auto rounded-lg border border-[#ffffff12] bg-[#ffffff05]'>
+                            <ul className='divide-y divide-[#ffffff08] text-sm text-zinc-200'>
+                                {Array.from(selectedBackups).map((id) => {
+                                    const target = backups.find((b) => b.uuid === id);
+                                    return (
+                                        <li key={id} className='px-3 py-1.5 font-mono truncate'>
+                                            {target?.name || id}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
                         </div>
 
-                        <div className='space-y-3'>
-                            <div>
-                                <label htmlFor='bulk-password' className='block text-sm font-medium text-zinc-300 mb-1'>
-                                    Password
-                                </label>
-                                <input
-                                    id='bulk-password'
-                                    type='password'
-                                    className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
-                                    placeholder='Enter your password'
-                                    value={bulkDeletePassword}
-                                    onChange={(e) => setBulkDeletePassword(e.target.value)}
-                                    disabled={isBulkDeleting}
-                                />
-                            </div>
-
-                            {hasTwoFactor && (
-                                <div>
-                                    <label htmlFor='bulk-totp' className='block text-sm font-medium text-zinc-300 mb-1'>
-                                        Two-Factor Authentication Code
-                                    </label>
-                                    <input
-                                        id='bulk-totp'
-                                        type='text'
-                                        className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
-                                        placeholder='6-digit code'
-                                        maxLength={6}
-                                        value={bulkDeleteTotpCode}
-                                        onChange={(e) => setBulkDeleteTotpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                                        disabled={isBulkDeleting}
-                                    />
-                                </div>
-                            )}
+                        <div className='space-y-1.5'>
+                            <label htmlFor='bulk-confirm' className='block text-xs text-zinc-400'>
+                                Type{' '}
+                                <button
+                                    type='button'
+                                    onClick={copyBulkPhrase}
+                                    title={bulkPhraseCopied ? 'Copied' : 'Click to copy'}
+                                    className='inline-flex items-center gap-1.5 align-middle px-2 py-0.5 rounded-md border border-zinc-600 bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-zinc-400 transition-colors font-mono text-orange-300 text-xs cursor-pointer'
+                                >
+                                    <code>{BULK_DELETE_PHRASE}</code>
+                                    {bulkPhraseCopied ? (
+                                        <CopyCheck width={12} height={12} fill='currentColor' />
+                                    ) : (
+                                        <Copy width={12} height={12} fill='currentColor' className='opacity-60' />
+                                    )}
+                                </button>{' '}
+                                to confirm
+                            </label>
+                            <input
+                                id='bulk-confirm'
+                                type='text'
+                                autoComplete='off'
+                                spellCheck={false}
+                                autoFocus
+                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand font-mono'
+                                value={bulkDeleteConfirm}
+                                onChange={(e) => setBulkDeleteConfirm(e.target.value)}
+                                disabled={isBulkDeleting}
+                            />
                         </div>
 
                         <div className='flex justify-end gap-3 pb-6 pt-2'>
@@ -640,25 +433,26 @@ const BackupContainer = () => {
                                 variant='secondary'
                                 onClick={() => {
                                     setBulkDeleteModalVisible(false);
-                                    setBulkDeletePassword('');
-                                    setBulkDeleteTotpCode('');
+                                    setBulkDeleteConfirm('');
                                 }}
                                 disabled={isBulkDeleting}
                             >
                                 Cancel
                             </ActionButton>
-                            <ActionButton variant='danger' onClick={handleBulkDelete} disabled={isBulkDeleting}>
+                            <ActionButton
+                                variant='danger'
+                                onClick={handleBulkDelete}
+                                disabled={isBulkDeleting || bulkDeleteConfirm.trim() !== BULK_DELETE_PHRASE}
+                            >
                                 {isBulkDeleting && <Spinner size='small' />}
                                 {isBulkDeleting
-                                    ? 'Deleting...'
-                                    : `Delete ${selectedBackups.size} Backup${selectedBackups.size > 1 ? 's' : ''}`}
+                                    ? 'Deleting…'
+                                    : `Delete ${selectedBackups.size} backup${selectedBackups.size > 1 ? 's' : ''}`}
                             </ActionButton>
                         </div>
                     </div>
                 </Modal>
             )}
-
-            {daemonType === 'elytra' && <BackupIntegrityStatus />}
 
             {backups.length === 0 ? (
                 <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>
@@ -683,44 +477,54 @@ const BackupContainer = () => {
                 </div>
             ) : (
                 <>
-                    {/* Bulk action bar */}
-                    {selectableBackups.length > 0 && (
-                        <div className='mb-8 flex items-center justify-between px-4 py-3.5 rounded-xl bg-[#ffffff08] border border-zinc-700'>
-                            <div className='flex items-center gap-4'>
-                                <Checkbox
-                                    checked={
-                                        selectedBackups.size === selectableBackups.length &&
-                                        selectableBackups.length > 0
-                                    }
-                                    onCheckedChange={toggleSelectAll}
-                                />
-                                <span className='text-sm text-zinc-300'>
-                                    {selectedBackups.size > 0 ? (
-                                        <>
-                                            <span className='font-medium'>{selectedBackups.size}</span> selected
-                                        </>
-                                    ) : (
-                                        'Select backups'
-                                    )}
-                                </span>
+                    <div className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>
+                        {/* Table header — desktop only; mobile rows self-label. */}
+                        <div className='hidden md:flex items-center w-full px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                            <div className='w-9 shrink-0 flex items-center'>
+                                {selectableBackups.length > 0 && (
+                                    <Checkbox
+                                        checked={
+                                            selectedBackups.size === selectableBackups.length &&
+                                            selectableBackups.length > 0
+                                        }
+                                        onCheckedChange={toggleSelectAll}
+                                        aria-label='Select all backups'
+                                    />
+                                )}
                             </div>
-
-                            <div
-                                className={`flex items-center gap-3 transition-opacity ${selectedBackups.size > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-                            >
-                                <ActionButton variant='secondary' onClick={clearSelection}>
-                                    Clear
-                                </ActionButton>
-                                <Can action='backup.delete'>
-                                    <ActionButton variant='danger' onClick={() => setBulkDeleteModalVisible(true)}>
-                                        Delete Selected ({selectedBackups.size})
-                                    </ActionButton>
-                                </Can>
-                            </div>
+                            <div className='flex-1 min-w-0 pr-6'>Name</div>
+                            <div className='w-32 pr-6'>Status</div>
+                            <div className='w-28 pr-6 text-right'>Size</div>
+                            <div className='w-52 pr-6 text-right'>Created</div>
+                            <div className='w-20 text-right' aria-hidden />
                         </div>
-                    )}
 
-                    <PageListContainer>
+                        {selectedBackups.size > 0 && (
+                            <div className='flex items-center justify-between px-4 py-2 bg-[#ffffff05] border-b border-[#ffffff08]'>
+                                <span className='text-xs text-zinc-300'>
+                                    <span className='font-semibold text-zinc-100'>{selectedBackups.size}</span> selected
+                                </span>
+                                <div className='flex items-center gap-2'>
+                                    <button
+                                        type='button'
+                                        onClick={clearSelection}
+                                        className='text-xs text-zinc-400 hover:text-zinc-200 transition-colors px-2 py-1 cursor-pointer'
+                                    >
+                                        Clear
+                                    </button>
+                                    <Can action='backup.delete'>
+                                        <ActionButton
+                                            variant='danger'
+                                            size='sm'
+                                            onClick={() => setBulkDeleteModalVisible(true)}
+                                        >
+                                            Delete {selectedBackups.size}
+                                        </ActionButton>
+                                    </Can>
+                                </div>
+                            </div>
+                        )}
+
                         {backups.map((backup) =>
                             daemonType === 'elytra' ? (
                                 <BackupItemElytra
@@ -735,7 +539,56 @@ const BackupContainer = () => {
                                 <BackupItemWings key={backup.uuid} backup={backup} />
                             ),
                         )}
-                    </PageListContainer>
+
+                        <div className='flex flex-col md:flex-row items-start md:items-center justify-between gap-2 px-4 py-2.5 text-xs text-zinc-400 bg-[#0a0a0a] border-t border-[#ffffff08]'>
+                            <div>
+                                {backupLimit === null ? (
+                                    <span>
+                                        <span className='text-zinc-100 font-medium'>{backupCount}</span>{' '}
+                                        backup{backupCount === 1 ? '' : 's'}
+                                    </span>
+                                ) : backupLimit === 0 ? (
+                                    <span className='text-red-400'>Backups disabled</span>
+                                ) : (
+                                    <span>
+                                        <span className='text-zinc-100 font-medium'>{backupCount}</span> of{' '}
+                                        <span className='text-zinc-100 font-medium'>{backupLimit}</span> backups
+                                    </span>
+                                )}
+                            </div>
+                            {storage && (
+                                <div
+                                    className='cursor-help'
+                                    title={`Repository: ${storage.repository_usage_mb?.toFixed(2) || 0}MB · Legacy: ${storage.legacy_usage_mb?.toFixed(2) || 0}MB${
+                                        backupStorageLimit
+                                            ? ` · ${storage.available_mb?.toFixed(2) || 0}MB available`
+                                            : ''
+                                    }`}
+                                >
+                                    <span className='text-zinc-100 font-medium'>
+                                        {formatStorage(storage.used_mb)}
+                                    </span>{' '}
+                                    {backupStorageLimit ? (
+                                        <>
+                                            of{' '}
+                                            <span className='text-zinc-100 font-medium'>
+                                                {formatStorage(backupStorageLimit)}
+                                            </span>{' '}
+                                            used
+                                        </>
+                                    ) : (
+                                        'storage used'
+                                    )}
+                                    {storage.repository_usage_mb > 0 && storage.legacy_usage_mb > 0 && (
+                                        <span className='ml-2 text-zinc-500'>
+                                            ({formatStorage(storage.repository_usage_mb)} deduplicated +{' '}
+                                            {formatStorage(storage.legacy_usage_mb)} legacy)
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
 
                     {pagination && pagination.currentPage && pagination.totalPages && pagination.totalPages > 1 && (
                         <Pagination data={{ items: backups, pagination }} onPageSelect={setPage}>
@@ -751,6 +604,8 @@ const BackupContainer = () => {
 const BackupContainerWrapper = () => {
     const [page, setPage] = useState<number>(1);
     const { mutate } = getServerBackups();
+    const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
+    const daemonType = getGlobalDaemonType();
     const [liveProgress, setLiveProgress] = useState<
         Record<
             string,
@@ -767,6 +622,72 @@ const BackupContainerWrapper = () => {
         >
     >({});
 
+    // Hydrate in-flight jobs on mount so progress bars survive a reload.
+    useEffect(() => {
+        if (daemonType !== 'elytra') return;
+
+        let cancelled = false;
+        (async () => {
+            try {
+                const http = (await import('@/api/http')).default;
+                const types = ['backup_create', 'backup_restore', 'backup_delete'];
+                const activeStatuses = new Set(['pending', 'submitted', 'running']);
+                const responses = await Promise.all(
+                    types.map((type) =>
+                        http
+                            .get(`/api/client/servers/elytra/${uuid}/jobs`, {
+                                params: { type },
+                            })
+                            .catch(() => null),
+                    ),
+                );
+                if (cancelled) return;
+
+                // Skip jobs older than 1h — almost certainly orphaned.
+                const staleAfterMs = 60 * 60 * 1000;
+                const now = Date.now();
+                setLiveProgress((prev) => {
+                    const next = { ...prev };
+                    for (const res of responses) {
+                        const jobs = res?.data?.data;
+                        if (!Array.isArray(jobs)) continue;
+                        for (const job of jobs) {
+                            if (!activeStatuses.has(job?.status)) continue;
+                            const submittedAt = job.submitted_at || job.created_at;
+                            if (submittedAt) {
+                                const ageMs = now - new Date(submittedAt).getTime();
+                                if (Number.isFinite(ageMs) && ageMs > staleAfterMs) continue;
+                            }
+                            // Create jobs have no Backup row yet — fall back to top-level backup_uuid.
+                            const backupUuid: string | undefined =
+                                job?.data?.backup?.uuid || job?.data?.backup_uuid;
+                            if (!backupUuid) continue;
+                            if (next[backupUuid]) continue;
+                            const op = job?.data?.operation;
+                            next[backupUuid] = {
+                                status: job.status === 'running' ? 'running' : 'pending',
+                                progress: job.progress || 0,
+                                message: job.message || 'In progress…',
+                                canRetry: false,
+                                lastUpdated:
+                                    job.submitted_at || job.created_at || new Date().toISOString(),
+                                completed: false,
+                                isDeletion: op === 'delete',
+                                backupName: job?.data?.backup?.name || job?.data?.name,
+                            };
+                        }
+                    }
+                    return next;
+                });
+            } catch {
+                // websocket will eventually fill in — no-op
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [uuid, daemonType]);
+
     // Single websocket listener for the entire page
     const handleBackupStatus = useCallback(
         (rawData: any) => {
@@ -778,6 +699,18 @@ const BackupContainerWrapper = () => {
                     data = rawData;
                 }
             } catch (error) {
+                return;
+            }
+
+            // Prune is repo-wide so no backup_uuid; handle then bail.
+            if (data?.operation === 'prune') {
+                const pruneStatus = data?.status;
+                if (pruneStatus === 'completed') {
+                    completePrune(uuid);
+                    mutate();
+                } else if (pruneStatus === 'failed') {
+                    failPrune(uuid, data?.error || data?.message || 'Prune failed');
+                }
                 return;
             }
 
@@ -828,20 +761,17 @@ const BackupContainerWrapper = () => {
 
             if (status === 'completed' && progress === 100) {
                 if (isDeletionOperation) {
-                    // Optimistically remove the deleted backup from SWR cache immediately
-                    // note: this is incredibly buggy sometimes, somebody please refactor how "live" backups work. - ellie
-                    // Changed this to use "revalidate: false" so the optimistic update persists - tyr
-                    mutate(
-                        (currentData) => {
-                            if (!currentData) return currentData;
-                            return {
-                                ...currentData,
-                                items: currentData.items.filter((b) => b.uuid !== backup_uuid),
-                                backupCount: Math.max(0, (currentData.backupCount || 0) - 1),
-                            };
-                        },
-                        { revalidate: false },
-                    );
+                    completeDelete(backup_uuid);
+
+                    // Optimistic update then revalidate so emptied pages refill.
+                    mutate((currentData) => {
+                        if (!currentData) return currentData;
+                        return {
+                            ...currentData,
+                            items: currentData.items.filter((b) => b.uuid !== backup_uuid),
+                            backupCount: Math.max(0, (currentData.backupCount || 0) - 1),
+                        };
+                    });
 
                     // Remove from live progress immediately
                     setLiveProgress((prev) => {
@@ -881,7 +811,7 @@ const BackupContainerWrapper = () => {
                 }
             }
         },
-        [mutate],
+        [mutate, uuid],
     );
 
     useWebsocketEvent(SocketEvent.BACKUP_STATUS, handleBackupStatus);

@@ -44,7 +44,7 @@ class BackupsController extends ClientApiController
         $limit = min($request->query('per_page') ?? 20, 50);
 
         $backups = $server->backups()
-            ->orderByRaw('is_locked DESC, created_at DESC')
+            ->orderBy('created_at', 'desc')
             ->paginate($limit);
 
         $rusticBackupSum = $server->backups()
@@ -109,6 +109,7 @@ class BackupsController extends ClientApiController
                 'adapter' => $request->input('adapter', $server->node->backupDisk),
                 'ignored' => $request->input('ignored', ''),
                 'name' => $request->input('name'),
+                'is_locked' => (bool) $request->input('is_locked', false),
             ],
             $request->user()
         );
@@ -136,28 +137,6 @@ class BackupsController extends ClientApiController
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_DELETE, $server)) {
             throw new AuthorizationException();
-        }
-
-        // Only require password/2FA for web session requests, not API keys
-        if (!$request->user()->currentAccessToken()) {
-            // Require password confirmation for this destructive operation
-            $password = $request->input('password');
-            if (empty($password) || !password_verify($password, $request->user()->password)) {
-                throw new BadRequestHttpException('The password provided was not valid.');
-            }
-
-            // If user has 2FA enabled, require TOTP code
-            if ($request->user()->use_totp) {
-                $totpCode = $request->input('totp_code');
-                if (empty($totpCode)) {
-                    throw new BadRequestHttpException('Two-factor authentication code is required.');
-                }
-
-                $secret = Crypt::decrypt($request->user()->totp_secret);
-                if (!$this->google2FA->verifyKey($secret, $totpCode)) {
-                    throw new BadRequestHttpException('The two-factor authentication code provided was not valid.');
-                }
-            }
         }
 
         $result = $this->elytraJobService->submitJob(
@@ -304,28 +283,6 @@ class BackupsController extends ClientApiController
             throw new AuthorizationException();
         }
 
-        // Only require password/2FA for web session requests, not API keys
-        if (!$request->user()->currentAccessToken()) {
-            // Require password confirmation for this destructive operation
-            $password = $request->input('password');
-            if (empty($password) || !password_verify($password, $request->user()->password)) {
-                throw new BadRequestHttpException('The password provided was not valid.');
-            }
-
-            // If user has 2FA enabled, require TOTP code
-            if ($request->user()->use_totp) {
-                $totpCode = $request->input('totp_code');
-                if (empty($totpCode)) {
-                    throw new BadRequestHttpException('Two-factor authentication code is required.');
-                }
-
-                $secret = Crypt::decrypt($request->user()->totp_secret);
-                if (!$this->google2FA->verifyKey($secret, $totpCode)) {
-                    throw new BadRequestHttpException('The two-factor authentication code provided was not valid.');
-                }
-            }
-        }
-
         $backupCount = $server->backups()->count();
 
         if ($backupCount === 0) {
@@ -357,28 +314,6 @@ class BackupsController extends ClientApiController
             throw new AuthorizationException();
         }
 
-        // Only require password/2FA for web session requests, not API keys
-        if (!$request->user()->currentAccessToken()) {
-            // Require password confirmation for this destructive operation
-            $password = $request->input('password');
-            if (empty($password) || !password_verify($password, $request->user()->password)) {
-                throw new BadRequestHttpException('The password provided was not valid.');
-            }
-
-            // If user has 2FA enabled, require TOTP code
-            if ($request->user()->use_totp) {
-                $totpCode = $request->input('totp_code');
-                if (empty($totpCode)) {
-                    throw new BadRequestHttpException('Two-factor authentication code is required.');
-                }
-
-                $secret = Crypt::decrypt($request->user()->totp_secret);
-                if (!$this->google2FA->verifyKey($secret, $totpCode)) {
-                    throw new BadRequestHttpException('The two-factor authentication code provided was not valid.');
-                }
-            }
-        }
-
         // Validate backup_uuids
         $backupUuids = $request->input('backup_uuids', []);
         if (empty($backupUuids) || !is_array($backupUuids)) {
@@ -394,12 +329,27 @@ class BackupsController extends ClientApiController
             ], 400);
         }
 
-        // Verify all backups belong to this server
-        $backups = $server->backups()->whereIn('uuid', $backupUuids)->get();
+        // Verify all backups belong to this server. Order matches the UI
+        // (newest first) so the daemon processes them in the same sequence
+        // the user sees on screen.
+        $backups = $server->backups()
+            ->whereIn('uuid', $backupUuids)
+            ->orderBy('created_at', 'desc')
+            ->get();
         if ($backups->count() !== count($backupUuids)) {
             return new JsonResponse([
                 'error' => 'One or more backups not found or do not belong to this server.',
             ], 404);
+        }
+
+        // Locked backups are protected from bulk deletion. The UI already
+        // hides their selection checkbox, but reject the request here too
+        // so direct API callers can't bypass the guard.
+        $lockedNames = $backups->where('is_locked', true)->pluck('name')->all();
+        if (!empty($lockedNames)) {
+            return new JsonResponse([
+                'error' => 'Cannot delete locked backups: ' . implode(', ', $lockedNames),
+            ], 422);
         }
 
         // Submit individual delete jobs for each backup
@@ -446,6 +396,62 @@ class BackupsController extends ClientApiController
      * will also have asynchronously POSTed the same result to the panel's
      * remote callback so the persisted status reflects the new state.
      */
+    public function prune(Request $request, Server $server): JsonResponse
+    {
+        if (!$request->user()->can(Permission::ACTION_BACKUP_DELETE, $server)) {
+            throw new AuthorizationException();
+        }
+
+        $adapter = $request->input('adapter');
+        if (!$adapter) {
+            $adapter = $this->resolveRusticAdapter($server);
+        }
+
+        if (!in_array($adapter, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3], true)) {
+            throw new BadRequestHttpException('Prune is only supported for rustic-backed repositories.');
+        }
+
+        $result = $this->elytraJobService->submitJob(
+            $server,
+            'backup_prune',
+            [
+                'operation' => 'prune',
+                'adapter' => $adapter,
+            ],
+            $request->user()
+        );
+
+        Activity::event('backup:prune')
+            ->subject($server)
+            ->property(['adapter' => $adapter, 'job_id' => $result['job_id']])
+            ->log();
+
+        return new JsonResponse([
+            'job_id' => $result['job_id'],
+            'adapter' => $adapter,
+        ], JsonResponse::HTTP_ACCEPTED);
+    }
+
+    private function resolveRusticAdapter(Server $server): ?string
+    {
+        $disks = $server->backups()
+            ->whereIn('disk', [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3])
+            ->pluck('disk')
+            ->unique()
+            ->values();
+
+        if ($disks->count() === 1) {
+            return $disks->first();
+        }
+
+        $nodeDisk = $server->node->backupDisk ?? null;
+        if (in_array($nodeDisk, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3], true)) {
+            return $nodeDisk;
+        }
+
+        return $disks->first();
+    }
+
     public function runIntegrityCheck(Request $request, Server $server): JsonResponse
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_READ, $server)) {

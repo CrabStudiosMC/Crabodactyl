@@ -1,7 +1,8 @@
 import {
     ArrowDownToLine,
-    Bars,
     CloudArrowUpIn,
+    Copy,
+    CopyCheck,
     Pencil,
     Shield,
     TrashBin,
@@ -9,17 +10,12 @@ import {
 } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/elements/DropdownMenu';
+import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/elements/ContextMenu';
 import Spinner from '@/components/elements/Spinner';
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
 import { Dialog } from '@/components/elements/dialog';
@@ -34,6 +30,7 @@ import { ServerContext } from '@/state/server';
 
 import useFlash from '@/plugins/useFlash';
 
+import { cancelTrack, trackDelete } from '../deleteToastTracker';
 import { useUnifiedBackups } from '../useUnifiedBackups';
 
 interface Props {
@@ -48,8 +45,10 @@ const BackupContextMenu = ({ backup }: Props) => {
     const [loading, setLoading] = useState(false);
     const [countdown, setCountdown] = useState(5);
     const [newName, setNewName] = useState(backup.name);
-    const [deletePassword, setDeletePassword] = useState('');
-    const [deleteTotpCode, setDeleteTotpCode] = useState('');
+    const [deleteConfirm, setDeleteConfirm] = useState('');
+    const [phraseCopied, setPhraseCopied] = useState(false);
+
+    const DELETE_PHRASE = 'DELETE';
     const [restorePassword, setRestorePassword] = useState('');
     const [restoreTotpCode, setRestoreTotpCode] = useState('');
     const { clearFlashes, clearAndAddHttpError, addFlash } = useFlash();
@@ -71,45 +70,50 @@ const BackupContextMenu = ({ backup }: Props) => {
     };
 
     const doDeletion = async () => {
-        if (!deletePassword) {
-            addFlash({
-                key: 'backup:delete',
-                type: 'error',
-                message: 'Password is required to delete this backup.',
-            });
-            return;
-        }
-
-        if (hasTwoFactor && !deleteTotpCode) {
-            addFlash({
-                key: 'backup:delete',
-                type: 'error',
-                message: 'Two-factor authentication code is required.',
-            });
+        if (deleteConfirm.trim() !== DELETE_PHRASE) {
+            toast.error(`Type ${DELETE_PHRASE} to confirm.`);
             return;
         }
 
         setLoading(true);
-        clearFlashes('backup:delete');
+
+        const toastId = toast.loading(
+            <span className='flex items-center gap-2'>
+                <span
+                    aria-hidden
+                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                />
+                <span>Deleting {backup.name}…</span>
+            </span>,
+            { icon: <span aria-hidden /> },
+        );
+        trackDelete(backup.uuid, toastId, backup.name);
 
         try {
-            await http.delete(`/api/client/servers/${daemonType}/${uuid}/backups/${backup.uuid}`, {
-                data: {
-                    password: deletePassword,
-                    ...(hasTwoFactor ? { totp_code: deleteTotpCode } : {}),
-                },
-            });
+            await http.delete(`/api/client/servers/${daemonType}/${uuid}/backups/${backup.uuid}`);
 
             setLoading(false);
             setModal('');
-            setDeletePassword('');
-            setDeleteTotpCode('');
+            setDeleteConfirm('');
 
-            // Refresh the backup list to reflect the deletion
+            // Don't fire success here — the loading toast keeps spinning
+            // until the websocket completion event flips it to success
+            // via the tracker.
             await refresh();
         } catch (error) {
-            clearAndAddHttpError({ key: 'backup:delete', error });
+            cancelTrack(backup.uuid);
+            toast.error(httpErrorToHuman(error) || 'Failed to delete backup', { id: toastId });
             setLoading(false);
+        }
+    };
+
+    const copyDeletePhrase = async () => {
+        try {
+            await navigator.clipboard.writeText(DELETE_PHRASE);
+            setPhraseCopied(true);
+            setTimeout(() => setPhraseCopied(false), 1500);
+        } catch {
+            toast.error('Failed to copy to clipboard.');
         }
     };
 
@@ -352,74 +356,44 @@ const BackupContextMenu = ({ backup }: Props) => {
                 open={modal === 'delete'}
                 onClose={() => {
                     setModal('');
-                    setDeletePassword('');
-                    setDeleteTotpCode('');
+                    setDeleteConfirm('');
                 }}
                 title={`Delete "${backup.name}"`}
             >
-                <FlashMessageRender byKey={'backup:delete'} />
                 <div className='space-y-4'>
                     <p className='text-sm text-zinc-300'>
-                        This is a permanent operation. The backup cannot be recovered once deleted.
+                        This permanently deletes the backup and its snapshot. There is no undo.
                     </p>
 
-                    <div className='p-4 bg-red-500/10 border border-red-500/20 rounded-lg'>
-                        <div className='flex items-start gap-3'>
-                            <svg
-                                className='w-5 h-5 text-red-400 mt-0.5 flex-shrink-0'
-                                fill='none'
-                                viewBox='0 0 24 24'
-                                stroke='currentColor'
+                    <div className='space-y-1.5'>
+                        <label htmlFor='delete-confirm' className='block text-xs text-zinc-400'>
+                            Type{' '}
+                            <button
+                                type='button'
+                                onClick={copyDeletePhrase}
+                                title={phraseCopied ? 'Copied' : 'Click to copy'}
+                                className='inline-flex items-center gap-1.5 align-middle px-2 py-0.5 rounded-md border border-zinc-600 bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-zinc-400 transition-colors font-mono text-orange-300 text-xs cursor-pointer'
                             >
-                                <path
-                                    strokeLinecap='round'
-                                    strokeLinejoin='round'
-                                    strokeWidth={2}
-                                    d='M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
-                                />
-                            </svg>
-                            <div className='text-sm'>
-                                <p className='font-medium text-red-300'>Warning</p>
-                                <p className='text-red-400 mt-1'>
-                                    The backup file and its snapshot will be permanently deleted.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className='space-y-3'>
-                        <div>
-                            <label htmlFor='delete-password' className='block text-sm font-medium text-zinc-300 mb-1'>
-                                Password
-                            </label>
-                            <input
-                                id='delete-password'
-                                type='password'
-                                className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
-                                placeholder='Enter your password'
-                                value={deletePassword}
-                                onChange={(e) => setDeletePassword(e.target.value)}
-                                disabled={loading}
-                            />
-                        </div>
-
-                        {hasTwoFactor && (
-                            <div>
-                                <label htmlFor='delete-totp' className='block text-sm font-medium text-zinc-300 mb-1'>
-                                    Two-Factor Authentication Code
-                                </label>
-                                <input
-                                    id='delete-totp'
-                                    type='text'
-                                    className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
-                                    placeholder='6-digit code'
-                                    maxLength={6}
-                                    value={deleteTotpCode}
-                                    onChange={(e) => setDeleteTotpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                                    disabled={loading}
-                                />
-                            </div>
-                        )}
+                                <code>{DELETE_PHRASE}</code>
+                                {phraseCopied ? (
+                                    <CopyCheck width={12} height={12} fill='currentColor' />
+                                ) : (
+                                    <Copy width={12} height={12} fill='currentColor' className='opacity-60' />
+                                )}
+                            </button>{' '}
+                            to confirm
+                        </label>
+                        <input
+                            id='delete-confirm'
+                            type='text'
+                            autoComplete='off'
+                            spellCheck={false}
+                            autoFocus
+                            className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand font-mono'
+                            value={deleteConfirm}
+                            onChange={(e) => setDeleteConfirm(e.target.value)}
+                            disabled={loading}
+                        />
                     </div>
                 </div>
 
@@ -428,83 +402,61 @@ const BackupContextMenu = ({ backup }: Props) => {
                         variant='secondary'
                         onClick={() => {
                             setModal('');
-                            setDeletePassword('');
-                            setDeleteTotpCode('');
+                            setDeleteConfirm('');
                         }}
                         disabled={loading}
                     >
                         Cancel
                     </ActionButton>
-                    <ActionButton variant='danger' onClick={doDeletion} disabled={loading}>
+                    <ActionButton
+                        variant='danger'
+                        onClick={doDeletion}
+                        disabled={loading || deleteConfirm.trim() !== DELETE_PHRASE}
+                    >
                         {loading && <Spinner size='small' />}
-                        {loading ? 'Deleting...' : 'Delete Backup'}
+                        {loading ? 'Deleting…' : 'Delete backup'}
                     </ActionButton>
                 </Dialog.Footer>
             </Dialog>
             <SpinnerOverlay visible={loading} fixed />
-            {backup.isSuccessful ? (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <ActionButton
-                            variant='secondary'
-                            size='sm'
-                            disabled={loading}
-                            className='flex items-center justify-center w-8 h-8 p-0 hover:bg-zinc-700'
-                        >
-                            <div>
-                                <Bars width={22} height={22} fill='currentColor' />
-                            </div>
-                        </ActionButton>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align='end' className='w-48'>
-                        <Can action={'backup.download'}>
-                            <DropdownMenuItem onClick={doDownload} className='cursor-pointer'>
-                                <ArrowDownToLine width={22} height={22} className='mr-2' fill='currentColor' />
-                                Download
-                            </DropdownMenuItem>
-                        </Can>
-                        <Can action={'backup.restore'}>
-                            <DropdownMenuItem onClick={() => setModal('restore')} className='cursor-pointer'>
-                                <CloudArrowUpIn width={22} height={22} className=' mr-2' fill='currentColor' />
-                                Restore
-                            </DropdownMenuItem>
-                        </Can>
-                        <Can action={'backup.delete'}>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => setModal('rename')} className='cursor-pointer'>
-                                <Pencil width={22} height={22} className=' mr-2' fill='currentColor' />
-                                Rename
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={onLockToggle} className='cursor-pointer'>
-                                <Shield width={22} height={22} className=' mr-2' fill='currentColor' />
-                                {backup.isLocked ? 'Unlock' : 'Lock'}
-                            </DropdownMenuItem>
-                            {!backup.isLocked && (
-                                <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                        onClick={() => setModal('delete')}
-                                        className='cursor-pointer text-red-400 focus:text-red-300'
-                                    >
-                                        <TrashBin width={22} height={22} className=' mr-2' fill='currentColor' />
-                                        Delete
-                                    </DropdownMenuItem>
-                                </>
-                            )}
-                        </Can>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            ) : (
-                <ActionButton
-                    variant='danger'
-                    size='sm'
-                    onClick={() => setModal('delete')}
-                    disabled={loading}
-                    className='flex items-center gap-2'
-                >
-                    <TrashBin width={22} height={22} fill='currentColor' />
-                    <span className='hidden sm:inline'>Delete</span>
-                </ActionButton>
+            {backup.isSuccessful && (
+                <ContextMenuContent>
+                    <Can action={'backup.download'}>
+                        <ContextMenuItem onClick={doDownload} className='cursor-pointer'>
+                            <ArrowDownToLine width={16} height={16} className='mr-2' fill='currentColor' />
+                            Download
+                        </ContextMenuItem>
+                    </Can>
+                    <Can action={'backup.restore'}>
+                        <ContextMenuItem onClick={() => setModal('restore')} className='cursor-pointer'>
+                            <CloudArrowUpIn width={16} height={16} className='mr-2' fill='currentColor' />
+                            Restore
+                        </ContextMenuItem>
+                    </Can>
+                    <Can action={'backup.delete'}>
+                        <ContextMenuSeparator />
+                        <ContextMenuItem onClick={() => setModal('rename')} className='cursor-pointer'>
+                            <Pencil width={16} height={16} className='mr-2' fill='currentColor' />
+                            Rename
+                        </ContextMenuItem>
+                        <ContextMenuItem onClick={onLockToggle} className='cursor-pointer'>
+                            <Shield width={16} height={16} className='mr-2' fill='currentColor' />
+                            {backup.isLocked ? 'Unlock' : 'Lock'}
+                        </ContextMenuItem>
+                        {!backup.isLocked && (
+                            <>
+                                <ContextMenuSeparator />
+                                <ContextMenuItem
+                                    onClick={() => setModal('delete')}
+                                    className='cursor-pointer text-red-400 focus:text-red-300'
+                                >
+                                    <TrashBin width={16} height={16} className='mr-2' fill='currentColor' />
+                                    Delete
+                                </ContextMenuItem>
+                            </>
+                        )}
+                    </Can>
+                </ContextMenuContent>
             )}
         </>
     );
