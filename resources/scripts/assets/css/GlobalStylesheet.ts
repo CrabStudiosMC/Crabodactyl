@@ -121,6 +121,12 @@ export default createGlobalStyle`
     [data-pyro-subnav-routes-wrapper] > *:nth-child(12) { animation-delay: 260ms; }
     [data-pyro-subnav-routes-wrapper] > *:nth-child(13) { animation-delay: 280ms; }
     [data-pyro-subnav-routes-wrapper] > *:nth-child(14) { animation-delay: 300ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(15) { animation-delay: 320ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(16) { animation-delay: 340ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(17) { animation-delay: 360ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(18) { animation-delay: 380ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(19) { animation-delay: 400ms; }
+    [data-pyro-subnav-routes-wrapper] > *:nth-child(20) { animation-delay: 420ms; }
 
     .pyro-sidebar-anim-logo {
         animation: pyro-sidebar-in 320ms 0ms both;
@@ -131,155 +137,199 @@ export default createGlobalStyle`
         animation-timing-function: linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1);
     }
 
+    @keyframes cmdk-overlay-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    @keyframes cmdk-overlay-out {
+        from { opacity: 1; }
+        to { opacity: 0; }
+    }
+    @keyframes cmdk-content-in {
+        from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes cmdk-content-out {
+        from { opacity: 1; transform: translateY(0) scale(1); }
+        to { opacity: 0; transform: translateY(-4px) scale(0.97); }
+    }
+
+    /* Radix sets data-state on the Dialog elements which cmdk wraps; use it
+       for open/close transitions. The overlay div the library renders gets
+       a cmdk-overlay data-attribute that we backdrop-blur on. */
+    [data-cmdk-overlay] {
+        position: fixed;
+        inset: 0;
+        z-index: 9998;
+        background: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        animation: cmdk-overlay-in 180ms ease-out;
+
+        &[data-state='closed'] {
+            animation: cmdk-overlay-out 140ms ease-in forwards;
+        }
+    }
+
     [cmdk-dialog] {
         position: fixed;
-        width: 100%;
-        height: 100%;
         inset: 0;
         z-index: 9999;
         display: flex;
         align-items: flex-start;
-        -webkit-box-pack: center;
         justify-content: center;
-        padding: calc(13vh - -0.19px) 16px 16px;
-        background: #00000055;
+        padding: 14vh 16px 16px;
+        background: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        animation: cmdk-overlay-in 180ms ease-out;
+
+        &[data-state='closed'] {
+            animation: cmdk-overlay-out 140ms ease-in forwards;
+        }
     }
 
     [cmdk-root] {
-        max-width: 640px;
         width: 100%;
+        max-width: 620px;
         border-radius: 16px;
         overflow: hidden;
-        padding: 0;
         outline: none;
-        background: radial-gradient(124.75% 124.75% at 50.01% -10.55%, rgba(46, 46, 46, 0.3) 0%, rgb(26, 26, 26, 0.2) 100%);
-        backdrop-filter: blur(20px);
-        box-shadow: rgba(0, 0, 0, 0.5) 0px 16px 70px;
-        position: relative;
+        background: radial-gradient(124.75% 124.75% at 50.01% -10.55%, rgb(20, 20, 20) 0%, rgb(8, 8, 8) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
         display: flex;
         flex-direction: column;
-        flex-shrink: 1;
-        -webkit-box-flex: 1;
-        flex-grow: 1;
-        min-width: min-content;
-        will-change: transform;
-        transform-origin: center center;
+        will-change: transform, opacity;
+        transform-origin: center top;
+        animation: cmdk-content-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+
+        &[data-state='closed'] {
+            animation: cmdk-content-out 150ms ease-in forwards;
+        }
     }
 
     [cmdk-input] {
-        border: none;
         width: 100%;
-        font-size: 18px;
-        font-weight: bold;
-        padding: 20px;
-        outline: none;
+        font-size: 15px;
+        font-weight: 500;
+        padding: 16px 20px;
         background: transparent;
-        border-bottom: 1px solid #3a3a3a44;
-        color: #eee;
-        border-radius: 0;
+        border: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        color: #fafafa;
+        outline: none;
         caret-color: var(--color-brand);
-        margin: 0;
 
         &::placeholder {
-            color: #444;
+            color: #71717a;
+            font-weight: 400;
         }
+    }
+
+    [cmdk-list] {
+        height: min(360px, var(--cmdk-list-height));
+        max-height: 440px;
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 6px 0 10px;
+        scroll-padding-block-start: 8px;
+        scroll-padding-block-end: 8px;
+        transition: height 120ms ease;
+    }
+
+    [cmdk-group-heading] {
+        user-select: none;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #71717a;
+        padding: 12px 20px 6px;
+        display: flex;
+        align-items: center;
     }
 
     [cmdk-item] {
         content-visibility: auto;
-        font-weight: bold;
         cursor: pointer;
-        height: 48px;
+        height: 40px;
         font-size: 14px;
+        font-weight: 500;
         display: flex;
         align-items: center;
         gap: 12px;
-        padding: 0 16px;
-        border-radius: 12px;
+        padding: 0 14px;
+        border-radius: 8px;
+        margin: 1px 8px;
         user-select: none;
-        will-change: background, color;
-        transition: all 150ms ease;
-        transition-property: none;
+        color: #d4d4d8;
+        transition: background 120ms ease, color 120ms ease;
         position: relative;
-        margin-left: 8px;
-        margin-right: 8px;
 
         &[data-selected='true'] {
-            background: #3a3a3add;
-            box-shadow: rgba(0, 0, 0, 0.1) 0px 4px 12px;
+            background: rgba(255, 255, 255, 0.06);
+            color: #ffffff;
 
             svg {
-                color: #fff;
+                color: var(--color-brand);
             }
 
-            /* &:after {
+            &::before {
                 content: '';
                 position: absolute;
                 left: 0;
-                z-index: 123;
+                top: 50%;
+                transform: translateY(-50%);
                 width: 3px;
-                height: 100%;
+                height: 60%;
+                border-radius: 999px;
                 background: var(--color-brand);
-            } */
+            }
         }
 
         &[data-disabled='true'] {
-            color: #444;
+            color: #52525b;
             cursor: not-allowed;
-        }
 
-        &[data-disabled='true'] svg {
-            color: #444;
+            svg {
+                color: #52525b;
+            }
         }
 
         &:active {
-            transition-property: background;
-            background: #3a3a3add;
+            background: rgba(255, 255, 255, 0.08);
         }
 
         svg {
             width: 16px;
             height: 16px;
-            color: #ddd;
+            color: #a1a1aa;
+            transition: color 120ms ease;
         }
     }
 
-    [cmdk-list] {
-        height: min(300px, var(--cmdk-list-height));
-        max-height: 400px;
-        overflow: auto;
-        overscroll-behavior: contain;
-        transition: 100ms ease;
-        transition-property: height;
-    }
-
-    [cmdk-list] {
-        scroll-padding-block-start: 8px;
-        scroll-padding-block-end: 8px;
-    }
-
-    [cmdk-group-heading] {
-        user-select: none;
-        font-size: 12px;
-        color: var(--gray11);
-        padding: 0 16px;
-        margin-top: 8px;
-        margin-bottom: 4px;
-        display: flex;
-        align-items: center;
-    }
-
     [cmdk-empty] {
-        font-size: 14px;
+        font-size: 13px;
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 64px;
+        height: 80px;
         white-space: pre-wrap;
-        color: var(--gray11);
+        color: #71717a;
     }
 
     input::placeholder {
         color: #ffffff55 !important;
+    }
+
+    /* Thinner OverlayScrollbars handles to match the rest of the UI. */
+    .os-theme-light,
+    .os-theme-dark {
+        --os-size: 6px;
+        --os-padding-perpendicular: 1px;
+        --os-padding-axis: 2px;
+        --os-handle-border-radius: 8px;
+        --os-handle-min-size: 24px;
     }
 `;

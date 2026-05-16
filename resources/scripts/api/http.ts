@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import axios, { AxiosInstance } from 'axios';
 
 import { store } from '@/state';
@@ -42,6 +43,12 @@ export default http;
  * make sure we display the message from the server back to the user if we can.
  */
 export function httpErrorToHuman(error: any): string {
+    // Rate limit responses come back as a generic Laravel 429. Normalize to
+    // our preferred wording so the toast doesn't read like a stack trace.
+    if (error?.response?.status === 429) {
+        return 'Too many attempts';
+    }
+
     if (error.response && error.response.data) {
         let { data } = error.response;
 

@@ -148,7 +148,11 @@ const ServerDetailsBlock = ({ className }: { className?: string }) => {
             </div>
             <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '150ms', animationTimingFunction }}>
                 <StatBlock title={'Uptime'} compact>
-                    {status === 'offline' || stats.uptime === 0 ? (
+                    {status === 'starting' ? (
+                        <span>Starting</span>
+                    ) : status === 'stopping' ? (
+                        <span>Stopping</span>
+                    ) : status === 'offline' || stats.uptime === 0 ? (
                         <span className={'text-zinc-400'}>Offline</span>
                     ) : (
                         <UptimeDuration uptime={stats.uptime} />

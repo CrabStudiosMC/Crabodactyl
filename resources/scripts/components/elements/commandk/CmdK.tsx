@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import {
     Box,
     BranchesDown,
@@ -62,12 +63,51 @@ const CommandMenu = () => {
         return () => document.removeEventListener('keydown', down);
     }, []);
 
+    // Click-outside-to-close. cmdk's Dialog wraps Radix Dialog which should
+    // dismiss on overlay click, but the current setup doesn't fire, so close
+    // manually when a click lands outside the [cmdk-root] content.
+    useEffect(() => {
+        if (!open) return;
+        const handler = (e: MouseEvent) => {
+            const root = document.querySelector('[cmdk-root]');
+            if (root && !root.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        };
+        // Defer so the very click that opened the menu doesn't immediately close it.
+        const t = setTimeout(() => document.addEventListener('mousedown', handler), 0);
+        return () => {
+            clearTimeout(t);
+            document.removeEventListener('mousedown', handler);
+        };
+    }, [open]);
+
     return (
         <Command.Dialog open={open} onOpenChange={setOpen} label='Global Command Menu'>
-            <Command.Input />
+            <Command.Input placeholder='Type a command or search…' autoFocus />
             <Command.List>
                 <Command.Empty>No results found.</Command.Empty>
 
+                <Command.Group heading='Power controls'>
+                    <Can action={'control.start'}>
+                        <Command.Item disabled={status !== 'offline'} onSelect={() => cmdkPowerAction('start')}>
+                            <Power fill='currentColor' />
+                            Start Server
+                        </Command.Item>
+                    </Can>
+                    <Can action={'control.restart'}>
+                        <Command.Item disabled={!status} onSelect={() => cmdkPowerAction('restart')}>
+                            <Power fill='currentColor' />
+                            Restart Server
+                        </Command.Item>
+                    </Can>
+                    <Can action={'control.restart'}>
+                        <Command.Item disabled={status === 'offline'} onSelect={() => cmdkPowerAction('stop')}>
+                            <Power fill='currentColor' />
+                            Stop Server
+                        </Command.Item>
+                    </Can>
+                </Command.Group>
                 <Command.Group heading='Pages'>
                     <Command.Item onSelect={() => cmdkNavigate('')}>
                         <House fill='currentColor' />
@@ -130,33 +170,13 @@ const CommandMenu = () => {
                     <Can action={['modrinth.*']} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/mods')}>
                             <ModrinthLogo />
-                            Mods/Plugins
+                            Plugins &amp; Mods
                         </Command.Item>
                     </Can>
                     <Can action={['software.*']} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/shell')}>
                             <Box fill='currentColor' />
                             Software
-                        </Command.Item>
-                    </Can>
-                </Command.Group>
-                <Command.Group heading='Server'>
-                    <Can action={'control.start'}>
-                        <Command.Item disabled={status !== 'offline'} onSelect={() => cmdkPowerAction('start')}>
-                            <Power fill='currentColor' />
-                            Start Server
-                        </Command.Item>
-                    </Can>
-                    <Can action={'control.restart'}>
-                        <Command.Item disabled={!status} onSelect={() => cmdkPowerAction('restart')}>
-                            <Power fill='currentColor' />
-                            Restart Server
-                        </Command.Item>
-                    </Can>
-                    <Can action={'control.restart'}>
-                        <Command.Item disabled={status === 'offline'} onSelect={() => cmdkPowerAction('stop')}>
-                            <Power fill='currentColor' />
-                            Stop Server
                         </Command.Item>
                     </Can>
                 </Command.Group>
