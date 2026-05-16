@@ -15,7 +15,7 @@ import {
     syntaxHighlighting,
 } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { lintGutter, lintKeymap, linter } from '@codemirror/lint';
+import { lintKeymap, linter } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
 import { Compartment, EditorState } from '@codemirror/state';
@@ -85,7 +85,6 @@ const defaultExtensions: Extension = [
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
-    lintGutter(),
     indentationMarkers({
         thickness: 1,
         activeThickness: 1,

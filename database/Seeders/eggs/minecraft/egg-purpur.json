@@ -1,5 +1,5 @@
 {
-    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PANEL",
+    "_comment": "Modified by Crabodactyl. DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PANEL",
     "meta": {
         "update_url": null,
         "version": "PTDL_v2"
@@ -12,9 +12,7 @@
         "eula",
         "java_version",
         "pid_limit",
-        "plugin/purpur",
-        "mclogs",
-        "subdomain_minecraft"
+        "plugin/purpur"
     ],
     "docker_images": {
         "Java 25": "ghcr.io/pyrodactyl-oss/images:java_25",

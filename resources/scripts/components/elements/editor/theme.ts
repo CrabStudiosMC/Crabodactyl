@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { HighlightStyle } from '@codemirror/language';
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -17,6 +18,7 @@ export const ayuMirageTheme: Extension = EditorView.theme(
 
         '.cm-content': {
             caretColor: cursor,
+            paddingLeft: '4px',
         },
 
         '&.cm-focused .cm-cursor': { borderLeftColor: cursor },
@@ -54,6 +56,15 @@ export const ayuMirageTheme: Extension = EditorView.theme(
 
         '.cm-gutterElement': {
             color: 'rgba(255, 255, 255, 0.21)',
+            padding: '0 4px 0 8px !important',
+            minWidth: '20px',
+        },
+
+        '.cm-foldGutter .cm-gutterElement': {
+            padding: '0 2px !important',
+            minWidth: '0',
+            fontSize: '10px',
+            color: 'rgba(255, 255, 255, 0.35)',
         },
 
         '.cm-activeLineGutter': {

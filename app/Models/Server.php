@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
-use Pterodactyl\Models\ServerSubdomain;
 
 /**
  * \Pterodactyl\Models\Server.
@@ -170,7 +169,7 @@ class Server extends Model
         'oom_disabled' => 'sometimes|boolean',
         'exclude_from_resource_calculation' => 'sometimes|boolean',
         'disk' => 'required|numeric|min:0',
-        'allocation_id' => 'required|bail|unique:servers|exists:allocations,id',
+        'allocation_id' => 'nullable|bail|unique:servers,allocation_id|exists:allocations,id',
         'nest_id' => 'required|exists:nests,id',
         'egg_id' => 'required|exists:eggs,id',
         'startup' => 'required|string',
@@ -442,82 +441,6 @@ class Server extends Model
     public function activity(): MorphToMany
     {
         return $this->morphToMany(ActivityLog::class, 'subject', 'activity_log_subjects');
-    }
-
-    /**
-     * Gets all subdomains associated with this server.
-     */
-    public function subdomains(): HasMany
-    {
-        return $this->hasMany(ServerSubdomain::class);
-    }
-
-    /**
-     * Gets the active subdomain for this server.
-     */
-    public function activeSubdomain(): HasOne
-    {
-        return $this->hasOne(ServerSubdomain::class)->where('is_active', true);
-    }
-
-    /**
-     * Check if this server supports subdomains based on its egg features.
-     */
-    public function supportsSubdomains(): bool
-    {
-        if (!$this->egg) {
-            return false;
-        }
-
-        // Check direct features
-        if (is_array($this->egg->features)) {
-            foreach ($this->egg->features as $feature) {
-                if (str_starts_with($feature, 'subdomain_')) {
-                    return true;
-                }
-            }
-        }
-
-        // Check inherited features
-        if (is_array($this->egg->inherit_features)) {
-            foreach ($this->egg->inherit_features as $feature) {
-                if (str_starts_with($feature, 'subdomain_')) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Get the subdomain feature type for this server.
-     */
-    public function getSubdomainFeature(): ?string
-    {
-        if (!$this->egg) {
-            return null;
-        }
-
-        // Check direct features
-        if (is_array($this->egg->features)) {
-            foreach ($this->egg->features as $feature) {
-                if (str_starts_with($feature, 'subdomain_')) {
-                    return $feature;
-                }
-            }
-        }
-
-        // Check inherited features
-        if (is_array($this->egg->inherit_features)) {
-            foreach ($this->egg->inherit_features as $feature) {
-                if (str_starts_with($feature, 'subdomain_')) {
-                    return $feature;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**

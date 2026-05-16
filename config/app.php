@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\Facade;
 
 return [
@@ -203,7 +204,6 @@ return [
     Pterodactyl\Providers\RouteServiceProvider::class,
     Pterodactyl\Providers\RepositoryServiceProvider::class,
     Pterodactyl\Providers\ServerOperationServiceProvider::class,
-    Pterodactyl\Providers\SubdomainServiceProvider::class,
     Pterodactyl\Providers\ViewComposerServiceProvider::class,
 
     /*

@@ -46,7 +46,6 @@ import WebsocketHandler from '@/components/server/WebsocketHandler';
 
 import { httpErrorToHuman } from '@/api/http';
 import http from '@/api/http';
-import { getSubdomainInfo } from '@/api/server/network/subdomain';
 
 import { ServerContext } from '@/state/server';
 
@@ -56,7 +55,6 @@ const ServerRouter = () => {
 
     const rootAdmin = useStoreState((state) => state.user.data!.rootAdmin);
     const [error, setError] = useState('');
-    const [subdomainSupported, setSubdomainSupported] = useState(false);
 
     const id = ServerContext.useStoreState((state) => state.server.data?.id);
     const uuid = ServerContext.useStoreState((state) => state.server.data?.uuid);
@@ -165,23 +163,6 @@ const ServerRouter = () => {
             clearServerState();
         };
     }, [params.id]);
-
-    useEffect(() => {
-        const checkSubdomainSupport = async () => {
-            try {
-                if (uuid) {
-                    const data = await getSubdomainInfo(uuid);
-                    setSubdomainSupported(data.supported);
-                }
-            } catch (error) {
-                setSubdomainSupported(false);
-            }
-        };
-
-        if (uuid) {
-            checkSubdomainSupport();
-        }
-    }, [uuid]);
 
     /**
      * Calculate the top position of the highlight indicator based on the current route.
@@ -324,7 +305,6 @@ const ServerRouter = () => {
                         databaseLimit={databaseLimit}
                         backupLimit={backupLimit}
                         allocationLimit={allocationLimit}
-                        subdomainSupported={subdomainSupported}
                     />
 
                     <div className='flex flex-row w-full lg:pt-0 pt-16'>

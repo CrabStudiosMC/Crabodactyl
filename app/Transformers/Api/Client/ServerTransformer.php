@@ -109,6 +109,9 @@ class ServerTransformer extends BaseClientTransformer
         // This allows us to avoid too much permission regression, without also hiding information that
         // is generally needed for the frontend to make sense when browsing or searching results.
         if (!$user->can(Permission::ACTION_ALLOCATION_READ, $server)) {
+            if (!$server->allocation) {
+                return $this->collection([], $transformer, Allocation::RESOURCE_NAME);
+            }
             $primary = clone $server->allocation;
             $primary->notes = null;
 

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\Route;
 use App\Http\Middleware\CheckDaemonType;
 use Pterodactyl\Http\Controllers\Api\Client;
@@ -73,16 +74,6 @@ Route::group([
 ], function () {
     Route::get('/', [Client\ServerController::class, 'index'])->name('api.client.servers.daemonType');
     Route::get('/resources', [Client\ServerController::class, 'resources'])->name('api.client.servers.resources');
-
-    Route::group(['prefix' => '/subdomain'], function () {
-        Route::get('/', [Elytra\SubdomainController::class, 'index']);
-        Route::post('/', [Elytra\SubdomainController::class, 'store'])
-            ->middleware('throttle:10,1');
-        Route::delete('/', [Elytra\SubdomainController::class, 'destroy'])
-            ->middleware('throttle:10,1');
-        Route::post('/check-availability', [Elytra\SubdomainController::class, 'checkAvailability'])
-            ->middleware('throttle:25,1');
-    });
 });
 
 

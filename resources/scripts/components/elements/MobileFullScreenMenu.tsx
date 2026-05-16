@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
 import { AbbrApi, Gear, House, Key, Xmark } from '@gravity-ui/icons';
-import React, { Fragment, useEffect, useState } from 'react';
+import React, { Fragment } from 'react';
 import { NavLink } from 'react-router-dom';
 
 import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routes';
@@ -8,8 +8,6 @@ import { getServerNavRoutes } from '@/routers/routes';
 
 import Can from '@/components/elements/Can';
 import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
-
-import { getSubdomainInfo } from '@/api/server/network/subdomain';
 
 import { ServerContext } from '@/state/server';
 
@@ -119,34 +117,12 @@ const ServerMobileNavItem = ({ route, serverId, onClose }: ServerMobileNavItemPr
     const { icon: Icon, name, path, permission, featureLimit, end } = route;
 
     const featureLimits = ServerContext.useStoreState((state) => state.server.data?.featureLimits);
-    const uuid = ServerContext.useStoreState((state) => state.server.data?.uuid);
-
-    const [subdomainSupported, setSubdomainSupported] = useState(false);
-
-    useEffect(() => {
-        if (featureLimit !== 'network' || !uuid) return;
-
-        const checkSubdomainSupport = async () => {
-            try {
-                const data = await getSubdomainInfo(uuid);
-                setSubdomainSupported(data.supported);
-            } catch {
-                setSubdomainSupported(false);
-            }
-        };
-
-        checkSubdomainSupport();
-    }, [featureLimit, uuid]);
 
     const isVisible = (): boolean => {
         if (!featureLimit) return true;
-
-        if (featureLimit === 'network') {
-            const allocationLimit = featureLimits?.allocations ?? 0;
-            return allocationLimit > 0 || subdomainSupported;
-        }
-
-        const limitValue = featureLimits?.[featureLimit as FeatureLimitKey] ?? 0;
+        // Map the Network route's 'network' key onto the underlying 'allocations' limit.
+        const key = (featureLimit === 'network' ? 'allocations' : featureLimit) as FeatureLimitKey;
+        const limitValue = featureLimits?.[key] ?? 0;
         return limitValue !== 0;
     };
 
@@ -178,7 +154,6 @@ interface ServerMobileMenuProps {
     databaseLimit?: number | null;
     backupLimit?: number | null;
     allocationLimit?: number | null;
-    subdomainSupported?: boolean;
 }
 
 export const ServerMobileMenu = ({ isVisible, onClose, serverId }: ServerMobileMenuProps) => {

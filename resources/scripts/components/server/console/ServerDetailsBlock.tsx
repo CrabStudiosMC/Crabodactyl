@@ -8,8 +8,6 @@ import { SocketEvent, SocketRequest } from '@/components/server/events';
 
 import { bytesToString, ip, mbToBytes } from '@/lib/formatters';
 
-import { SubdomainInfo, getSubdomainInfo } from '@/api/server/network/subdomain';
-
 import { ServerContext } from '@/state/server';
 
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
@@ -35,14 +33,11 @@ const Limit = ({ limit, children }: { limit: string | null; children: React.Reac
 
 const ServerDetailsBlock = ({ className }: { className?: string }) => {
     const [stats, setStats] = useState<Stats>({ memory: 0, cpu: 0, disk: 0, uptime: 0, tx: 0, rx: 0 });
-    const [subdomainInfo, setSubdomainInfo] = useState<SubdomainInfo | null>(null);
 
     const status = ServerContext.useStoreState((state) => state.status.value);
     const connected = ServerContext.useStoreState((state) => state.socket.connected);
     const instance = ServerContext.useStoreState((state) => state.socket.instance);
     const limits = ServerContext.useStoreState((state) => state.server.data!.limits);
-    const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
-    const serverAllocations = ServerContext.useStoreState((state) => state.server.data!.allocations);
 
     const textLimits = useMemo(
         () => ({
@@ -59,30 +54,7 @@ const ServerDetailsBlock = ({ className }: { className?: string }) => {
         return !match ? 'n/a' : `${match.alias || ip(match.ip)}:${match.port}`;
     });
 
-    // Get display address (subdomain if available and active, otherwise IP)
-    const displayAddress = useMemo(() => {
-        if (
-            subdomainInfo?.current_subdomain?.attributes?.is_active &&
-            subdomainInfo.current_subdomain.attributes.full_domain
-        ) {
-            return subdomainInfo.current_subdomain.attributes.full_domain;
-        }
-        return allocation;
-    }, [subdomainInfo, allocation, serverAllocations]);
-
-    useEffect(() => {
-        const loadSubdomainInfo = async () => {
-            try {
-                const data = await getSubdomainInfo(uuid);
-                setSubdomainInfo(data);
-            } catch (error) {
-                // Silently fail - subdomain feature might not be available
-                setSubdomainInfo(null);
-            }
-        };
-
-        loadSubdomainInfo();
-    }, [uuid]);
+    const displayAddress = allocation;
 
     useEffect(() => {
         if (!connected || !instance) {
