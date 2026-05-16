@@ -1,9 +1,11 @@
-import { ChevronDown, ChevronUp, Lock } from '@gravity-ui/icons';
+// Modified by Crabodactyl.
+import { ChevronDown, ChevronUp, Code, Lock } from '@gravity-ui/icons';
 import debounce from 'debounce';
 import { memo, useState } from 'react';
 import isEqual from 'react-fast-compare';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
+import CopyOnClick from '@/components/elements/CopyOnClick';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -11,9 +13,8 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/elements/DropdownMenu';
-import InputSpinner from '@/components/elements/InputSpinner';
+import Spinner from '@/components/elements/Spinner';
 import { Switch } from '@/components/elements/SwitchV2';
-import { Input } from '@/components/elements/TextInput';
 
 import { ServerEggVariable } from '@/api/server/types';
 import updateStartupVariable from '@/api/server/updateStartupVariable';
@@ -39,6 +40,7 @@ const VariableBox = ({ variable }: Props) => {
     const [dropDownOpen, setDropDownOpen] = useState(false);
 
     const setVariableValue = debounce((value: string) => {
+        const startedAt = Date.now();
         setLoading(true);
         clearFlashes(FLASH_KEY);
 
@@ -59,7 +61,10 @@ const VariableBox = ({ variable }: Props) => {
                 console.error(error);
                 clearAndAddHttpError({ key: FLASH_KEY, error });
             })
-            .then(() => setLoading(false));
+            .then(() => {
+                const remaining = Math.max(0, 500 - (Date.now() - startedAt));
+                setTimeout(() => setLoading(false), remaining);
+            });
     }, 500);
 
     const useSwitch = variable.rules.some(
@@ -68,122 +73,138 @@ const VariableBox = ({ variable }: Props) => {
     const isStringSwitch = variable.rules.some((v) => v === 'string');
     const selectValues = variable.rules.find((v) => v.startsWith('in:'))?.split(',') || [];
 
+    const editable = canEdit && variable.isEditable;
+
     return (
-        <div className='flex flex-col justify-between gap-4 bg-linear-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff15] p-4 sm:p-5 rounded-xl hover:border-[#ffffff20] transition-all'>
+        <div className='flex flex-col gap-3 bg-[#181818] border-[1px] border-[#ffffff14] p-4 rounded-xl hover:border-[#ffffff25] transition-colors'>
             <FlashMessageRender byKey={FLASH_KEY} />
-            <div className='space-y-3'>
-                <div className='flex flex-col items-baseline sm:flex-row sm:justify-between gap-2 sm:gap-3'>
-                    <div className='flex items-center gap-2 min-w-0'>
-                        {!variable.isEditable && (
-                            <Lock
-                                width={22}
-                                height={22}
-                                fill={'currentColor'}
-                                className='text-neutral-500 w-4 h-4 flex-shrink-0'
-                            />
-                        )}
-                        <span className='text-sm font-medium text-neutral-200 break-words'>{variable.name}</span>
-                    </div>
-                    <div className='text-xs leading-5 text-neutral-500 font-mono rounded w-fit'>
-                        {variable.envVariable}
-                    </div>
-                </div>
-                <p className='text-xs sm:text-sm text-neutral-400 leading-relaxed break-words'>
-                    {variable.description}
-                </p>
-            </div>
-            <InputSpinner visible={loading}>
-                {useSwitch ? (
-                    <div className='flex items-center justify-between p-3 sm:p-4 bg-linear-to-b from-[#ffffff06] to-[#ffffff03] border border-[#ffffff10] rounded-xl'>
-                        <span className='text-sm font-medium text-neutral-300'>
-                            {isStringSwitch
-                                ? variable.serverValue === 'true'
-                                    ? 'Enabled'
-                                    : 'Disabled'
-                                : variable.serverValue === '1'
-                                  ? 'On'
-                                  : 'Off'}
-                        </span>
-                        <Switch
-                            disabled={!canEdit || !variable.isEditable}
-                            name={variable.envVariable}
-                            defaultChecked={
-                                isStringSwitch ? variable.serverValue === 'true' : variable.serverValue === '1'
-                            }
-                            onCheckedChange={() => {
-                                if (canEdit && variable.isEditable) {
-                                    if (isStringSwitch) {
-                                        setVariableValue(variable.serverValue === 'true' ? 'false' : 'true');
-                                    } else {
-                                        setVariableValue(variable.serverValue === '1' ? '0' : '1');
-                                    }
-                                }
-                            }}
+            <div className='flex items-start justify-between gap-3'>
+                <div className='flex items-center gap-2 min-w-0'>
+                    {!variable.isEditable && (
+                        <Lock
+                            width={22}
+                            height={22}
+                            fill='currentColor'
+                            className='text-zinc-500 w-3.5 h-3.5 shrink-0'
                         />
-                    </div>
-                ) : (
-                    <>
-                        {selectValues.length > 0 && (variable.serverValue ?? variable.defaultValue) ? (
-                            <DropdownMenu onOpenChange={(open) => setDropDownOpen(open)}>
-                                <DropdownMenuTrigger asChild>
-                                    <button
-                                        className='w-full flex items-center justify-between gap-3 h-11 sm:h-12 px-3 sm:px-4 text-sm font-medium text-white transition-all duration-200 bg-linear-to-b from-[#ffffff10] to-[#ffffff09] border border-[#ffffff15] rounded-xl hover:from-[#ffffff15] hover:to-[#ffffff10] hover:border-[#ffffff25] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed touch-manipulation'
-                                        disabled={!canEdit || !variable.isEditable}
+                    )}
+                    <span className='text-sm font-semibold text-zinc-100 break-words'>{variable.name}</span>
+                </div>
+                <CopyOnClick text={`{{${variable.envVariable}}}`}>
+                    <button
+                        type='button'
+                        className='shrink-0 text-brand opacity-70 hover:opacity-100 transition-opacity cursor-pointer'
+                        title={`Copy {{${variable.envVariable}}}`}
+                    >
+                        <Code width={16} height={16} fill='currentColor' />
+                    </button>
+                </CopyOnClick>
+            </div>
+
+            {useSwitch ? (
+                <div className='flex items-center justify-between px-3 py-2 bg-[#ffffff06] border border-[#ffffff10] rounded-lg'>
+                    <span className='text-sm font-medium text-zinc-300'>
+                        {isStringSwitch
+                            ? variable.serverValue === 'true'
+                                ? 'Enabled'
+                                : 'Disabled'
+                            : variable.serverValue === '1'
+                              ? 'On'
+                              : 'Off'}
+                    </span>
+                    <Switch
+                        disabled={!editable}
+                        name={variable.envVariable}
+                        defaultChecked={isStringSwitch ? variable.serverValue === 'true' : variable.serverValue === '1'}
+                        onCheckedChange={() => {
+                            if (editable) {
+                                if (isStringSwitch) {
+                                    setVariableValue(variable.serverValue === 'true' ? 'false' : 'true');
+                                } else {
+                                    setVariableValue(variable.serverValue === '1' ? '0' : '1');
+                                }
+                            }
+                        }}
+                    />
+                </div>
+            ) : selectValues.length > 0 && (variable.serverValue ?? variable.defaultValue) ? (
+                <div className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden'>
+                    <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
+                        {`{{${variable.envVariable}}}`}
+                    </span>
+                    <DropdownMenu onOpenChange={(open) => setDropDownOpen(open)}>
+                        <DropdownMenuTrigger asChild>
+                            <button
+                                className='flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 text-sm bg-transparent hover:bg-[#ffffff06] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
+                                disabled={!editable}
+                            >
+                                <span className='font-mono text-zinc-100 truncate text-left'>
+                                    {variable.serverValue}
+                                </span>
+                                {dropDownOpen ? (
+                                    <ChevronUp
+                                        width={14}
+                                        height={14}
+                                        fill='currentColor'
+                                        className='opacity-60 shrink-0'
+                                    />
+                                ) : (
+                                    <ChevronDown
+                                        width={14}
+                                        height={14}
+                                        fill='currentColor'
+                                        className='opacity-60 shrink-0'
+                                    />
+                                )}
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
+                            sideOffset={6}
+                        >
+                            <DropdownMenuRadioGroup value={variable.serverValue ?? ''} onValueChange={setVariableValue}>
+                                {selectValues.map((selectValue) => (
+                                    <DropdownMenuRadioItem
+                                        key={selectValue.replace('in:', '')}
+                                        value={selectValue.replace('in:', '')}
+                                        className='cursor-pointer'
                                     >
-                                        <span className='font-mono text-neutral-200 truncate text-left'>
-                                            {variable.serverValue}
-                                        </span>
-                                        {dropDownOpen ? (
-                                            <ChevronUp
-                                                width={22}
-                                                height={22}
-                                                fill={'currentColor'}
-                                                className='w-[14px] h-[14px] opacity-60 flex-shrink-0'
-                                            />
-                                        ) : (
-                                            <ChevronDown
-                                                width={22}
-                                                height={22}
-                                                fill={'currentColor'}
-                                                className='w-[14px] h-[14px] opacity-60 flex-shrink-0'
-                                            />
-                                        )}
-                                    </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent className='z-99999' sideOffset={8}>
-                                    <DropdownMenuRadioGroup
-                                        value={variable.serverValue ?? ''}
-                                        onValueChange={setVariableValue}
-                                    >
-                                        {selectValues.map((selectValue) => (
-                                            <DropdownMenuRadioItem
-                                                key={selectValue.replace('in:', '')}
-                                                value={selectValue.replace('in:', '')}
-                                            >
-                                                {selectValue.replace('in:', '')}
-                                            </DropdownMenuRadioItem>
-                                        ))}
-                                    </DropdownMenuRadioGroup>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        ) : (
-                            <Input
-                                className='w-full h-11 sm:h-12 text-sm sm:text-base'
-                                onKeyUp={(e) => {
-                                    if (canEdit && variable.isEditable) {
-                                        setVariableValue(e.currentTarget.value);
-                                    }
-                                }}
-                                readOnly={!canEdit || !variable.isEditable}
-                                name={variable.envVariable}
-                                defaultValue={variable.serverValue ?? ''}
-                                placeholder={variable.defaultValue || 'Enter value...'}
-                                disabled={!canEdit || !variable.isEditable}
-                            />
-                        )}
-                    </>
-                )}
-            </InputSpinner>
+                                        {selectValue.replace('in:', '')}
+                                    </DropdownMenuRadioItem>
+                                ))}
+                            </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+            ) : (
+                <div className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden focus-within:border-brand transition-colors'>
+                    <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
+                        {`{{${variable.envVariable}}}`}
+                    </span>
+                    <input
+                        className='flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed'
+                        onKeyUp={(e) => {
+                            if (editable) setVariableValue(e.currentTarget.value);
+                        }}
+                        readOnly={!editable}
+                        name={variable.envVariable}
+                        defaultValue={variable.serverValue ?? ''}
+                        placeholder={variable.defaultValue || 'Enter value…'}
+                        disabled={!editable}
+                    />
+                </div>
+            )}
+
+            {variable.description && (
+                <p className='text-xs text-zinc-400 leading-relaxed break-words'>{variable.description}</p>
+            )}
+
+            {loading && (
+                <div className='flex items-center gap-2 text-xs text-zinc-400'>
+                    <Spinner size='small' />
+                    <span>Saving…</span>
+                </div>
+            )}
         </div>
     );
 };

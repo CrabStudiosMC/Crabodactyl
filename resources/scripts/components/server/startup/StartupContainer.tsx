@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+// Modified by Crabodactyl.
+import { ChevronDown } from '@gravity-ui/icons';
+import debounce from 'debounce';
+import { useEffect, useMemo, useState } from 'react';
 import isEqual from 'react-fast-compare';
 
 import ActionButton from '@/components/elements/ActionButton';
@@ -37,7 +40,6 @@ import { usePermissions } from '@/plugins/usePermissions';
 const StartupContainer = () => {
     const [loading, setLoading] = useState(false);
     const [commandLoading, setCommandLoading] = useState(false);
-    const [editingCommand, setEditingCommand] = useState(false);
     const [commandValue, setCommandValue] = useState('');
     const [liveProcessedCommand, setLiveProcessedCommand] = useState('');
     const [revertModalVisible, setRevertModalVisible] = useState(false);
@@ -90,7 +92,16 @@ const StartupContainer = () => {
         }));
     }, [data]);
 
+    // Seed local state once the SWR data lands so the editable input renders the current command.
+    useEffect(() => {
+        if (data && commandValue === '') {
+            setCommandValue(data.rawStartupCommand || '');
+            setLiveProcessedCommand(data.invocation);
+        }
+    }, [data]);
+
     const updateSelectedDockerImage = (image: string) => {
+        const startedAt = Date.now();
         setLoading(true);
         clearFlashes('startup:image');
 
@@ -100,7 +111,11 @@ const StartupContainer = () => {
                 console.error(error);
                 clearAndAddHttpError({ key: 'startup:image', error });
             })
-            .then(() => setLoading(false));
+            .then(() => {
+                // Keep the spinner visible for at least 500ms so the state change is perceivable.
+                const remaining = Math.max(0, 500 - (Date.now() - startedAt));
+                setTimeout(() => setLoading(false), remaining);
+            });
     };
 
     const revertToEggDefault = () => {
@@ -121,40 +136,6 @@ const StartupContainer = () => {
             .then(() => setLoading(false));
     };
 
-    const updateCommand = () => {
-        setCommandLoading(true);
-        clearFlashes('startup:command');
-
-        updateStartupCommand(uuid, commandValue)
-            .then((invocation) => {
-                mutate(
-                    (data) => ({
-                        ...data!,
-                        invocation,
-                        rawStartupCommand: commandValue,
-                    }),
-                    false,
-                );
-                setEditingCommand(false);
-            })
-            .catch((error) => {
-                console.error(error);
-                clearAndAddHttpError({ key: 'startup:command', error });
-            })
-            .then(() => setCommandLoading(false));
-    };
-
-    const loadDefaultCommand = async () => {
-        try {
-            const defaultCommand = await resetStartupCommand(uuid);
-            setCommandValue(defaultCommand);
-            const processed = await processCommandLive(defaultCommand);
-            setLiveProcessedCommand(processed);
-        } catch (error) {
-            console.error('Failed to load default command:', error);
-        }
-    };
-
     const processCommandLive = async (rawCommand: string): Promise<string> => {
         try {
             return await processStartupCommand(uuid, rawCommand);
@@ -164,24 +145,51 @@ const StartupContainer = () => {
         }
     };
 
-    const startEditingCommand = async () => {
-        const initialCommand = data?.rawStartupCommand || '';
-        setCommandValue(initialCommand);
-        const processed = await processCommandLive(initialCommand);
-        setLiveProcessedCommand(processed);
-        setEditingCommand(true);
-    };
+    // Persist + live-process the command. Debounced so we don't fire on every keystroke.
+    const persistCommand = useMemo(
+        () =>
+            debounce((value: string) => {
+                const startedAt = Date.now();
+                setCommandLoading(true);
+                clearFlashes('startup:command');
 
-    const cancelEditingCommand = () => {
-        setEditingCommand(false);
-        setCommandValue('');
-        setLiveProcessedCommand('');
-    };
+                Promise.all([updateStartupCommand(uuid, value), processCommandLive(value)])
+                    .then(([invocation, processed]) => {
+                        mutate(
+                            (d) => ({
+                                ...d!,
+                                invocation,
+                                rawStartupCommand: value,
+                            }),
+                            false,
+                        );
+                        setLiveProcessedCommand(processed);
+                    })
+                    .catch((error) => {
+                        console.error(error);
+                        clearAndAddHttpError({ key: 'startup:command', error });
+                    })
+                    .then(() => {
+                        const remaining = Math.max(0, 500 - (Date.now() - startedAt));
+                        setTimeout(() => setCommandLoading(false), remaining);
+                    });
+            }, 600),
+        [uuid, mutate, clearFlashes, clearAndAddHttpError],
+    );
 
-    const handleCommandChange = async (value: string) => {
+    const handleCommandChange = (value: string) => {
         setCommandValue(value);
-        const processed = await processCommandLive(value);
-        setLiveProcessedCommand(processed);
+        persistCommand(value);
+    };
+
+    const restoreDefaultCommand = async () => {
+        try {
+            const defaultCommand = await resetStartupCommand(uuid);
+            setCommandValue(defaultCommand);
+            persistCommand(defaultCommand);
+        } catch (error) {
+            console.error('Failed to load default command:', error);
+        }
     };
 
     return !data ? (
@@ -223,362 +231,255 @@ const StartupContainer = () => {
                     <p className='text-sm text-neutral-400 leading-relaxed'>
                         Configure how your server starts up. These settings control the startup command and environment
                         variables.
-                        <span className='text-amber-400 font-medium'>
-                            {' '}
-                            Exercise caution when modifying these settings.
-                        </span>
                     </p>
                 </MainPageHeader>
 
                 <div className='space-y-6'>
-                    <TitledGreyBox title={'Startup Command'} className='p-6'>
-                        <div className='space-y-4 mb-6'>
-                            <p className='text-sm text-neutral-400 leading-relaxed'>
-                                Configure the command that starts your server. You can edit the raw command or view the
-                                processed version with variables resolved.
-                            </p>
-                        </div>
-                        {editingCommand ? (
-                            <div className='space-y-4'>
-                                <div className='grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-6'>
-                                    <div>
-                                        <label className='block text-sm font-medium text-neutral-300 mb-3'>
-                                            Raw Command
-                                        </label>
-                                        <textarea
-                                            className='w-full h-32 sm:h-36 md:h-40 px-3 py-3 sm:px-4 sm:py-4 text-sm sm:text-base font-mono bg-linear-to-b from-[#ffffff12] to-[#ffffff08] border-2 border-blue-500/30 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/60 placeholder:text-neutral-500 transition-all touch-manipulation'
-                                            value={commandValue}
-                                            onChange={(e) => handleCommandChange(e.target.value)}
-                                            placeholder='Enter startup command with variables like {{SERVER_MEMORY}} or {{SERVER_PORT}}...'
+                    <div className='space-y-4'>
+                        {/* Top row: Startup Command (wide) + Docker Image (narrow) */}
+                        <div className='grid grid-cols-1 lg:grid-cols-3 gap-4'>
+                            <div className='lg:col-span-2 space-y-2'>
+                                <div className='flex items-center justify-between'>
+                                    <label className='text-sm font-semibold text-zinc-100'>Startup Command</label>
+                                    {canEditCommand && (
+                                        <button
+                                            type='button'
+                                            onClick={restoreDefaultCommand}
+                                            disabled={commandLoading}
+                                            className='text-xs text-brand hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+                                        >
+                                            Restore default
+                                        </button>
+                                    )}
+                                </div>
+                                <textarea
+                                    className='w-full font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors resize-y min-h-[2.75rem] disabled:opacity-60 disabled:cursor-not-allowed'
+                                    rows={1}
+                                    value={commandValue}
+                                    onChange={(e) => handleCommandChange(e.target.value)}
+                                    placeholder='java -Xms128M -jar {{SERVER_JARFILE}}'
+                                    disabled={!canEditCommand}
+                                    style={{
+                                        wordBreak: 'break-all',
+                                        overflowWrap: 'break-word',
+                                        whiteSpace: 'pre-wrap',
+                                    }}
+                                />
+                                {commandLoading && (
+                                    <div className='flex items-center gap-2 text-xs text-zinc-400'>
+                                        <Spinner size='small' />
+                                        <span>Saving…</span>
+                                    </div>
+                                )}
+                            </div>
+                            <div className='space-y-2'>
+                                <label className='block text-sm font-semibold text-zinc-100'>Docker Image</label>
+                                {Object.keys(data.dockerImages).length > 1 && !isCustomImage ? (
+                                    <>
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild disabled={loading}>
+                                                <button className='w-full flex items-center justify-between gap-3 font-medium text-sm px-4 py-3 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed min-h-[2.75rem]'>
+                                                    <span className='truncate text-left font-mono text-zinc-100'>
+                                                        {Object.keys(data.dockerImages).find(
+                                                            (key) => data.dockerImages[key] === variables.dockerImage,
+                                                        ) || variables.dockerImage}
+                                                    </span>
+                                                    <ChevronDown
+                                                        width={16}
+                                                        height={16}
+                                                        fill='currentColor'
+                                                        className='flex-shrink-0 opacity-60'
+                                                    />
+                                                </button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent
+                                                className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
+                                                sideOffset={6}
+                                            >
+                                                <DropdownMenuRadioGroup
+                                                    value={variables.dockerImage}
+                                                    onValueChange={(value) => updateSelectedDockerImage(value)}
+                                                >
+                                                    {Object.keys(data.dockerImages).map((key) => (
+                                                        <DropdownMenuRadioItem
+                                                            value={data.dockerImages[key] as string}
+                                                            key={data.dockerImages[key]}
+                                                            className='cursor-pointer'
+                                                        >
+                                                            {key}
+                                                        </DropdownMenuRadioItem>
+                                                    ))}
+                                                </DropdownMenuRadioGroup>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                        {loading && (
+                                            <div className='flex items-center gap-2 text-xs text-zinc-400'>
+                                                <Spinner size='small' />
+                                                <span>Applying image…</span>
+                                            </div>
+                                        )}
+                                    </>
+                                ) : (
+                                    <div className='bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 overflow-auto min-h-[2.75rem] flex items-center'>
+                                        <span
+                                            className='text-sm font-mono break-all text-zinc-100'
                                             style={{
                                                 wordBreak: 'break-all',
                                                 overflowWrap: 'break-word',
                                                 whiteSpace: 'pre-wrap',
                                             }}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className='block text-sm font-medium text-neutral-300 mb-3'>
-                                            Live Preview
-                                        </label>
-                                        <CopyOnClick text={liveProcessedCommand}>
-                                            <div className='cursor-pointer group'>
-                                                <div className='w-full h-32 sm:h-36 md:h-40 px-3 py-3 sm:px-4 sm:py-4 font-mono bg-linear-to-b from-[#ffffff06] to-[#ffffff03] border-2 border-green-500/20 rounded-xl text-sm sm:text-base overflow-auto group-hover:border-green-500/40 transition-all'>
-                                                    <span
-                                                        className='break-all text-green-200'
-                                                        style={{
-                                                            wordBreak: 'break-all',
-                                                            overflowWrap: 'break-word',
-                                                            whiteSpace: 'pre-wrap',
-                                                        }}
-                                                    >
-                                                        {liveProcessedCommand ||
-                                                            'Enter a command to see the live preview...'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </CopyOnClick>
-                                    </div>
-                                </div>
-                                <div className='flex flex-col sm:flex-row gap-3 sm:gap-4 pt-4 border-t border-[#ffffff08]'>
-                                    <InputSpinner visible={commandLoading}>
-                                        <ActionButton
-                                            variant='primary'
-                                            size='md'
-                                            onClick={updateCommand}
-                                            disabled={commandLoading || !commandValue.trim()}
-                                            className='w-full sm:w-auto sm:flex-1 lg:flex-none lg:min-w-[140px]'
                                         >
-                                            {commandLoading && <Spinner size='small' />}
-                                            {commandLoading ? 'Saving...' : 'Save Command'}
-                                        </ActionButton>
-                                    </InputSpinner>
-                                    <ActionButton
-                                        variant='secondary'
-                                        size='md'
-                                        onClick={loadDefaultCommand}
-                                        disabled={commandLoading}
-                                        className='w-full sm:w-auto sm:flex-1 lg:flex-none lg:min-w-[140px]'
-                                    >
-                                        Load Default
-                                    </ActionButton>
-                                    <ActionButton
-                                        variant='secondary'
-                                        size='md'
-                                        onClick={cancelEditingCommand}
-                                        disabled={commandLoading}
-                                        className='w-full sm:w-auto sm:flex-1 lg:flex-none lg:min-w-[140px]'
-                                    >
-                                        Cancel
-                                    </ActionButton>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className='space-y-5'>
-                                {data.rawStartupCommand && (
-                                    <div className='space-y-3'>
-                                        <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'>
-                                            <label className='text-sm font-medium text-neutral-300'>Raw Command</label>
-                                            {canEditCommand && (
-                                                <ActionButton
-                                                    variant='secondary'
-                                                    size='sm'
-                                                    onClick={startEditingCommand}
-                                                    className='w-full sm:w-auto'
-                                                >
-                                                    Edit Command
-                                                </ActionButton>
-                                            )}
-                                        </div>
-                                        <CopyOnClick text={data.rawStartupCommand}>
-                                            <div className='cursor-pointer group'>
-                                                <div className='font-mono bg-linear-to-b from-[#ffffff08] to-[#ffffff05] flex flex-row items-center border border-[#ffffff10] rounded-xl py-3 px-3 sm:py-4 sm:px-4 text-sm sm:text-base min-h-[3.5rem] sm:min-h-[4rem] overflow-auto group-hover:border-[#ffffff20] transition-all'>
-                                                    <span
-                                                        className='break-all text-neutral-200'
-                                                        style={{
-                                                            wordBreak: 'break-all',
-                                                            overflowWrap: 'break-word',
-                                                            whiteSpace: 'pre-wrap',
-                                                        }}
-                                                    >
-                                                        {data.rawStartupCommand}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </CopyOnClick>
+                                            {Object.keys(data.dockerImages).find(
+                                                (key) => data.dockerImages[key] === variables.dockerImage,
+                                            ) || variables.dockerImage}
+                                        </span>
                                     </div>
                                 )}
-                                <div className='space-y-3'>
-                                    <div className='flex flex-col items-center sm:flex-row gap-2'>
-                                        <label className='text-sm font-medium text-neutral-300'>
-                                            Processed Command
-                                        </label>
-                                        <span className='text-xs text-neutral-500 rounded w-fit'>Read-only</span>
-                                    </div>
-                                    <CopyOnClick text={data.invocation}>
-                                        <div className='cursor-pointer group'>
-                                            <div className='font-mono bg-linear-to-b from-[#ffffff04] to-[#ffffff02] flex flex-row items-center border border-[#ffffff08] rounded-xl py-3 px-3 sm:py-4 sm:px-4 text-sm sm:text-base min-h-[3.5rem] sm:min-h-[4rem] overflow-auto group-hover:border-[#ffffff15] transition-all'>
-                                                <span
-                                                    className='break-all text-neutral-300'
-                                                    style={{
-                                                        wordBreak: 'break-all',
-                                                        overflowWrap: 'break-word',
-                                                        whiteSpace: 'pre-wrap',
-                                                    }}
-                                                >
-                                                    {data.invocation}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </CopyOnClick>
-                                </div>
                             </div>
-                        )}
-                    </TitledGreyBox>
-
-                    <TitledGreyBox title={'Docker Image'} className='p-6'>
-                        <div className='space-y-4 mb-6'>
-                            <p className='text-sm text-neutral-400 leading-relaxed'>
-                                The container image used to run your server. Different images provide different software
-                                versions and configurations.
-                            </p>
                         </div>
-                        {Object.keys(data.dockerImages).length > 1 && !isCustomImage ? (
-                            <div className='space-y-4'>
-                                <InputSpinner visible={loading}>
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <button className='w-full flex items-center justify-between gap-3 font-medium text-sm sm:text-base px-3 py-3 sm:px-4 sm:py-3 rounded-md bg-linear-to-b from-[#ffffff10] to-[#ffffff09] border border-[#ffffff15] hover:from-[#ffffff15] hover:to-[#ffffff10] hover:border-[#ffffff25] transition-all cursor-pointer touch-manipulation'>
-                                                <span className='truncate text-left font-mono text-neutral-200'>
-                                                    {Object.keys(data.dockerImages).find(
-                                                        (key) => data.dockerImages[key] === variables.dockerImage,
-                                                    ) || variables.dockerImage}
-                                                </span>
-                                                <svg
-                                                    xmlns='http://www.w3.org/2000/svg'
-                                                    width='16'
-                                                    height='16'
-                                                    viewBox='0 0 13 13'
-                                                    fill='none'
-                                                    className='flex-shrink-0 opacity-60'
-                                                >
-                                                    <path
-                                                        fillRule='evenodd'
-                                                        clipRule='evenodd'
-                                                        d='M3.39257 5.3429C3.48398 5.25161 3.60788 5.20033 3.73707 5.20033C3.86626 5.20033 3.99016 5.25161 4.08157 5.3429L6.49957 7.7609L8.91757 5.3429C8.9622 5.29501 9.01602 5.25659 9.07582 5.22995C9.13562 5.2033 9.20017 5.18897 9.26563 5.18782C9.33109 5.18667 9.39611 5.19871 9.45681 5.22322C9.51751 5.24774 9.57265 5.28424 9.61895 5.33053C9.66524 5.37682 9.70173 5.43196 9.72625 5.49267C9.75077 5.55337 9.76281 5.61839 9.76166 5.68384C9.7605 5.7493 9.74617 5.81385 9.71953 5.87365C9.69288 5.93345 9.65447 5.98727 9.60657 6.0319L6.84407 8.7944C6.75266 8.8857 6.62876 8.93698 6.49957 8.93698C6.37038 8.93698 6.24648 8.8857 6.15507 8.7944L3.39257 6.0319C3.30128 5.9405 3.25 5.81659 3.25 5.6874C3.25 5.55822 3.30128 5.43431 3.39257 5.3429Z'
-                                                        fill='white'
-                                                        fillOpacity='0.6'
-                                                    />
-                                                </svg>
-                                            </button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent className='flex flex-col gap-1 z-99999' sideOffset={8}>
-                                            <DropdownMenuRadioGroup
-                                                value={variables.dockerImage}
-                                                onValueChange={(value) => updateSelectedDockerImage(value)}
-                                            >
-                                                {Object.keys(data.dockerImages).map((key) => (
-                                                    <DropdownMenuRadioItem
-                                                        value={data.dockerImages[key] as string}
-                                                        key={data.dockerImages[key]}
-                                                    >
-                                                        {key}
-                                                    </DropdownMenuRadioItem>
-                                                ))}
-                                            </DropdownMenuRadioGroup>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </InputSpinner>
+
+                        {/* Processed command full-width below the row */}
+                        <div className='space-y-2'>
+                            <div className='flex items-center gap-2'>
+                                <label className='text-xs uppercase tracking-wide text-zinc-400 font-semibold'>
+                                    Processed Command
+                                </label>
+                                <span className='text-[10px] text-zinc-500 uppercase tracking-wide'>Read-only</span>
                             </div>
-                        ) : (
-                            <div className='space-y-4'>
-                                <div className='bg-linear-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff10] rounded-xl py-3 px-3 sm:py-4 sm:px-4 overflow-auto'>
-                                    <span
-                                        className='text-sm sm:text-base font-mono break-all text-neutral-200'
-                                        style={{
-                                            wordBreak: 'break-all',
-                                            overflowWrap: 'break-word',
-                                            whiteSpace: 'pre-wrap',
-                                        }}
-                                    >
-                                        {Object.keys(data.dockerImages).find(
-                                            (key) => data.dockerImages[key] === variables.dockerImage,
-                                        ) || variables.dockerImage}
-                                    </span>
+                            <div className='font-mono bg-[#ffffff05] border border-[#ffffff08] rounded-lg px-4 py-3 text-sm overflow-auto'>
+                                <span
+                                    className='break-all text-neutral-300'
+                                    style={{
+                                        wordBreak: 'break-all',
+                                        overflowWrap: 'break-word',
+                                        whiteSpace: 'pre-wrap',
+                                    }}
+                                >
+                                    {liveProcessedCommand || data.invocation}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Custom image notice (when admin set a non-egg image) */}
+                    {isCustomImage && (
+                        <div className='bg-linear-to-b from-amber-500/10 to-amber-600/5 border border-amber-500/20 rounded-xl p-3 sm:p-4'>
+                            <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'>
+                                <div className='flex-1'>
+                                    <p className='text-sm text-amber-200'>
+                                        <span className='font-medium'>Notice:</span> This server&apos;s Docker image has
+                                        been manually set by an administrator and cannot be changed through this
+                                        interface.
+                                    </p>
+                                    {canEditDockerImage && (
+                                        <p className='text-xs text-amber-300/80 mt-2'>
+                                            You can revert to the egg&apos;s default image, but you won&apos;t be able
+                                            to set it back without contacting support.
+                                        </p>
+                                    )}
                                 </div>
-                                {isCustomImage && (
-                                    <div className='bg-linear-to-b from-amber-500/10 to-amber-600/5 border border-amber-500/20 rounded-xl p-3 sm:p-4'>
-                                        <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'>
-                                            <div className='flex-1'>
-                                                <p className='text-sm text-amber-200'>
-                                                    <span className='font-medium'>Notice:</span> This server&apos;s
-                                                    Docker image has been manually set by an administrator and cannot be
-                                                    changed through this interface.
-                                                </p>
-                                                {canEditDockerImage && (
-                                                    <p className='text-xs text-amber-300/80 mt-2'>
-                                                        You can revert to the egg&apos;s default image, but you
-                                                        won&apos;t be able to set it back without contacting support.
-                                                    </p>
-                                                )}
-                                            </div>
-                                            {canEditDockerImage && (
-                                                <div className='flex-shrink-0'>
-                                                    <InputSpinner visible={loading}>
-                                                        <ActionButton
-                                                            variant='secondary'
-                                                            size='sm'
-                                                            onClick={() => setRevertModalVisible(true)}
-                                                            disabled={loading}
-                                                            className='w-full sm:w-auto text-amber-200 bg-linear-to-b from-amber-600/20 to-amber-700/20 border-amber-500/40 hover:from-amber-500/30 hover:to-amber-600/30 hover:border-amber-500/60 hover:text-amber-100'
-                                                        >
-                                                            {loading && <Spinner size='small' />}
-                                                            Revert to Default
-                                                        </ActionButton>
-                                                    </InputSpinner>
-                                                </div>
-                                            )}
-                                        </div>
+                                {canEditDockerImage && (
+                                    <div className='flex-shrink-0'>
+                                        <ActionButton
+                                            variant='secondary'
+                                            size='sm'
+                                            onClick={() => setRevertModalVisible(true)}
+                                            disabled={loading}
+                                            className='w-full sm:w-auto text-amber-200 bg-linear-to-b from-amber-600/20 to-amber-700/20 border-amber-500/40 hover:from-amber-500/30 hover:to-amber-600/30 hover:border-amber-500/60 hover:text-amber-100'
+                                        >
+                                            {loading && <Spinner size='small' />}
+                                            Revert to Default
+                                        </ActionButton>
                                     </div>
                                 )}
                             </div>
-                        )}
-                    </TitledGreyBox>
+                        </div>
+                    )}
                 </div>
 
                 {data && data.variables.length > 0 && (
-                    <div className='space-y-6'>
-                        <div className='space-y-3'>
-                            <h3 className='text-2xl font-extrabold text-neutral-200'>Environment Variables</h3>
-                            <p className='text-sm text-neutral-400 leading-relaxed'>
-                                Configure environment variables that will be available to your server. These variables
-                                can be used to customize server behavior and settings.
-                            </p>
+                    <TitledGreyBox title={'Server Variables'}>
+                        <div className='grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2'>
+                            {paginatedVariables.map((variable) => (
+                                <VariableBox key={variable.envVariable} variable={variable} />
+                            ))}
                         </div>
+                        {data.variables.length > ITEMS_PER_PAGE && (
+                            <div className='mt-6 pt-4 border-t border-[#ffffff10]'>
+                                <Pagination
+                                    data={{
+                                        items: paginatedVariables,
+                                        pagination: {
+                                            currentPage,
+                                            totalPages: Math.ceil(data.variables.length / ITEMS_PER_PAGE),
+                                            total: data.variables.length,
+                                            count: data.variables.length,
+                                            perPage: ITEMS_PER_PAGE,
+                                        },
+                                    }}
+                                    onPageSelect={setCurrentPage}
+                                >
+                                    {() => <></>}
+                                </Pagination>
+                            </div>
+                        )}
+                    </TitledGreyBox>
+                )}
 
-                        <div className='bg-linear-to-b from-[#ffffff04] to-[#ffffff02] border border-[#ffffff08] rounded-xl p-4'>
-                            <div className='space-y-3'>
-                                <h4 className='text-sm font-medium text-neutral-300'>Global Server Variables</h4>
-                                <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs'>
-                                    <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
-                                        <span className='font-mono text-neutral-400'>{'SERVER_MEMORY'}</span>
-                                        <CopyOnClick text={server?.limits?.memory || 'null'}>
-                                            <span className='text-neutral-300 font-mono'>
-                                                {server?.limits?.memory || 'null'}
-                                            </span>
-                                        </CopyOnClick>
-                                    </div>
-                                    <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
-                                        <span className='font-mono text-neutral-400'>{'SERVER_IP'}</span>
-                                        <CopyOnClick text={server?.allocations?.find((a) => a.isDefault)?.ip || 'null'}>
-                                            <span className='text-neutral-300 font-mono'>
-                                                {server?.allocations?.find((a) => a.isDefault)?.ip || 'null'}
-                                            </span>
-                                        </CopyOnClick>
-                                    </div>
-                                    <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
-                                        <span className='font-mono text-neutral-400'>{'SERVER_PORT'}</span>
-                                        <CopyOnClick
-                                            text={server?.allocations?.find((a) => a.isDefault)?.port || 'null'}
-                                        >
-                                            <span className='text-neutral-300 font-mono'>
-                                                {server?.allocations?.find((a) => a.isDefault)?.port || 'null'}
-                                            </span>
-                                        </CopyOnClick>
-                                    </div>
-                                    <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
-                                        <span className='font-mono text-neutral-400'>{'SERVER_UUID'}</span>
-                                        <CopyOnClick text={uuid}>
-                                            <span className='text-neutral-300 font-mono text-xs truncate'>{uuid}</span>
-                                        </CopyOnClick>
-                                    </div>
-                                    <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
-                                        <span className='font-mono text-neutral-400'>{'SERVER_NAME'}</span>
-                                        <CopyOnClick text={server?.name || 'null'}>
-                                            <span className='text-neutral-300 font-mono truncate'>
-                                                {server?.name || 'null'}
-                                            </span>
-                                        </CopyOnClick>
-                                    </div>
-                                    <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
-                                        <span className='font-mono text-neutral-400'>{'SERVER_CPU'}</span>
-                                        <CopyOnClick text={server?.limits?.cpu || 'null'}>
-                                            <span className='text-neutral-300 font-mono'>
-                                                {server?.limits?.cpu || 'null'}
-                                            </span>
-                                        </CopyOnClick>
-                                    </div>
-                                </div>
+                {data && data.variables.length > 0 && (
+                    <details className='group'>
+                        <summary className='text-xs text-zinc-500 cursor-pointer hover:text-zinc-300 select-none inline-flex items-center gap-1'>
+                            <ChevronDown
+                                width={12}
+                                height={12}
+                                fill='currentColor'
+                                className='transition-transform group-open:rotate-0 -rotate-90'
+                            />
+                            Show built-in variables
+                        </summary>
+                        <div className='mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs'>
+                            <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
+                                <span className='font-mono text-zinc-400'>SERVER_MEMORY</span>
+                                <CopyOnClick text={server?.limits?.memory || '—'}>
+                                    <span className='text-zinc-200 font-mono'>{server?.limits?.memory || '—'}</span>
+                                </CopyOnClick>
+                            </div>
+                            <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
+                                <span className='font-mono text-zinc-400'>SERVER_IP</span>
+                                <CopyOnClick text={server?.allocations?.find((a) => a.isDefault)?.ip || '—'}>
+                                    <span className='text-zinc-200 font-mono'>
+                                        {server?.allocations?.find((a) => a.isDefault)?.ip || '—'}
+                                    </span>
+                                </CopyOnClick>
+                            </div>
+                            <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
+                                <span className='font-mono text-zinc-400'>SERVER_PORT</span>
+                                <CopyOnClick text={server?.allocations?.find((a) => a.isDefault)?.port || '—'}>
+                                    <span className='text-zinc-200 font-mono'>
+                                        {server?.allocations?.find((a) => a.isDefault)?.port || '—'}
+                                    </span>
+                                </CopyOnClick>
+                            </div>
+                            <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
+                                <span className='font-mono text-zinc-400'>SERVER_UUID</span>
+                                <CopyOnClick text={uuid}>
+                                    <span className='text-zinc-200 font-mono text-xs truncate'>{uuid}</span>
+                                </CopyOnClick>
+                            </div>
+                            <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
+                                <span className='font-mono text-zinc-400'>SERVER_NAME</span>
+                                <CopyOnClick text={server?.name || '—'}>
+                                    <span className='text-zinc-200 font-mono truncate'>{server?.name || '—'}</span>
+                                </CopyOnClick>
+                            </div>
+                            <div className='flex justify-between items-center gap-2 py-2 px-3 bg-[#ffffff06] rounded border border-[#ffffff08]'>
+                                <span className='font-mono text-zinc-400'>SERVER_CPU</span>
+                                <CopyOnClick text={server?.limits?.cpu || '—'}>
+                                    <span className='text-zinc-200 font-mono'>{server?.limits?.cpu || '—'}</span>
+                                </CopyOnClick>
                             </div>
                         </div>
-
-                        <div className='min-h-[40svh] flex flex-col justify-between'>
-                            <div className='grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3'>
-                                {paginatedVariables.map((variable) => (
-                                    <VariableBox key={variable.envVariable} variable={variable} />
-                                ))}
-                            </div>
-                            {data.variables.length > ITEMS_PER_PAGE && (
-                                <div className='mt-6 pt-4 border-t border-[#ffffff10]'>
-                                    <Pagination
-                                        data={{
-                                            items: paginatedVariables,
-                                            pagination: {
-                                                currentPage,
-                                                totalPages: Math.ceil(data.variables.length / ITEMS_PER_PAGE),
-                                                total: data.variables.length,
-                                                count: data.variables.length,
-                                                perPage: ITEMS_PER_PAGE,
-                                            },
-                                        }}
-                                        onPageSelect={setCurrentPage}
-                                    >
-                                        {() => <></>}
-                                    </Pagination>
-                                </div>
-                            )}
-                        </div>
-                    </div>
+                    </details>
                 )}
             </div>
         </ServerContentBlock>
