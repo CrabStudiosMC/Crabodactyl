@@ -62,7 +62,7 @@ const flashes: FlashStore = {
     }),
 
     addError: action((state, payload) => {
-        const flash = { type: 'error' as const, title: 'Error', ...payload };
+        const flash = { type: 'error' as const, ...payload };
         state.items.push(flash);
         fireFlashToast(flash);
     }),
@@ -75,7 +75,6 @@ const flashes: FlashStore = {
         console.error(payload.error);
         const flash = {
             type: 'error' as const,
-            title: 'Error',
             key: payload.key,
             message: httpErrorToHuman(payload.error),
         };

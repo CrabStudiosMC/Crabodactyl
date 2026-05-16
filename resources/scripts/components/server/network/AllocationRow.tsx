@@ -1,17 +1,13 @@
-import { AntennaSignal, Check, Copy, CrownDiamond, TrashBin, Xmark } from '@gravity-ui/icons';
-import debounce from 'debounce';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+// Modified by Crabodactyl.
+import { AntennaSignal, CrownDiamond, TrashBin } from '@gravity-ui/icons';
+import { memo, useCallback, useEffect, useState } from 'react';
 import isEqual from 'react-fast-compare';
 
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
-import Code from '@/components/elements/Code';
 import CopyOnClick from '@/components/elements/CopyOnClick';
-import { Textarea } from '@/components/elements/Input';
-import InputSpinner from '@/components/elements/InputSpinner';
 import Spinner from '@/components/elements/Spinner';
 import { Dialog } from '@/components/elements/dialog';
-import { PageListItem } from '@/components/elements/pages/PageList';
 
 import { ip } from '@/lib/formatters';
 
@@ -30,51 +26,30 @@ interface Props {
 }
 
 const AllocationRow = ({ allocation }: Props) => {
-    const [loading, setLoading] = useState(false);
     const [deleteLoading, setDeleteLoading] = useState(false);
-    const [isEditingNotes, setIsEditingNotes] = useState(false);
     const [notesValue, setNotesValue] = useState(allocation.notes || '');
+    const [notesSaving, setNotesSaving] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
     const { clearFlashes, clearAndAddHttpError } = useFlashKey('server:network');
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const { mutate } = getServerAllocations();
-
-    const onNotesChanged = useCallback(
-        (id: number, notes: string) => {
-            mutate((data) => data?.map((a) => (a.id === id ? { ...a, notes } : a)), false);
-        },
-        [mutate],
-    );
-
-    const saveNotes = useCallback(() => {
-        setLoading(true);
-        clearFlashes();
-
-        setServerAllocationNotes(uuid, allocation.id, notesValue)
-            .then(() => {
-                onNotesChanged(allocation.id, notesValue);
-                setIsEditingNotes(false);
-            })
-            .catch((error) => clearAndAddHttpError(error))
-            .then(() => setLoading(false));
-    }, [uuid, allocation.id, notesValue, onNotesChanged, clearFlashes, clearAndAddHttpError]);
-
-    const cancelEdit = useCallback(() => {
-        setNotesValue(allocation.notes || '');
-        setIsEditingNotes(false);
-    }, [allocation.notes]);
-
-    const startEdit = useCallback(() => {
-        setIsEditingNotes(true);
-        setTimeout(() => textareaRef.current?.focus(), 0);
-    }, []);
 
     useEffect(() => {
         setNotesValue(allocation.notes || '');
     }, [allocation.notes]);
 
-    // Format the full allocation string for copying
+    const commitNotes = useCallback(() => {
+        const next = notesValue.trim() === '' ? '' : notesValue;
+        if (next === (allocation.notes || '')) return;
+
+        setNotesSaving(true);
+        clearFlashes();
+        setServerAllocationNotes(uuid, allocation.id, next)
+            .then(() => mutate((data) => data?.map((a) => (a.id === allocation.id ? { ...a, notes: next } : a)), false))
+            .catch((error) => clearAndAddHttpError(error))
+            .then(() => setNotesSaving(false));
+    }, [uuid, allocation.id, allocation.notes, notesValue, mutate, clearFlashes, clearAndAddHttpError]);
+
     const allocationString = allocation.alias
         ? `${allocation.alias}:${allocation.port}`
         : `${ip(allocation.ip)}:${allocation.port}`;
@@ -103,83 +78,55 @@ const AllocationRow = ({ allocation }: Props) => {
     };
 
     return (
-        <PageListItem>
-            <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 w-full'>
-                <div className='flex-1 min-w-0'>
-                    <div className='flex items-center gap-3 mb-3'>
-                        <div className='flex-shrink-0 w-8 h-8 rounded-lg bg-[#ffffff11] flex items-center justify-center'>
-                            <AntennaSignal width={22} height={22} fill='currentColor' className='text-zinc-400' />
-                        </div>
-                        <div className='min-w-0 flex-1'>
-                            <div className='flex items-center flex-wrap gap-2'>
-                                <CopyOnClick text={allocationString}>
-                                    <div className='flex items-center gap-2 cursor-pointer hover:text-zinc-50 transition-colors group'>
-                                        <h3 className='text-base font-medium text-zinc-100 font-mono truncate'>
-                                            {allocation.alias ? allocation.alias : ip(allocation.ip)}:{allocation.port}
-                                        </h3>
-                                        <Copy
-                                            fill='currentColor'
-                                            width={22}
-                                            height={22}
-                                            className='text-zinc-500 group-hover:text-zinc-400 transition-colors'
-                                        />
-                                    </div>
-                                </CopyOnClick>
-                                {allocation.isDefault && (
-                                    <span className='flex items-center gap-1 text-xs text-brand font-medium bg-brand/10 px-2 py-1 rounded'>
-                                        <CrownDiamond width={22} height={22} fill='currentColor' className='' />
-                                        Primary
-                                    </span>
-                                )}
-                            </div>
-                        </div>
+        <>
+            <div className='flex flex-col md:flex-row md:items-center px-4 py-2.5 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-2 md:gap-0'>
+                {/* Address */}
+                <div className='md:w-64 md:pr-6 min-w-0 flex items-center gap-3 shrink-0'>
+                    <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
+                        <AntennaSignal width={14} height={14} fill='currentColor' className='text-zinc-400' />
                     </div>
-
-                    {/* Notes Section - Inline Editable */}
-                    <div className='mt-3'>
-                        <p className='text-xs text-zinc-500 uppercase tracking-wide mb-2'>Notes</p>
-
-                        {isEditingNotes ? (
-                            <div className='space-y-2'>
-                                <InputSpinner visible={loading}>
-                                    <Textarea
-                                        ref={textareaRef}
-                                        className='w-full bg-[#ffffff06] border border-[#ffffff08] rounded-lg p-3 text-sm text-zinc-300 placeholder-zinc-500 resize-none focus:ring-1 focus:ring-[#ffffff20] focus:border-[#ffffff20] transition-all'
-                                        placeholder='Add notes for this allocation...'
-                                        value={notesValue}
-                                        onChange={(e) => setNotesValue(e.currentTarget.value)}
-                                        rows={3}
-                                    />
-                                </InputSpinner>
-                                <div className='flex items-center gap-2'>
-                                    <ActionButton variant='primary' size='sm' onClick={saveNotes} disabled={loading}>
-                                        {loading ? (
-                                            <Spinner size='small' />
-                                        ) : (
-                                            <Check fill='currentColor' className='w-3 h-3 mr-1' />
-                                        )}
-                                        Save
-                                    </ActionButton>
-                                    <ActionButton variant='secondary' size='sm' onClick={cancelEdit} disabled={loading}>
-                                        <Xmark width={22} height={22} fill='currentColor' className='mr-1' />
-                                        Cancel
-                                    </ActionButton>
-                                </div>
-                            </div>
-                        ) : (
-                            <Can action={'allocation.update'}>
-                                <div
-                                    className={`min-h-[2.5rem] p-3 rounded-lg border border-[#ffffff08] bg-[#ffffff03] cursor-pointer hover:border-[#ffffff15] transition-colors ${allocation.notes ? 'text-sm text-zinc-300' : 'text-sm text-zinc-500 italic'}`}
-                                    onClick={startEdit}
-                                >
-                                    {allocation.notes || 'Click to add notes...'}
-                                </div>
-                            </Can>
-                        )}
-                    </div>
+                    <CopyOnClick text={allocationString}>
+                        <span className='font-mono text-sm text-zinc-100 truncate cursor-pointer hover:text-white transition-colors'>
+                            {allocation.alias ? allocation.alias : ip(allocation.ip)}:{allocation.port}
+                        </span>
+                    </CopyOnClick>
+                    {allocation.isDefault && (
+                        <span className='flex items-center gap-1 text-[10px] uppercase tracking-wide text-brand font-semibold bg-brand/10 border border-brand/20 px-1.5 py-0.5 rounded'>
+                            <CrownDiamond width={10} height={10} fill='currentColor' />
+                            Primary
+                        </span>
+                    )}
                 </div>
 
-                <div className='flex items-center justify-center gap-2 sm:flex-col sm:gap-3'>
+                {/* Notes — inline editable, save on blur/Enter */}
+                <div className='flex-1 min-w-0 md:pr-6 flex items-center gap-2'>
+                    <Can
+                        action={'allocation.update'}
+                        renderOnError={<span className='text-xs text-zinc-500'>{allocation.notes || '—'}</span>}
+                    >
+                        <input
+                            type='text'
+                            value={notesValue}
+                            onChange={(e) => setNotesValue(e.target.value)}
+                            onBlur={commitNotes}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    (e.target as HTMLInputElement).blur();
+                                } else if (e.key === 'Escape') {
+                                    setNotesValue(allocation.notes || '');
+                                    (e.target as HTMLInputElement).blur();
+                                }
+                            }}
+                            placeholder='Add notes…'
+                            className='flex-1 min-w-0 bg-transparent border border-transparent hover:border-[#ffffff14] focus:border-[#ffffff25] focus:bg-[#ffffff06] rounded px-2 py-1 text-sm text-zinc-300 placeholder:text-zinc-600 focus:outline-none transition-colors'
+                        />
+                        {notesSaving && <Spinner size='small' />}
+                    </Can>
+                </div>
+
+                {/* Actions */}
+                <div className='flex items-center justify-end gap-1 shrink-0'>
                     <Can action={'allocation.update'}>
                         <ActionButton
                             variant='secondary'
@@ -191,10 +138,10 @@ const AllocationRow = ({ allocation }: Props) => {
                                     ? 'This is already the primary allocation'
                                     : 'Make this the primary allocation'
                             }
+                            className='gap-1.5'
                         >
-                            <CrownDiamond width={22} height={22} fill='currentColor' className='mr-1' />
-                            <span className='hidden sm:inline'>Make Primary</span>
-                            <span className='sm:hidden'>Primary</span>
+                            <CrownDiamond width={14} height={14} fill='currentColor' />
+                            Make Primary
                         </ActionButton>
                     </Can>
                     <Can action={'allocation.delete'}>
@@ -203,16 +150,17 @@ const AllocationRow = ({ allocation }: Props) => {
                             size='sm'
                             onClick={() => setShowDeleteDialog(true)}
                             disabled={allocation.isDefault || deleteLoading}
+                            aria-label='Delete allocation'
                             title={
                                 allocation.isDefault ? 'Cannot delete the primary allocation' : 'Delete this allocation'
                             }
+                            className='p-2'
                         >
                             {deleteLoading ? (
                                 <Spinner size='small' />
                             ) : (
-                                <TrashBin width={22} height={22} fill='currentColor' className='mr-1' />
+                                <TrashBin width={14} height={14} fill='currentColor' />
                             )}
-                            <span className='hidden sm:inline'>Delete</span>
                         </ActionButton>
                     </Can>
                 </div>
@@ -226,7 +174,7 @@ const AllocationRow = ({ allocation }: Props) => {
             >
                 Are you sure you want to delete this allocation? This action cannot be undone.
             </Dialog.Confirm>
-        </PageListItem>
+        </>
     );
 };
 

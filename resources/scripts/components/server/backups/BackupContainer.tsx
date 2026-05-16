@@ -347,9 +347,7 @@ const BackupContainer = () => {
                 }
             >
                 <p className='text-sm text-neutral-400 leading-relaxed'>
-                    Create and manage server backups to protect your data. Schedule automated backups, download existing
-                    ones, and restore when needed. Backups are deduplicated, meaning unchanged files are only stored
-                    once across all backups
+                    Create and manage server backups. Download existing snapshots or restore when needed.
                 </p>
             </MainPageHeader>
 
@@ -380,8 +378,8 @@ const BackupContainer = () => {
                     <div className='w-full space-y-4'>
                         <p className='text-sm text-zinc-300'>
                             This permanently deletes{' '}
-                            <span className='font-semibold text-zinc-100'>{selectedBackups.size}</span>{' '}
-                            backup{selectedBackups.size > 1 ? 's' : ''} and their snapshots. There is no undo.
+                            <span className='font-semibold text-zinc-100'>{selectedBackups.size}</span> backup
+                            {selectedBackups.size > 1 ? 's' : ''} and their snapshots. There is no undo.
                         </p>
 
                         <div className='max-h-40 overflow-auto rounded-lg border border-[#ffffff12] bg-[#ffffff05]'>
@@ -544,8 +542,8 @@ const BackupContainer = () => {
                             <div>
                                 {backupLimit === null ? (
                                     <span>
-                                        <span className='text-zinc-100 font-medium'>{backupCount}</span>{' '}
-                                        backup{backupCount === 1 ? '' : 's'}
+                                        <span className='text-zinc-100 font-medium'>{backupCount}</span> backup
+                                        {backupCount === 1 ? '' : 's'}
                                     </span>
                                 ) : backupLimit === 0 ? (
                                     <span className='text-red-400'>Backups disabled</span>
@@ -565,9 +563,7 @@ const BackupContainer = () => {
                                             : ''
                                     }`}
                                 >
-                                    <span className='text-zinc-100 font-medium'>
-                                        {formatStorage(storage.used_mb)}
-                                    </span>{' '}
+                                    <span className='text-zinc-100 font-medium'>{formatStorage(storage.used_mb)}</span>{' '}
                                     {backupStorageLimit ? (
                                         <>
                                             of{' '}
@@ -659,8 +655,7 @@ const BackupContainerWrapper = () => {
                                 if (Number.isFinite(ageMs) && ageMs > staleAfterMs) continue;
                             }
                             // Create jobs have no Backup row yet — fall back to top-level backup_uuid.
-                            const backupUuid: string | undefined =
-                                job?.data?.backup?.uuid || job?.data?.backup_uuid;
+                            const backupUuid: string | undefined = job?.data?.backup?.uuid || job?.data?.backup_uuid;
                             if (!backupUuid) continue;
                             if (next[backupUuid]) continue;
                             const op = job?.data?.operation;
@@ -669,8 +664,7 @@ const BackupContainerWrapper = () => {
                                 progress: job.progress || 0,
                                 message: job.message || 'In progress…',
                                 canRetry: false,
-                                lastUpdated:
-                                    job.submitted_at || job.created_at || new Date().toISOString(),
+                                lastUpdated: job.submitted_at || job.created_at || new Date().toISOString(),
                                 completed: false,
                                 isDeletion: op === 'delete',
                                 backupName: job?.data?.backup?.name || job?.data?.name,

@@ -1,19 +1,17 @@
 // Modified by Crabodactyl.
-import { Database, Eye, Key, TrashBin } from '@gravity-ui/icons';
+import { Copy, CopyCheck, Database, Eye, Key, TrashBin } from '@gravity-ui/icons';
 import { differenceInHours, format, formatDistanceToNow } from 'date-fns';
-import { Form, Formik, FormikHelpers } from 'formik';
 import { useState } from 'react';
 import styled from 'styled-components';
-import { object, string } from 'yup';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import CopyOnClick from '@/components/elements/CopyOnClick';
-import Field from '@/components/elements/Field';
 import Input from '@/components/elements/Input';
 import Modal from '@/components/elements/Modal';
 import Spinner from '@/components/elements/Spinner';
+import { Dialog } from '@/components/elements/dialog';
 import RotatePasswordButton from '@/components/server/databases/RotatePasswordButton';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -40,6 +38,9 @@ const DatabaseRow = ({ database }: Props) => {
     const { addError, clearFlashes } = useFlash();
     const [visible, setVisible] = useState(false);
     const [connectionVisible, setConnectionVisible] = useState(false);
+    const [deleteConfirm, setDeleteConfirm] = useState('');
+    const [phraseCopied, setPhraseCopied] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     const appendDatabase = ServerContext.useStoreActions((actions) => actions.databases.appendDatabase);
     const removeDatabase = ServerContext.useStoreActions((actions) => actions.databases.removeDatabase);
@@ -51,74 +52,95 @@ const DatabaseRow = ({ database }: Props) => {
 
     const driverLabel = database.driver === 'pgsql' ? 'PostgreSQL' : 'MySQL';
 
-    const schema = object().shape({
-        confirm: string()
-            .required('The database name must be provided.')
-            .oneOf([database.name.split('_', 2)[1] || '', database.name], 'The database name must be provided.'),
-    });
+    const closeDeleteDialog = () => {
+        setVisible(false);
+        setDeleteConfirm('');
+    };
 
-    const submit = (_: { confirm: string }, { setSubmitting, resetForm }: FormikHelpers<{ confirm: string }>) => {
+    const copyDeletePhrase = async () => {
+        try {
+            await navigator.clipboard.writeText(database.name);
+            setPhraseCopied(true);
+            setTimeout(() => setPhraseCopied(false), 1500);
+        } catch {
+            /* ignore */
+        }
+    };
+
+    const doDeletion = () => {
+        if (deleteConfirm.trim() !== database.name) return;
         clearFlashes();
+        setDeleting(true);
         deleteServerDatabase(uuid, database.id)
             .then(() => {
-                resetForm();
-                setVisible(false);
+                closeDeleteDialog();
                 setTimeout(() => removeDatabase(database.id), 150);
-                setSubmitting(false);
             })
             .catch((error) => {
-                resetForm();
                 console.error(error);
-                setSubmitting(false);
                 addError({
                     key: 'database:delete',
                     message: httpErrorToHuman(error),
                 });
-            });
+            })
+            .finally(() => setDeleting(false));
     };
 
     return (
         <>
-            <Formik onSubmit={submit} initialValues={{ confirm: '' }} validationSchema={schema} isInitialValid={false}>
-                {({ isSubmitting, isValid, resetForm }) => (
-                    <Modal
-                        visible={visible}
-                        dismissable={!isSubmitting}
-                        showSpinnerOverlay={isSubmitting}
-                        onDismissed={() => {
-                            setVisible(false);
-                            resetForm();
-                        }}
-                        title='Confirm database deletion'
+            <Dialog open={visible} onClose={closeDeleteDialog} title={`Delete "${database.name}"`}>
+                <FlashMessageRender byKey={'database:delete'} />
+                <div className='space-y-4'>
+                    <p className='text-sm text-zinc-300'>
+                        This permanently deletes the database and all its data. There is no undo.
+                    </p>
+
+                    <div className='space-y-1.5'>
+                        <label htmlFor='delete-confirm' className='block text-xs text-zinc-400'>
+                            Type{' '}
+                            <button
+                                type='button'
+                                onClick={copyDeletePhrase}
+                                title={phraseCopied ? 'Copied' : 'Click to copy'}
+                                className='inline-flex items-center gap-1.5 align-middle px-2 py-0.5 rounded-md border border-zinc-600 bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-zinc-400 transition-colors font-mono text-orange-300 text-xs cursor-pointer'
+                            >
+                                <code>{database.name}</code>
+                                {phraseCopied ? (
+                                    <CopyCheck width={12} height={12} fill='currentColor' />
+                                ) : (
+                                    <Copy width={12} height={12} fill='currentColor' className='opacity-60' />
+                                )}
+                            </button>{' '}
+                            to confirm
+                        </label>
+                        <input
+                            id='delete-confirm'
+                            type='text'
+                            autoComplete='off'
+                            spellCheck={false}
+                            autoFocus
+                            className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand font-mono'
+                            value={deleteConfirm}
+                            onChange={(e) => setDeleteConfirm(e.target.value)}
+                            disabled={deleting}
+                        />
+                    </div>
+                </div>
+
+                <Dialog.Footer>
+                    <ActionButton variant='secondary' onClick={closeDeleteDialog} disabled={deleting}>
+                        Cancel
+                    </ActionButton>
+                    <ActionButton
+                        variant='danger'
+                        onClick={doDeletion}
+                        disabled={deleting || deleteConfirm.trim() !== database.name}
                     >
-                        <FlashMessageRender byKey={'database:delete'} />
-                        <div className='flex flex-col'>
-                            <p>
-                                Deleting a database is a permanent action, it cannot be undone. This will permanently
-                                delete the <strong>{database.name}</strong> database and remove all its data.
-                            </p>
-                            <Form className='mt-6'>
-                                <Field
-                                    type={'text'}
-                                    id={'confirm_name'}
-                                    name={'confirm'}
-                                    label={'Confirm Database Name'}
-                                    description={'Enter the database name to confirm deletion.'}
-                                />
-                                <ActionButton
-                                    variant='danger'
-                                    type={'submit'}
-                                    className='min-w-full my-6'
-                                    disabled={!isValid || isSubmitting}
-                                >
-                                    {isSubmitting && <Spinner size='small' />}
-                                    {isSubmitting ? 'Deleting...' : 'Delete Database'}
-                                </ActionButton>
-                            </Form>
-                        </div>
-                    </Modal>
-                )}
-            </Formik>
+                        {deleting && <Spinner size='small' />}
+                        {deleting ? 'Deleting…' : 'Delete database'}
+                    </ActionButton>
+                </Dialog.Footer>
+            </Dialog>
 
             <Modal
                 visible={connectionVisible}
@@ -179,7 +201,7 @@ const DatabaseRow = ({ database }: Props) => {
 
             <div className='flex md:items-center w-full px-4 py-3 border-b border-[#ffffff08] hover:bg-[#ffffff05] transition-colors flex-col md:flex-row gap-3 md:gap-0 last:border-b-0'>
                 {/* Name (always shown) */}
-                <div className='md:w-64 flex-1 md:flex-none min-w-0 flex items-center gap-3 pr-6'>
+                <div className='flex-1 min-w-0 flex items-center gap-3 pr-6'>
                     <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
                         <Database fill='currentColor' className='text-zinc-400 w-3.5 h-3.5' />
                     </div>
@@ -199,7 +221,7 @@ const DatabaseRow = ({ database }: Props) => {
                 </div>
 
                 {/* Type column (md+) */}
-                <div className='w-28 pr-6 hidden md:block'>
+                <div className='w-44 pr-6 hidden md:block'>
                     <span
                         className={`text-xs font-medium px-2 py-0.5 rounded border ${
                             database.driver === 'pgsql'
@@ -211,8 +233,8 @@ const DatabaseRow = ({ database }: Props) => {
                     </span>
                 </div>
 
-                {/* Endpoint */}
-                <div className='flex-1 min-w-0 pr-6 hidden md:block'>
+                {/* Endpoint (lg+) */}
+                <div className='w-72 pr-6 hidden lg:block min-w-0'>
                     <CopyOnClick text={database.connectionString}>
                         <span className='block font-mono text-xs text-zinc-300 truncate'>
                             {database.connectionString}
@@ -220,17 +242,15 @@ const DatabaseRow = ({ database }: Props) => {
                     </CopyOnClick>
                 </div>
 
-                {/* Username (md+) */}
-                <div className='w-44 pr-6 hidden md:block'>
+                {/* Username (lg+) */}
+                <div className='w-40 pr-6 hidden lg:block min-w-0'>
                     <CopyOnClick text={database.username}>
                         <span className='block font-mono text-xs text-zinc-300 truncate'>{database.username}</span>
                     </CopyOnClick>
                 </div>
 
-                {/* Connections from (xl+) — postgres ignores it (host access
-                    lives in pg_hba.conf), so we render "—" rather than `%` to
-                    avoid implying a SQL-level filter that doesn't exist. */}
-                <div className='w-48 pr-6 hidden xl:block text-xs text-zinc-300 font-mono'>
+                {/* Connections from (xl+) — pgsql ignores it (host access lives in pg_hba.conf) */}
+                <div className='w-44 pr-6 hidden xl:block text-xs text-zinc-300 font-mono text-right'>
                     {database.driver === 'pgsql' ? (
                         <span className='text-zinc-500 italic font-sans'>n/a</span>
                     ) : (
@@ -242,7 +262,7 @@ const DatabaseRow = ({ database }: Props) => {
 
                 {/* Created at (md+) */}
                 <div
-                    className='w-36 pr-6 hidden md:block text-xs text-zinc-300'
+                    className='w-44 pr-14 hidden md:block text-xs text-zinc-300 text-right'
                     title={database.createdAt?.toString() ?? ''}
                 >
                     {database.createdAt
@@ -269,7 +289,7 @@ const DatabaseRow = ({ database }: Props) => {
                 </div>
 
                 {/* Actions */}
-                <div className='w-32 flex items-center justify-end gap-1'>
+                <div className='w-28 flex items-center justify-end gap-1'>
                     {database.password && (
                         <Can action='database.view_password'>
                             <CopyOnClick text={database.password} showInNotification={false}>

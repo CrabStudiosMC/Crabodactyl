@@ -370,7 +370,7 @@ const UploadButton = () => {
                 </div>
             </Modal>
 
-            <ActionButton variant='secondary' onClick={() => setModalVisible(true)}>
+            <ActionButton variant='primary' onClick={() => setModalVisible(true)}>
                 Upload
             </ActionButton>
         </>

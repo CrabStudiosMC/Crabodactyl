@@ -11,8 +11,6 @@ import {
     Persons,
     Terminal,
 } from '@gravity-ui/icons';
-
-import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import type { ComponentType, SVGProps } from 'react';
 import { lazy } from 'react';
 
@@ -20,6 +18,7 @@ import AccountApiContainer from '@/components/dashboard/AccountApiContainer';
 import AccountOverviewContainer from '@/components/dashboard/AccountOverviewContainer';
 import ActivityLogContainer from '@/components/dashboard/activity/ActivityLogContainer';
 import AccountSSHContainer from '@/components/dashboard/ssh/AccountSSHContainer';
+import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import ServerActivityLogContainer from '@/components/server/ServerActivityLogContainer';
 import BackupContainer from '@/components/server/backups/BackupContainer';
 import ServerConsoleContainer from '@/components/server/console/ServerConsoleContainer';
@@ -169,11 +168,11 @@ const routes: Routes = {
             route: 'network/*',
             path: 'network',
             permission: 'allocation.*',
-            name: 'Networking',
+            name: 'Ports',
             component: NetworkContainer,
             icon: BranchesDown,
             featureLimit: 'network',
-            category: 'Files & Data',
+            category: 'Configuration',
             end: true,
         },
         {

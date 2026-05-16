@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { memo } from 'react';
 import isEqual from 'react-fast-compare';
 
@@ -12,14 +13,14 @@ interface Props {
 const TitledGreyBox = ({ title, children, className }: Props) => (
     <div
         className={cn(
-            'relative rounded-xl overflow-hidden shadow-md border-[1px] border-[#ffffff07] bg-[#ffffff08] p-8',
+            'relative rounded-xl overflow-hidden shadow-sm border-[1px] border-[#ffffff12] bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] p-6',
             className,
         )}
     >
         {title && (
             <div>
                 {typeof title === 'string' ? (
-                    <p className={`text-xl font-extrabold tracking-tight mb-4`}>{title}</p>
+                    <h3 className='text-xl font-extrabold tracking-tight mb-6'>{title}</h3>
                 ) : (
                     title
                 )}

@@ -165,16 +165,25 @@ const DatabasesContainer = () => {
                                 {eligibleDrivers.length > 1 && (
                                     <div className='mb-6'>
                                         <label className='block text-sm text-zinc-300 mb-2'>Database Type</label>
-                                        <div className='flex gap-2'>
+                                        <div className='relative flex p-1 bg-[#ffffff08] rounded-md'>
+                                            <span
+                                                aria-hidden
+                                                className='absolute top-1 bottom-1 rounded-md bg-[#ffffff15] pointer-events-none'
+                                                style={{
+                                                    width: `calc(${100 / eligibleDrivers.length}% - 4px)`,
+                                                    left: `calc(${(eligibleDrivers.indexOf(values.driver) * 100) / eligibleDrivers.length}% + 4px)`,
+                                                    transition: 'left 260ms cubic-bezier(0.34, 1.4, 0.64, 1)',
+                                                }}
+                                            />
                                             {eligibleDrivers.map((d) => (
                                                 <button
                                                     key={d}
                                                     type='button'
                                                     onClick={() => setFieldValue('driver', d)}
-                                                    className={`cursor-pointer px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                                                    className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
                                                         values.driver === d
-                                                            ? 'bg-brand/20 border-brand text-zinc-100'
-                                                            : 'bg-[#ffffff08] border-[#ffffff20] text-zinc-300 hover:border-[#ffffff40]'
+                                                            ? 'text-white'
+                                                            : 'text-zinc-400 hover:text-zinc-100'
                                                     }`}
                                                 >
                                                     {driverLabel(d)}
@@ -230,13 +239,13 @@ const DatabasesContainer = () => {
                 >
                     {/* Table header — desktop only; mobile rows already self-label. */}
                     <div className='hidden md:flex items-center w-full px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
-                        <div className='w-64 min-w-0 pr-6'>Name</div>
-                        <div className='w-28 pr-6'>Type</div>
-                        <div className='flex-1 min-w-0 pr-6'>Endpoint</div>
-                        <div className='w-44 pr-6'>Username</div>
-                        <div className='w-48 pr-6 hidden xl:block'>Connections From</div>
-                        <div className='w-36 pr-6'>Created At</div>
-                        <div className='w-32 text-right' aria-hidden />
+                        <div className='flex-1 min-w-0 pr-6'>Name</div>
+                        <div className='w-44 pr-6'>Type</div>
+                        <div className='w-72 pr-6 hidden lg:block'>Endpoint</div>
+                        <div className='w-40 pr-6 hidden lg:block'>Username</div>
+                        <div className='w-44 pr-6 hidden xl:block text-right'>Connections From</div>
+                        <div className='w-44 pr-14 text-right'>Created At</div>
+                        <div className='w-28 text-right' aria-hidden />
                     </div>
                     <For each={databases} memo>
                         {(database) => <DatabaseRow key={database.id} database={database} />}
