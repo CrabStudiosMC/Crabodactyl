@@ -1,101 +1,150 @@
-'use client';
+// Modified by Crabodactyl.
+import { ArrowDownToLine, ArrowUpRightFromSquare, ChevronDown } from '@gravity-ui/icons';
+import { useRef, useState } from 'react';
 
-import { ArrowDownToLine } from '@gravity-ui/icons';
-import { Link } from 'react-router-dom';
-
-import ActionButton from '@/components/elements/ActionButton';
-import Button from '@/components/elements/ButtonV2';
-
-// import { ServerContext } from '@/state/server';
+import Spinner from '@/components/elements/Spinner';
+import { Dialog } from '@/components/elements/dialog';
 
 import { Mod } from './config';
+import { ModrinthVersion, useInstallMod } from './useInstallMod';
+import VersionPickerModal from './VersionPickerModal';
 
 interface ModCardProps {
     mod: Mod;
 }
 
+const formatDownloads = (num: number): string => {
+    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
+    if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
+    return String(num);
+};
+
 export const ModCard = ({ mod }: ModCardProps) => {
-    // const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures);
-    const formatDownloads = (num: number) => {
-        if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
-        if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
-        return num.toString();
+    const { install, installing } = useInstallMod();
+    const isInstalling = !!installing[mod.id];
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [conflict, setConflict] = useState<string[] | null>(null);
+    const resolveRef = useRef<((ok: boolean) => void) | null>(null);
+
+    const confirmReplace = (existing: string[]): Promise<boolean> => {
+        return new Promise((resolve) => {
+            resolveRef.current = resolve;
+            setConflict(existing);
+        });
     };
 
+    const closeConflict = (ok: boolean) => {
+        const r = resolveRef.current;
+        resolveRef.current = null;
+        setConflict(null);
+        r?.(ok);
+    };
+
+    const handleInstall = (version?: ModrinthVersion) => install(mod.id, mod.title, { version, confirmReplace });
+
     return (
-        <div className='group bg-gradient-to-br from-[#090909] via-[#0f0f0f] to-[#131313] transition delay-50 duration-325  rounded-xl overflow-hidden border border-gray-800/70 hover:border-brand/60 transition-all duration-300 hover:shadow-2xl hover:shadow-brand/15 backdrop-blur-sm'>
-            <div className='p-6 flex items-start space-x-5'>
-                {/* Icon Container */}
-                <div className='flex-shrink-0 relative hover:cursor-pointer hover:scale-105 transition-transform duration-300'>
+        <>
+            <div className='group flex items-start gap-4 px-4 py-4 hover:bg-[#ffffff04] transition-colors'>
+                <div className='shrink-0'>
                     {mod.icon_url ? (
-                        <div className='relative '>
-                            <a href={`${mod.id}`}>
-                                <img
-                                    src={mod.icon_url}
-                                    alt={mod.title}
-                                    className='w-20 h-20 object-cover rounded-xl shadow-lg group-hover:scale-105 transition-transform duration-300 border border-gray-700/50'
-                                />
-                            </a>
-                            <div className='absolute inset-0 rounded-xl bg-gradient-to-t from-black/30 to-transparent' />
-                        </div>
+                        <img
+                            src={mod.icon_url}
+                            alt=''
+                            className='w-14 h-14 rounded-lg border border-[#ffffff12] object-cover bg-[#ffffff05]'
+                        />
                     ) : (
-                        <div className='w-20 h-20 bg-gradient-to-br from-[#131313] to-[#1a1a1a] rounded-xl flex items-center justify-center shadow-inner border border-gray-700/30'>
-                            <span className='text-gray-400 text-sm font-medium'>No Icon</span>
+                        <div className='w-14 h-14 rounded-lg border border-[#ffffff12] bg-[#ffffff05] flex items-center justify-center text-zinc-500 text-xs'>
+                            ?
                         </div>
                     )}
                 </div>
 
-                {/* Content */}
-                <div className='flex-1 min-w-0 space-y-3'>
-                    <div>
-                        <Link
-                            to={`${mod.id}`}
-                            className='text-xl font-bold text-white hover:text-brand/50 transition-colors duration-200 line-clamp-1 group-hover:underline'
+                <div className='flex-1 min-w-0'>
+                    <div className='flex items-baseline gap-2'>
+                        <a
+                            href={`https://modrinth.com/mod/${mod.slug || mod.id}`}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            className='text-sm font-semibold text-zinc-100 hover:text-brand transition-colors truncate'
                         >
                             {mod.title}
-                        </Link>
-                        <p className='text-sm text-gray-400 mt-1 font-medium'>by {mod.author}</p>
+                        </a>
+                        <span className='text-xs text-zinc-500 shrink-0'>by {mod.author}</span>
                     </div>
 
-                    <p className='text-gray-500 leading-relaxed line-clamp-2 text-sm'>{mod.description}</p>
+                    {mod.description && (
+                        <p className='mt-1 text-xs text-zinc-400 line-clamp-2 leading-relaxed'>{mod.description}</p>
+                    )}
 
-                    {/* Stats */}
-                    <div className='flex items-center space-x-6 text-sm'>
-                        <div className='flex items-center space-x-2 text-gray-400'>
-                            <svg className='w-4 h-4 text-brand' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                                <path
-                                    strokeLinecap='round'
-                                    strokeLinejoin='round'
-                                    strokeWidth={2}
-                                    d='M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4'
-                                />
-                            </svg>
-                            <span className='font-semibold text-gray-300'>
-                                downloads: {formatDownloads(mod.downloads)}
-                            </span>
-                        </div>
-
-                        <div className='flex items-center space-x-2 text-gray-400'>
-                            <svg
-                                className='w-4 h-4 text-green-400'
-                                fill='none'
-                                stroke='currentColor'
-                                viewBox='0 0 24 24'
-                            >
-                                <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M5 13l4 4L19 7' />
-                            </svg>
-                            <span className='font-semibold text-gray-300'>latest: {mod.latest_version}</span>
-                        </div>
+                    <div className='mt-2 flex items-center gap-4 text-[11px] text-zinc-500'>
+                        <span className='inline-flex items-center gap-1'>
+                            <ArrowDownToLine width={12} height={12} fill='currentColor' />
+                            {formatDownloads(mod.downloads)}
+                        </span>
+                        {mod.latest_version && <span className='font-mono text-zinc-400'>v{mod.latest_version}</span>}
+                        <a
+                            href={`https://modrinth.com/mod/${mod.slug || mod.id}`}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            className='inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-300 transition-colors'
+                        >
+                            Modrinth
+                            <ArrowUpRightFromSquare width={10} height={10} fill='currentColor' />
+                        </a>
                     </div>
                 </div>
 
-                <div className='flex-shrink-0 self-center align-text-left'>
-                    <Button className='border-gray-500/70 border-2 rounded-md transition delay-50 duration-325 hover:border-brand/50 hover:text-gray-200 '>
-                        <ArrowDownToLine width={22} height={22} className='px-1' />
-                        Install
-                    </Button>
+                <div className='shrink-0 self-center inline-flex rounded-lg overflow-hidden border border-[#ffffff15]'>
+                    <button
+                        type='button'
+                        onClick={() => handleInstall()}
+                        disabled={isInstalling}
+                        className='inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-zinc-200 bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                    >
+                        {isInstalling ? <Spinner size='small' /> : <ArrowDownToLine width={14} height={14} fill='currentColor' />}
+                        {isInstalling ? 'Installing…' : 'Install'}
+                    </button>
+                    <button
+                        type='button'
+                        onClick={() => setPickerOpen(true)}
+                        disabled={isInstalling}
+                        title='Pick a version'
+                        aria-label='Pick a version'
+                        className='px-1.5 text-zinc-300 bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors cursor-pointer border-l border-[#ffffff15] disabled:opacity-60 disabled:cursor-not-allowed'
+                    >
+                        <ChevronDown width={14} height={14} fill='currentColor' />
+                    </button>
                 </div>
             </div>
-        </div>
+
+            {pickerOpen && (
+                <VersionPickerModal
+                    mod={mod}
+                    onClose={() => setPickerOpen(false)}
+                    onPick={(v) => {
+                        setPickerOpen(false);
+                        handleInstall(v);
+                    }}
+                />
+            )}
+
+            <Dialog.Confirm
+                open={conflict !== null}
+                onClose={() => closeConflict(false)}
+                onConfirmed={() => closeConflict(true)}
+                title='Replace existing files?'
+                confirm='Replace'
+            >
+                <div className='space-y-3'>
+                    <p className='text-sm text-zinc-300'>
+                        These files look like older versions of {mod.title}:
+                    </p>
+                    <ul className='text-xs text-zinc-400 font-mono bg-[#ffffff05] border border-[#ffffff12] rounded-lg p-3 max-h-40 overflow-y-auto space-y-1'>
+                        {conflict?.map((f) => <li key={f} className='truncate'>{f}</li>)}
+                    </ul>
+                    <p className='text-sm text-zinc-300'>Delete them and install the new version?</p>
+                </div>
+            </Dialog.Confirm>
+        </>
     );
 };

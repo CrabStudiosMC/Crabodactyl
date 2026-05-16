@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { FractalResponseData } from '@/api/http';
 import { FileObject } from '@/api/server/files/loadDirectory';
 import { Allocation } from '@/api/server/getServer';
@@ -48,7 +49,14 @@ export const rawDataToFileObject = (data: FractalResponseData): FileObject => ({
     isEditable: function () {
         if (this.isArchiveType() || !this.isFile) return false;
 
-        const matches = ['application/jar', 'application/octet-stream', 'inode/directory', /^image\/(?!svg\+xml)/];
+        const matches = [
+            'application/jar',
+            'application/java-archive',
+            'application/x-java-archive',
+            'application/octet-stream',
+            'inode/directory',
+            /^image\/(?!svg\+xml)/,
+        ];
 
         return matches.every((m) => !this.mimetype.match(m));
     },

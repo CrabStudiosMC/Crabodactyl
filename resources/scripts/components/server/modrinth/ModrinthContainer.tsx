@@ -1,144 +1,148 @@
+// Modified by Crabodactyl.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/elements/DropdownMenu';
+import { MainPageHeader } from '@/components/elements/MainPageHeader';
+import ServerContentBlock from '@/components/elements/ServerContentBlock';
+import ModrinthLogo from '@/components/elements/ModrinthLogo';
+
 import debounce from 'debounce';
-import { useCallback, useEffect, useState } from 'react';
-import { Toaster, toast } from 'sonner';
 
-import Can from '@/components/elements/Can';
-import ContentBox from '@/components/elements/ContentBox';
-import { ModBox } from '@/components/elements/ModBox';
-import PageContentBlock from '@/components/elements/PageContentBlock';
-
-import LoaderSelector from './LoaderSelector';
 import { ModList } from './ModList';
-import GameVersionSelector from './VersionSelector';
 import { GlobalStateProvider, ModrinthService, appVersion, useGlobalStateContext } from './config';
+import { useInstallMod } from './useInstallMod';
+
+const formatLoaderName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const ModrinthContainerInner = () => {
-    const {
-        mods,
-        loaders,
-        gameVersions,
-        selectedLoaders,
-        selectedVersions,
-        searchQuery,
-        setMods,
-        setLoaders,
-        setGameVersions,
-        setSelectedLoaders,
-        setSelectedVersions,
-        setSearchQuery,
-        updateGameVersions,
-        updateLoaders,
-    } = useGlobalStateContext();
-
-    const [searchTerm, setSearchTerm] = useState(searchQuery);
-    const [isLoadingLoader, setLoaderLoading] = useState(true);
-    const [isLoadingVersion, setVersionLoading] = useState(true);
+    const { updateGameVersions, updateLoaders } = useGlobalStateContext();
     const [isInitialized, setIsInitialized] = useState(false);
 
-    const debouncedSetSearchTerm = useCallback(
-        debounce((value: string) => {
-            setSearchQuery(value);
-        }, 500),
-        [setSearchQuery],
-    );
-
-    const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const value = event.target.value;
-        setSearchTerm(value);
-        debouncedSetSearchTerm(value);
-    };
-
-    // Initialize and load loaders/versions - ONLY ONCE
     useEffect(() => {
-        const initialize = async () => {
-            if (isInitialized) return;
-
-            const initialized = await ModrinthService.init(appVersion);
-            if (!initialized) {
+        if (isInitialized) return;
+        let cancelled = false;
+        (async () => {
+            const ok = await ModrinthService.init(appVersion);
+            if (cancelled) return;
+            if (!ok) {
                 toast.error('Failed to initialize Modrinth API');
                 return;
             }
-
             try {
                 const [loaderResponse, versionResponse] = await Promise.all([
                     ModrinthService.fetchLoaders(),
                     ModrinthService.fetchGameVersions(),
                 ]);
-
-                // Use the context updaters instead of direct setters
+                if (cancelled) return;
                 updateLoaders(loaderResponse.data);
                 updateGameVersions(versionResponse.data);
-
-                // console.log('Game versions set:', versionResponse.data);
-                // console.log('Loaders set:', loaderResponse.data);
-
-                setLoaderLoading(false);
-                setVersionLoading(false);
                 setIsInitialized(true);
             } catch (error) {
-                console.error('Initial fetch error:', error);
+                if (cancelled) return;
                 toast.error(error instanceof Error ? error.message : 'Failed to fetch initial data');
-                setLoaderLoading(false);
-                setVersionLoading(false);
             }
+        })();
+        return () => {
+            cancelled = true;
         };
-
-        initialize();
     }, [isInitialized, updateLoaders, updateGameVersions]);
 
-    // Sync searchTerm with global searchQuery
+    return (
+        <ServerContentBlock title={'Plugins & Mods'}>
+            <MainPageHeader direction='column' title={'Plugins & Mods'}>
+                <p className='text-sm text-neutral-400 leading-relaxed'>
+                    Browse and install mods or plugins from Modrinth straight onto your server.
+                </p>
+            </MainPageHeader>
+
+            <BrowseView />
+
+            <p className='mt-3 px-1 text-[11px] text-zinc-500 flex items-center gap-1.5'>
+                <ModrinthLogo width={12} height={12} fill='currentColor' className='opacity-70' />
+                Powered by Modrinth
+            </p>
+        </ServerContentBlock>
+    );
+};
+
+const BrowseView = () => {
+    const {
+        loaders,
+        gameVersions,
+        selectedLoaders,
+        selectedVersions,
+        searchQuery,
+        setSelectedLoaders,
+        setSelectedVersions,
+        setSearchQuery,
+    } = useGlobalStateContext();
+    const { autoLoaders, autoVersion } = useInstallMod();
+
+    // One-shot so the user clearing the filter doesn't get it reapplied.
+    const [autoApplied, setAutoApplied] = useState(false);
+
+    useEffect(() => {
+        if (autoApplied) return;
+        if (loaders.length === 0 || gameVersions.length === 0) return;
+
+        const validLoaders = autoLoaders.filter((id) => loaders.some((l) => l.id === id));
+        if (selectedLoaders.length === 0 && validLoaders.length > 0) {
+            setSelectedLoaders(validLoaders);
+        }
+        if (selectedVersions.length === 0 && autoVersion && gameVersions.some((v) => v.id === autoVersion)) {
+            setSelectedVersions([autoVersion]);
+        }
+        setAutoApplied(true);
+    }, [autoApplied, loaders, gameVersions, autoLoaders, autoVersion, selectedLoaders, selectedVersions, setSelectedLoaders, setSelectedVersions]);
+
+    const [searchTerm, setSearchTerm] = useState(searchQuery);
+    const debouncedSetSearchTerm = useCallback(
+        debounce((value: string) => {
+            setSearchQuery(value);
+        }, 400),
+        [setSearchQuery],
+    );
+
     useEffect(() => {
         setSearchTerm(searchQuery);
     }, [searchQuery]);
 
-    // console.log('Current state:', {
-    //     loaders: loaders.length,
-    //     gameVersions: gameVersions.length,
-    //     selectedLoaders,
-    //     selectedVersions,
-    //     searchQuery,
-    //     mods: mods.length,
-    // });
+    const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const value = e.target.value;
+        setSearchTerm(value);
+        debouncedSetSearchTerm(value);
+    };
+
+    const clearAllFilters = () => {
+        setSelectedLoaders([]);
+        setSelectedVersions([]);
+        setSearchTerm('');
+        setSearchQuery('');
+    };
+
+    const hasActiveFilters =
+        selectedLoaders.length > 0 || selectedVersions.length > 0 || searchQuery.length > 0;
+
+    const isLoading = loaders.length === 0 && gameVersions.length === 0;
 
     return (
-        <PageContentBlock title={'Mods/Plugins'}>
-            <Toaster />
-            <ContentBox className='p-8 bg-[#ffffff09] border-[1px] border-[#ffffff11] shadow-xs rounded-xl mb-5'>
-                {/* TODO: Add a navbar to cycle between Downloaded, Download, and Dependency resolver */}
-            </ContentBox>
-            <div className='flex flex-wrap gap-4'>
-                <ContentBox
-                    className='p-8 bg-[#ffffff09] border-[1px] border-[#ffffff11] shadow-xs rounded-xl w-full md:w-1/6'
-                    title='Settings'
-                >
-                    <Can action={'modrinth.loader'}>
-                        <ModBox>
-                            <ContentBox title='Loader' className=''>
-                                {isLoadingLoader ? <p>Loading loaders...</p> : <LoaderSelector />}
-                            </ContentBox>
-                        </ModBox>
-                    </Can>
-                    <Can action={'modrinth.version'}>
-                        <ModBox>
-                            <ContentBox title='Version' className='scrollbar-thumb-red-700'>
-                                {isLoadingVersion ? <p>Loading versions...</p> : <GameVersionSelector />}
-                            </ContentBox>
-                        </ModBox>
-                    </Can>
-                </ContentBox>
-
-                <ContentBox
-                    className='p-8 bg-[#ffffff09] border-[1px] border-[#ffffff11] shadow-xs rounded-xl w-full md:w-4/5'
-                    title='Downloader'
-                >
-                    <div className='relative w-full h-full mb-4'>
+        <>
+            <div className='flex flex-col gap-3 mb-4'>
+                <div className='flex flex-col md:flex-row gap-2'>
+                    <div className='relative flex-1'>
                         <svg
                             xmlns='http://www.w3.org/2000/svg'
                             fill='none'
                             viewBox='0 0 24 24'
                             strokeWidth={1.5}
                             stroke='currentColor'
-                            className='w-5 h-5 absolute top-1/2 -translate-y-1/2 left-5 opacity-40'
+                            aria-hidden
+                            className='w-4 h-4 absolute top-1/2 -translate-y-1/2 left-3 text-zinc-400 pointer-events-none'
                         >
                             <path
                                 strokeLinecap='round'
@@ -147,26 +151,245 @@ const ModrinthContainerInner = () => {
                             />
                         </svg>
                         <input
-                            className='pl-14 pr-4 py-4 w-full rounded-lg bg-[#ffffff11] text-sm font-bold'
                             type='text'
-                            placeholder='Search'
+                            placeholder={isLoading ? 'Loading…' : 'Search Modrinth…'}
                             value={searchTerm}
-                            onChange={handleInputChange}
+                            onChange={handleSearchChange}
+                            disabled={isLoading}
+                            className='w-full pl-9 pr-3 py-2 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
                         />
                     </div>
-                    <ModList />
-                </ContentBox>
+
+                    <FilterDropdown
+                        label='Loader'
+                        options={loaders.map((l) => ({
+                            id: l.id,
+                            label: formatLoaderName(l.name || l.id),
+                            icon: l.icon,
+                        }))}
+                        selected={selectedLoaders}
+                        onChange={setSelectedLoaders}
+                        disabled={isLoading || loaders.length === 0}
+                    />
+
+                    <FilterDropdown
+                        label='Version'
+                        options={gameVersions
+                            .filter((v) => v.type === 'release')
+                            .slice(0, 60)
+                            .map((v) => ({ id: v.id, label: v.name }))}
+                        selected={selectedVersions}
+                        onChange={setSelectedVersions}
+                        disabled={isLoading || gameVersions.length === 0}
+                    />
+                </div>
+
+                {hasActiveFilters && (
+                    <div className='flex flex-wrap items-center gap-2 text-xs'>
+                        {selectedLoaders.map((id) => {
+                            const loader = loaders.find((l) => l.id === id);
+                            return (
+                                <FilterChip
+                                    key={`loader-${id}`}
+                                    label={formatLoaderName(loader?.name || id)}
+                                    icon={loader?.icon}
+                                    onRemove={() => setSelectedLoaders(selectedLoaders.filter((x) => x !== id))}
+                                />
+                            );
+                        })}
+                        {selectedVersions.map((v) => (
+                            <FilterChip
+                                key={`version-${v}`}
+                                label={v}
+                                onRemove={() => setSelectedVersions(selectedVersions.filter((x) => x !== v))}
+                            />
+                        ))}
+                        {searchQuery && (
+                            <FilterChip
+                                label={`"${searchQuery}"`}
+                                onRemove={() => {
+                                    setSearchTerm('');
+                                    setSearchQuery('');
+                                }}
+                            />
+                        )}
+                        <button
+                            type='button'
+                            onClick={clearAllFilters}
+                            className='text-zinc-400 hover:text-zinc-200 cursor-pointer px-2 py-0.5 transition-colors'
+                        >
+                            Clear all
+                        </button>
+                    </div>
+                )}
             </div>
-        </PageContentBlock>
+
+            <div className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>
+                {autoApplied ? (
+                    <ModList />
+                ) : (
+                    <div className='flex items-center justify-center py-16'>
+                        <div className='animate-spin rounded-full h-7 w-7 border-2 border-zinc-700 border-t-brand'></div>
+                    </div>
+                )}
+            </div>
+        </>
     );
 };
 
-const ModrinthContainer = () => {
+interface FilterOption {
+    id: string;
+    label: string;
+    icon?: string;
+}
+
+const FilterDropdown = ({
+    label,
+    options,
+    selected,
+    onChange,
+    disabled,
+}: {
+    label: string;
+    options: FilterOption[];
+    selected: string[];
+    onChange: (next: string[]) => void;
+    disabled?: boolean;
+}) => {
+    const [query, setQuery] = useState('');
+    const filtered = useMemo(() => {
+        if (!query) return options;
+        const q = query.toLowerCase();
+        return options.filter((o) => o.label.toLowerCase().includes(q) || o.id.toLowerCase().includes(q));
+    }, [options, query]);
+
+    const toggle = (id: string) => {
+        if (selected.includes(id)) {
+            onChange(selected.filter((x) => x !== id));
+        } else {
+            onChange([...selected, id]);
+        }
+    };
+
     return (
-        <GlobalStateProvider>
-            <ModrinthContainerInner />
-        </GlobalStateProvider>
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type='button'
+                    disabled={disabled}
+                    className='inline-flex items-center justify-between gap-2 min-w-32 px-3 py-2 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-[#ffffff20] transition-colors text-sm font-medium text-zinc-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+                >
+                    <span>
+                        {label}
+                        {selected.length > 0 && (
+                            <span className='ml-1.5 text-xs text-brand'>
+                                {selected.length}
+                            </span>
+                        )}
+                    </span>
+                    <svg
+                        aria-hidden
+                        viewBox='0 0 12 12'
+                        className='w-3 h-3 text-zinc-400'
+                        fill='currentColor'
+                    >
+                        <path d='M3 5l3 3 3-3' stroke='currentColor' strokeWidth={1.5} fill='none' strokeLinecap='round' strokeLinejoin='round' />
+                    </svg>
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+                align='end'
+                className='w-64 max-h-80 overflow-hidden flex flex-col bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-0'
+            >
+                <div className='p-2 border-b border-[#ffffff10]'>
+                    <input
+                        type='text'
+                        placeholder={`Search ${label.toLowerCase()}…`}
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        autoFocus
+                        className='w-full px-2 py-1.5 rounded-md bg-[#ffffff0d] border border-[#ffffff12] text-xs text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand'
+                    />
+                </div>
+                <div className='overflow-y-auto py-1'>
+                    {filtered.length === 0 ? (
+                        <div className='px-3 py-4 text-xs text-zinc-500 text-center'>No matches</div>
+                    ) : (
+                        filtered.map((option) => {
+                            const isSelected = selected.includes(option.id);
+                            return (
+                                <button
+                                    key={option.id}
+                                    type='button'
+                                    onClick={() => toggle(option.id)}
+                                    className='w-full flex items-center gap-2 px-3 py-1.5 text-sm text-zinc-200 hover:bg-[#ffffff10] transition-colors cursor-pointer text-left'
+                                >
+                                    <span
+                                        aria-hidden
+                                        className={`w-3.5 h-3.5 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                                            isSelected ? 'bg-brand border-brand' : 'border-zinc-600'
+                                        }`}
+                                    >
+                                        {isSelected && (
+                                            <svg
+                                                viewBox='0 0 12 12'
+                                                className='w-2.5 h-2.5 text-white'
+                                                fill='none'
+                                                stroke='currentColor'
+                                                strokeWidth={2.5}
+                                            >
+                                                <path d='M2.5 6.5L5 9l4.5-5' strokeLinecap='round' strokeLinejoin='round' />
+                                            </svg>
+                                        )}
+                                    </span>
+                                    {option.icon && <LoaderIcon svg={option.icon} className='w-4 h-4 shrink-0' />}
+                                    <span className='flex-1 truncate'>{option.label}</span>
+                                </button>
+                            );
+                        })
+                    )}
+                </div>
+                {selected.length > 0 && (
+                    <button
+                        type='button'
+                        onClick={() => onChange([])}
+                        className='border-t border-[#ffffff10] px-3 py-2 text-xs text-zinc-400 hover:text-zinc-100 hover:bg-[#ffffff08] transition-colors cursor-pointer text-left'
+                    >
+                        Clear {selected.length} selected
+                    </button>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 };
+
+const FilterChip = ({ label, icon, onRemove }: { label: string; icon?: string; onRemove: () => void }) => (
+    <span className='inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#ffffff0d] border border-[#ffffff15] text-zinc-200'>
+        {icon && <LoaderIcon svg={icon} className='w-3.5 h-3.5 shrink-0' />}
+        {label}
+        <button
+            type='button'
+            onClick={onRemove}
+            className='text-zinc-500 hover:text-zinc-100 transition-colors cursor-pointer'
+            aria-label={`Remove ${label} filter`}
+        >
+            ×
+        </button>
+    </span>
+);
+
+const LoaderIcon = ({ svg, className }: { svg: string; className?: string }) => (
+    <span
+        aria-hidden
+        className={`inline-flex items-center justify-center text-zinc-300 [&_svg]:w-full [&_svg]:h-full ${className || ''}`}
+        dangerouslySetInnerHTML={{ __html: svg }}
+    />
+);
+
+const ModrinthContainer = () => (
+    <GlobalStateProvider>
+        <ModrinthContainerInner />
+    </GlobalStateProvider>
+);
 
 export default ModrinthContainer;

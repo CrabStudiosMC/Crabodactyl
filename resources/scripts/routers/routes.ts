@@ -11,6 +11,8 @@ import {
     Persons,
     Terminal,
 } from '@gravity-ui/icons';
+
+import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import type { ComponentType, SVGProps } from 'react';
 import { lazy } from 'react';
 
@@ -68,6 +70,12 @@ export interface ServerRouteDefinition extends RouteDefinition {
     permission?: string | string[] | null;
     icon?: IconComponent;
     featureLimit?: FeatureLimitKey | 'network';
+    /**
+     * Hide this nav item unless the server's egg exposes a Minecraft loader
+     * (mod/* or plugin/* in egg_features). Used to keep Plugins & Mods out
+     * of the sidebar on non-MC servers.
+     */
+    requiresMinecraft?: boolean;
     isSubRoute?: boolean;
     highlightPatterns?: RegExp[];
     category?: string;
@@ -253,9 +261,12 @@ const routes: Routes = {
             route: 'mods/*',
             path: 'mods',
             permission: ['modrinth.download', 'settings.modrinth'],
-            name: 'Modrinth',
+            name: 'Plugins & Mods',
             component: ModrinthContainer,
-            isSubRoute: true, // Hidden until modrinth support is complete
+            icon: ModrinthLogo,
+            category: 'Files & Data',
+            requiresMinecraft: true,
+            end: true,
         },
     ],
 };

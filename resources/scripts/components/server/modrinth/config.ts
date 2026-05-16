@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import axios, { AxiosError, AxiosRequestConfig } from 'axios';
 import React, { ReactNode, createContext, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -205,7 +206,7 @@ export const ModrinthService = {
             const loaders = response.data.map((loader: any) => ({
                 id: loader.name.toLowerCase(),
                 name: loader.name,
-                icon: loader.icon_url,
+                icon: loader.icon,
                 supportedEnvironments: loader.supported_project_types.includes('mod')
                     ? ['client', 'server']
                     : ['server'],
@@ -338,6 +339,26 @@ export const ModrinthService = {
             }
             throw new EnhancedError('Failed to search mods', error);
         }
+    },
+
+    /**
+     * Fetches all versions of a Modrinth project, optionally filtered by
+     * loaders and game versions. Modrinth returns the list sorted by
+     * date_published descending, so [0] is the newest match.
+     */
+    async fetchProjectVersions(
+        projectId: string,
+        opts?: { loaders?: string[]; gameVersions?: string[] },
+    ): Promise<any[]> {
+        const params: Record<string, string> = {};
+        if (opts?.loaders && opts.loaders.length > 0) {
+            params.loaders = JSON.stringify(opts.loaders);
+        }
+        if (opts?.gameVersions && opts.gameVersions.length > 0) {
+            params.game_versions = JSON.stringify(opts.gameVersions);
+        }
+        const response = await this.api.get(`/project/${projectId}/version`, { params });
+        return response.data;
     },
 
     async getModDetails(modId: string): Promise<ApiResponse<ModDetail>> {

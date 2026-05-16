@@ -10,6 +10,8 @@ import { getSubdomainInfo } from '@/api/server/network/subdomain';
 
 import { ServerContext } from '@/state/server';
 
+import { getAvailableLoaders } from '@/components/server/modrinth/eggfeatures';
+
 interface ServerSidebarNavItemProps {
     route: ServerRouteDefinition;
     serverId: string;
@@ -24,11 +26,12 @@ interface ServerSidebarNavItemProps {
  */
 const ServerSidebarNavItem = forwardRef<HTMLAnchorElement, ServerSidebarNavItemProps>(
     ({ route, serverId, onClick }, ref) => {
-        const { icon: Icon, name, path, permission, featureLimit, end } = route;
+        const { icon: Icon, name, path, permission, featureLimit, requiresMinecraft, end } = route;
 
         // Feature limits from server state
         const featureLimits = ServerContext.useStoreState((state) => state.server.data?.featureLimits);
         const uuid = ServerContext.useStoreState((state) => state.server.data?.uuid);
+        const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures || []);
 
         // State for subdomain support check (only for network route)
         const [subdomainSupported, setSubdomainSupported] = useState(false);
@@ -51,6 +54,13 @@ const ServerSidebarNavItem = forwardRef<HTMLAnchorElement, ServerSidebarNavItemP
 
         // Check if the item should be visible based on feature limits
         const isVisible = (): boolean => {
+            if (requiresMinecraft) {
+                // Detect a Minecraft loader via the egg's feature flags
+                // (mod/forge, plugin/paper, etc). If none are present, the
+                // egg isn't Minecraft and the nav item stays hidden.
+                const hasMinecraftLoader = getAvailableLoaders(eggFeatures).length > 0;
+                if (!hasMinecraftLoader) return false;
+            }
             if (!featureLimit) return true;
             if (featureLimits?.[featureLimit] === null) return true;
             if (featureLimit === 'network') {
