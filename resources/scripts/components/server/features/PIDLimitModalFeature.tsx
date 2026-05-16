@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { useStoreState } from 'easy-peasy';
 import { useEffect, useState } from 'react';
 
@@ -63,12 +64,12 @@ const PIDLimitModalFeature = () => {
                     <>
                         <p>
                             This server has reached the maximum process, thread, or memory limit. Increasing{' '}
-                            <code className={`font-mono bg-zinc-900`}>container_pid_limit</code> in the Wings
+                            <code className={`font-mono bg-zinc-900`}>container_pid_limit</code> in the daemon
                             configuration, <code className={`font-mono bg-zinc-900`}>config.yml</code>, might help
                             resolve this issue.
                         </p>
                         <p className='mt-3'>
-                            <b>Note: Wings must be restarted for the configuration file changes to take effect</b>
+                            <b>Note: The daemon must be restarted for the configuration file changes to take effect</b>
                         </p>
                     </>
                 ) : (

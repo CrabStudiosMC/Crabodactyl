@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Application\Nodes;
 
 use Pterodactyl\Models\Node;
@@ -34,7 +35,6 @@ class StoreNodeRequest extends ApplicationApiRequest
             'daemonListen',
             'daemonSFTP',
             'daemonBase',
-            'daemonType',
             'backupDisk'
         ])->mapWithKeys(function ($value, $key) {
             $key = ($key === 'daemonSFTP') ? 'daemonSftp' : $key;
@@ -66,10 +66,9 @@ class StoreNodeRequest extends ApplicationApiRequest
         $response['daemonListen'] = $response['daemon_listen'];
         $response['daemonSFTP'] = $response['daemon_sftp'];
         $response['daemonBase'] = $response['daemon_base'] ?? (new Node())->getAttribute('daemonBase');
-        $response['daemonType'] = $response['daemon_type'] ?? (new Node())->getAttribute('daemonType');
         $response['backupDisk'] = $response['backup_disk'] ?? (new Node())->getAttribute('backupDisk');
 
-        unset($response['daemon_base'], $response['daemon_listen'], $response['daemon_sftp'], $response['daemon_type'], $response['backup_disk']);
+        unset($response['daemon_base'], $response['daemon_listen'], $response['daemon_sftp'], $response['backup_disk']);
 
         return $response;
     }

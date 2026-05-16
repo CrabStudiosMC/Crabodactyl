@@ -1,6 +1,7 @@
 <?php
 
-namespace Pterodactyl\Http\Resources\Wings;
+// Modified by Crabodactyl.
+namespace Pterodactyl\Http\Resources\Daemon;
 
 use Pterodactyl\Models\Server;
 use Illuminate\Container\Container;

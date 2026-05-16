@@ -2,7 +2,6 @@
 
 // Modified by Crabodactyl.
 use Illuminate\Support\Facades\Route;
-use App\Http\Middleware\CheckDaemonType;
 use Pterodactyl\Http\Controllers\Api\Client;
 use Pterodactyl\Http\Middleware\Activity\ServerSubject;
 use Pterodactyl\Http\Middleware\Activity\AccountSubject;
@@ -72,26 +71,10 @@ Route::group([
         ResourceBelongsToServer::class,
     ],
 ], function () {
-    Route::get('/', [Client\ServerController::class, 'index'])->name('api.client.servers.daemonType');
+    Route::get('/', [Client\ServerController::class, 'index'])->name('api.client.servers.view');
     Route::get('/resources', [Client\ServerController::class, 'resources'])->name('api.client.servers.resources');
 });
 
-
-
-/*
-|--------------------------------------------------------------------------
-| Client Control API(Wings)
-|--------------------------------------------------------------------------
-|
-| Endpoint: /api/client/servers/wings/{server}
-|
-*/
-
-Route::group([
-    'prefix' => 'servers/wings/',
-], function () {
-    require __DIR__ . '/servers/wings.php';
-});
 
 
 /*

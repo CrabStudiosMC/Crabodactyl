@@ -23,7 +23,6 @@ import { Dialog } from '@/components/elements/dialog';
 
 import http, { httpErrorToHuman } from '@/api/http';
 import { getServerBackupDownloadUrl } from '@/api/server/backups';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 import { ServerBackup } from '@/api/server/types';
 
 import { ApplicationStore } from '@/state';
@@ -40,7 +39,6 @@ interface Props {
 
 const BackupContextMenu = ({ backup }: Props) => {
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
-    const daemonType = getGlobalDaemonType();
     const setServerFromState = ServerContext.useStoreActions((actions) => actions.server.setServerFromState);
     const [modal, setModal] = useState('');
     const [loading, setLoading] = useState(false);
@@ -91,7 +89,7 @@ const BackupContextMenu = ({ backup }: Props) => {
         trackDelete(backup.uuid, toastId, backup.name);
 
         try {
-            await http.delete(`/api/client/servers/${daemonType}/${uuid}/backups/${backup.uuid}`);
+            await http.delete(`/api/client/servers/elytra/${uuid}/backups/${backup.uuid}`);
 
             setLoading(false);
             setModal('');
@@ -144,7 +142,7 @@ const BackupContextMenu = ({ backup }: Props) => {
         clearFlashes('backup:restore');
 
         try {
-            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/${backup.uuid}/restore`, {
+            await http.post(`/api/client/servers/elytra/${uuid}/backups/${backup.uuid}/restore`, {
                 password: restorePassword,
                 ...(hasTwoFactor ? { totp_code: restoreTotpCode } : {}),
             });

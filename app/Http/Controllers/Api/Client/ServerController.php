@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client;
 
 use Illuminate\Support\Facades\Log;
@@ -8,8 +9,6 @@ use Pterodactyl\Transformers\Api\Client\ServerTransformer;
 use Pterodactyl\Services\Servers\GetUserPermissionsService;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
 use Pterodactyl\Http\Requests\Api\Client\Servers\GetServerRequest;
-use Pterodactyl\Enums\Daemon\DaemonType;
-
 class ServerController extends ClientApiController
 {
     /**
@@ -26,13 +25,9 @@ class ServerController extends ClientApiController
      */
     public function index(GetServerRequest $request, Server $server): array
     {
-        $server->loadMissing('node');
-
-        $daemonType = $server->node?->daemonType;
         return $this->fractal->item($server)
             ->transformWith($this->getTransformer(ServerTransformer::class))
             ->addMeta([
-                'daemonType' => $daemonType,
                 'is_server_owner' => $request->user()->id === $server->owner_id,
                 'user_permissions' => $this->permissionsService->handle($server, $request->user()),
             ])
@@ -41,13 +36,7 @@ class ServerController extends ClientApiController
 
     public function resources(GetServerRequest $request, Server $server): array
     {
-        $server->loadMissing('node');
-
-        $daemonType = $server->node?->daemonType ?? 'elytra';
-        $controllers = DaemonType::allResources();
-        $controllerClass = $controllers[$daemonType];
-
-        $controller = app($controllerClass);
+        $controller = app(\Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra\ResourceUtilizationController::class);
         return $controller->__invoke($request, $server);
     }
 }

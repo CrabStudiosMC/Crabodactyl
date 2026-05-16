@@ -99,14 +99,6 @@ class BackupManager
     }
 
     /**
-     * Creates a new Wings adapter.
-     */
-    public function createWingsAdapter(array $config): FilesystemAdapter
-    {
-        return new InMemoryFilesystemAdapter();
-    }
-
-    /**
      * Creates a new Elytra adapter.
      */
     public function createElytraAdapter(array $config): FilesystemAdapter

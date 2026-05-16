@@ -21,7 +21,6 @@ import { PageListContainer } from '@/components/elements/pages/PageList';
 import { SocketEvent } from '@/components/server/events';
 
 import { httpErrorToHuman } from '@/api/http';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 import { Context as ServerBackupContext } from '@/api/swr/getServerBackups';
 import getServerBackups from '@/api/swr/getServerBackups';
 
@@ -35,7 +34,6 @@ import { cancelPruneTrack, completePrune, failPrune, trackPrune } from './pruneT
 import { useUnifiedBackups } from './useUnifiedBackups';
 
 const BackupItemElytra = lazy(() => import('./elytra/BackupItem'));
-const BackupItemWings = lazy(() => import('./wings/BackupItem'));
 
 // Context to share live backup progress across components
 export const LiveProgressContext = createContext<
@@ -134,7 +132,6 @@ const BackupContainer = () => {
     const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState('');
     const [isPruning, setIsPruning] = useState(false);
     const [bulkPhraseCopied, setBulkPhraseCopied] = useState(false);
-    const daemonType = getGlobalDaemonType();
 
     const BULK_DELETE_PHRASE = 'DELETE';
 
@@ -200,7 +197,7 @@ const BackupContainer = () => {
 
         try {
             const http = (await import('@/api/http')).default;
-            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/prune`, {});
+            await http.post(`/api/client/servers/elytra/${uuid}/backups/prune`, {});
         } catch (error) {
             cancelPruneTrack(uuid);
             toast.error(httpErrorToHuman(error) || 'Failed to start prune', { id: toastId });
@@ -266,7 +263,7 @@ const BackupContainer = () => {
 
         try {
             const http = (await import('@/api/http')).default;
-            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/bulk-delete`, {
+            await http.post(`/api/client/servers/elytra/${uuid}/backups/bulk-delete`, {
                 backup_uuids: selectedUuids,
             });
 
@@ -324,14 +321,12 @@ const BackupContainer = () => {
                 titleChildren={
                     <Can action={'backup.create'}>
                         <div className='flex items-center justify-end gap-2'>
-                            {daemonType === 'elytra' && (
-                                <MaintenanceStatusButton
-                                    storage={storage}
-                                    canPrune={(storage?.repository_usage_mb ?? 0) > 0}
-                                    isPruning={isPruning}
-                                    onPrune={handlePrune}
-                                />
-                            )}
+                            <MaintenanceStatusButton
+                                storage={storage}
+                                canPrune={(storage?.repository_usage_mb ?? 0) > 0}
+                                isPruning={isPruning}
+                                onPrune={handlePrune}
+                            />
                             {(backupLimit === null || backupLimit > backupCount) &&
                                 (!backupStorageLimit || !storage?.is_over_limit) && (
                                     <ActionButton
@@ -523,20 +518,16 @@ const BackupContainer = () => {
                             </div>
                         )}
 
-                        {backups.map((backup) =>
-                            daemonType === 'elytra' ? (
-                                <BackupItemElytra
-                                    key={backup.uuid}
-                                    backup={backup}
-                                    isSelected={selectedBackups.has(backup.uuid)}
-                                    onToggleSelect={() => toggleBackupSelection(backup.uuid)}
-                                    isSelectable={selectableBackups.some((b) => b.uuid === backup.uuid)}
-                                    retryBackup={retryBackup}
-                                />
-                            ) : (
-                                <BackupItemWings key={backup.uuid} backup={backup} />
-                            ),
-                        )}
+                        {backups.map((backup) => (
+                            <BackupItemElytra
+                                key={backup.uuid}
+                                backup={backup}
+                                isSelected={selectedBackups.has(backup.uuid)}
+                                onToggleSelect={() => toggleBackupSelection(backup.uuid)}
+                                isSelectable={selectableBackups.some((b) => b.uuid === backup.uuid)}
+                                retryBackup={retryBackup}
+                            />
+                        ))}
 
                         <div className='flex flex-col md:flex-row items-start md:items-center justify-between gap-2 px-4 py-2.5 text-xs text-zinc-400 bg-[#0a0a0a] border-t border-[#ffffff08]'>
                             <div>
@@ -601,7 +592,6 @@ const BackupContainerWrapper = () => {
     const [page, setPage] = useState<number>(1);
     const { mutate } = getServerBackups();
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
-    const daemonType = getGlobalDaemonType();
     const [liveProgress, setLiveProgress] = useState<
         Record<
             string,
@@ -620,8 +610,6 @@ const BackupContainerWrapper = () => {
 
     // Hydrate in-flight jobs on mount so progress bars survive a reload.
     useEffect(() => {
-        if (daemonType !== 'elytra') return;
-
         let cancelled = false;
         (async () => {
             try {
@@ -680,7 +668,7 @@ const BackupContainerWrapper = () => {
         return () => {
             cancelled = true;
         };
-    }, [uuid, daemonType]);
+    }, [uuid]);
 
     // Single websocket listener for the entire page
     const handleBackupStatus = useCallback(

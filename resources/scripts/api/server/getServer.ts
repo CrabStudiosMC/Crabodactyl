@@ -3,10 +3,6 @@ import http, { FractalResponseData, FractalResponseList } from '@/api/http';
 import { ServerEggVariable, ServerStatus } from '@/api/server/types';
 import { rawDataToServerAllocation, rawDataToServerEggVariable } from '@/api/transformers';
 
-// import { getGlobalDaemonType } from '@/api/server/getServer';
-
-let globalDaemonType: string | null = null;
-
 export interface Allocation {
     id: number;
     ip: string;
@@ -50,7 +46,6 @@ export interface Server {
     variables: ServerEggVariable[];
     allocations: Allocation[];
     egg: string;
-    daemonType: string;
     backupIntegrity: {
         status: 'ok' | 'error' | null;
         mode: string | null;
@@ -85,7 +80,6 @@ export const rawDataToServerObject = ({ attributes: data }: FractalResponseData)
         rawDataToServerAllocation,
     ),
     egg: data.egg,
-    daemonType: data.daemonType,
     backupIntegrity: {
         status: data.backup_integrity?.status ?? null,
         mode: data.backup_integrity?.mode ?? null,
@@ -95,24 +89,12 @@ export const rawDataToServerObject = ({ attributes: data }: FractalResponseData)
 });
 
 export default async (uuid: string): Promise<[Server, string[]]> => {
-    let daemonType_api = 'elytra';
     return http
-        .get(`/api/client/servers/${uuid}`)
-        .then((response) => {
-            daemonType_api = response.data?.meta.daemonType;
-            const daemonType: string = response.data?.meta.daemonType;
-
-            if (daemonType) {
-                globalDaemonType = daemonType;
-            }
-
-            return http.get(`/api/client/servers/${daemonType}/${uuid}`);
-        })
+        .get(`/api/client/servers/elytra/${uuid}`)
         .then((response) => {
             const payload = response.data;
 
             const server = rawDataToServerObject(payload);
-            server.daemonType = daemonType_api;
 
             const permissions = payload.meta?.is_server_owner
                 ? ['*']
@@ -124,9 +106,4 @@ export default async (uuid: string): Promise<[Server, string[]]> => {
             console.error('Failed to load server:', error);
             throw error;
         });
-};
-
-export const getGlobalDaemonType = (): string | null => globalDaemonType;
-export const setGlobalDaemonType = (type: string): void => {
-    globalDaemonType = type;
 };

@@ -39,7 +39,7 @@ Route::group(['prefix' => '/servers/{uuid}'], function () {
 Route::group(['prefix' => '/backups'], function () {
     Route::get('/{backup}', BackupRemoteUploadController::class);
     Route::delete('/{backup}', BackupDeleteController::class);
-    Route::post('/{backup}', [Backups\BackupStatusController::class, 'index']); // NOTE: These are wings only paths, I need to make them use the DaemonType middleware
+    Route::post('/{backup}', [Backups\BackupStatusController::class, 'index']);
     Route::post('/{backup}/restore', [Backups\BackupStatusController::class, 'restore']);
 });
 

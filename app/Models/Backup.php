@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -43,9 +44,6 @@ class Backup extends Model
 
     // Backup adapters
     public const ADAPTER_AWS_S3 = 's3';
-
-    // Wings Adapters
-    public const ADAPTER_WINGS = 'wings';
 
     // Elytra Backups
     public const ADAPTER_ELYTRA = 'elytra';
@@ -93,7 +91,7 @@ class Backup extends Model
      */
     public function isLocal(): bool
     {
-        return in_array($this->disk, [self::ADAPTER_WINGS, self::ADAPTER_ELYTRA, self::ADAPTER_RUSTIC_LOCAL]);
+        return in_array($this->disk, [self::ADAPTER_ELYTRA, self::ADAPTER_RUSTIC_LOCAL]);
     }
 
     /**
@@ -133,7 +131,7 @@ class Backup extends Model
         'name' => 'required|string',
         'ignored_files' => 'array',
         'server_state' => 'nullable|array',
-        'disk' => 'required|string|in:wings,elytra,s3,rustic_local,rustic_s3',
+        'disk' => 'required|string|in:elytra,s3,rustic_local,rustic_s3',
         'checksum' => 'nullable|string',
         'snapshot_id' => 'nullable|string|max:64',
         'bytes' => 'numeric',

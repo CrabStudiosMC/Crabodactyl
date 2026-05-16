@@ -19,13 +19,10 @@ import Spinner from '@/components/elements/Spinner';
 import { Switch } from '@/components/elements/SwitchV2';
 import TitledGreyBox from '@/components/elements/TitledGreyBox';
 import OperationProgressModal from '@/components/server/operations/OperationProgressModal';
-import WingsOperationProgressModal from '@/components/server/operations/WingsOperationProgressModal';
 
 import { httpErrorToHuman } from '@/api/http';
 import getNests from '@/api/nests/getNests';
 import applyEggChange from '@/api/server/applyEggChange';
-import applyEggChangeSync from '@/api/server/applyEggChangeSync';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 import previewEggChange, { EggPreview } from '@/api/server/previewEggChange';
 import { ServerOperation } from '@/api/server/serverOperations';
 import getServerBackups from '@/api/swr/getServerBackups';
@@ -252,7 +249,6 @@ const validateEnvironmentVariables = (variables: any[], pendingVariables: Record
 
 const SoftwareContainer = () => {
     const serverData = ServerContext.useStoreState((state) => state.server.data);
-    const daemonType = getGlobalDaemonType();
     const uuid = serverData?.uuid;
     const [nests, setNests] = useState<Nest[]>();
     //const eggs = nests?.reduce(
@@ -513,31 +509,19 @@ const SoftwareContainer = () => {
                 }
             });
 
-            if (daemonType?.toLowerCase() == 'elytra') {
-                const response = await applyEggChange(uuid, {
-                    egg_id: selectedEgg.attributes.id,
-                    nest_id: selectedNest.attributes.id,
-                    docker_image: actualDockerImage,
-                    startup_command: customStartup,
-                    environment: filteredEnvironment,
-                    should_backup: shouldBackup,
-                    should_wipe: shouldWipe,
-                });
+            const response = await applyEggChange(uuid, {
+                egg_id: selectedEgg.attributes.id,
+                nest_id: selectedNest.attributes.id,
+                docker_image: actualDockerImage,
+                startup_command: customStartup,
+                environment: filteredEnvironment,
+                should_backup: shouldBackup,
+                should_wipe: shouldWipe,
+            });
 
-                setCurrentOperationId(response.operation_id);
+            setCurrentOperationId(response.operation_id);
 
-                setShowOperationModal(true);
-            } else if (daemonType?.toLowerCase() == 'wings') {
-                await applyEggChangeSync(uuid, {
-                    egg_id: selectedEgg.attributes.id,
-                    nest_id: selectedNest.attributes.id,
-                    docker_image: actualDockerImage,
-                    startup_command: customStartup,
-                    environment: filteredEnvironment,
-                    should_backup: shouldBackup,
-                    should_wipe: shouldWipe,
-                });
-            }
+            setShowOperationModal(true);
 
             toast.success('Software change operation started successfully');
 
@@ -1155,31 +1139,16 @@ const SoftwareContainer = () => {
         );
     }
     function RenderOperationModal() {
-        if (daemonType == 'elytra') {
-            return (
-                <OperationProgressModal
-                    visible={showOperationModal}
-                    operationId={currentOperationId}
-                    operationType='Software Change'
-                    onClose={closeOperationModal}
-                    onComplete={handleOperationComplete}
-                    onError={handleOperationError}
-                />
-            );
-        }
-        if (daemonType == 'wings') {
-            return (
-                <WingsOperationProgressModal
-                    visible={showOperationModal}
-                    operationId={currentOperationId}
-                    operationType='Software Change'
-                    onClose={closeOperationModal}
-                    onComplete={handleOperationComplete}
-                    onError={handleOperationError}
-                />
-            );
-        }
-        return <div>Could not find Operation Modal for this daemon: Using ${daemonType}</div>;
+        return (
+            <OperationProgressModal
+                visible={showOperationModal}
+                operationId={currentOperationId}
+                operationType='Software Change'
+                onClose={closeOperationModal}
+                onComplete={handleOperationComplete}
+                onError={handleOperationError}
+            />
+        );
     }
     return (
         <ServerContentBlock title='Software Management'>

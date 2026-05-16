@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -61,14 +62,6 @@
           @endforeach
           </select>
         </div>
-        <label for="pDaemonType" class="form-label">Daemon</label>
-        <div>
-        <select name="daemonType" id="pDaemonType" class="form-control">
-            @foreach($daemonTypes as $daemon)
-                <option value="{{ $daemon }}" {{ $daemon == old('daemon_type', $node->daemonType) ? 'selected' : '' }}>{{ $daemon }}</option>
-            @endforeach
-        </select>
-        </div>
         <label for="public" class="control-label">Allow Automatic Allocation <sup><a data-toggle="tooltip"
             data-placement="top" title="Allow automatic allocation to this Node?">?</a></sup></label>
         <div>
@@ -94,7 +87,7 @@
         </div>
         <p class="text-muted">
           <small>
-          Domain name that browsers will use to connect to {{ $node->daemonType }} (e.g <code>{{ $node->daemonType }}.example.com</code>).
+          Domain name that browsers will use to connect to this node.
           An IP address may be used <em>only</em> if you are not using SSL for this node.
           <a tabindex="0" data-toggle="popover" data-trigger="focus" title="Why do I need a FQDN?"
             data-content="In order to secure communications between your server and this node we use SSL. We cannot generate a SSL certificate for IP Addresses, and as such you will need to provide a FQDN.">Why?</a>
@@ -113,10 +106,10 @@
         <p class="text-muted">
           <small>
           <strong>Optional:</strong>
-          Leave blank to use the Public FQDN for panel-to-{{ $node->daemonType }} communication.
-          If specified, this internal domain name will be used for panel-to-{{ $node->daemonType }} communication instead
-          (e.g <code>{{ $node->daemonType }}-internal.example.com</code> or <code>10.0.0.5</code>).
-          Useful for internal networks where the panel needs to communicate with {{ $node->daemonType }} using a
+          Leave blank to use the Public FQDN for panel-to-node communication.
+          If specified, this internal domain name will be used for panel-to-node communication instead
+          (e.g <code>node-internal.example.com</code> or <code>10.0.0.5</code>).
+          Useful for internal networks where the panel needs to communicate with the node using a
           different address than what browsers use.
           </small>
         </p>
@@ -322,31 +315,16 @@
     @parent
     <script>
         $(document).ready(function() {
-            const daemonSelect = document.getElementById('pDaemonType');
             const backupDiskSelect = document.getElementById('pBackupDisk');
-
-            function updateBackupDisks() {
-                const daemonValue = daemonSelect.value;
-                const disks = {!! json_encode($backupDisks ?? []) !!}[daemonValue] || [];
-
-                backupDiskSelect.innerHTML = '';
-
-                disks.forEach(disk => {
-                    const option = document.createElement('option');
-                    option.value = disk;
-                    option.textContent = disk;
-
-                    if (disk === '{{ old("backupDisk", $node->backupDisk) }}') {
-                        option.selected = true;
-                    }
-
-                    backupDiskSelect.appendChild(option);
-                });
-            }
-
-            updateBackupDisks();
-
-            daemonSelect.addEventListener('change', updateBackupDisks);
+            const disks = {!! json_encode($backupDisks ?? []) !!};
+            const selected = '{{ old("backupDisk", $node->backupDisk) }}';
+            disks.forEach(disk => {
+                const option = document.createElement('option');
+                option.value = disk;
+                option.textContent = disk;
+                if (disk === selected) option.selected = true;
+                backupDiskSelect.appendChild(option);
+            });
 
             $('[data-toggle="popover"]').popover({
                 placement: 'auto'

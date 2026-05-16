@@ -1,5 +1,4 @@
 import http from '@/api/http';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 
 interface Params {
     url: string;
@@ -11,7 +10,7 @@ interface Params {
 
 export default (uuid: string, { url, directory, filename, useHeader, foreground }: Params): Promise<void> => {
     return new Promise((resolve, reject) => {
-        http.post(`/api/client/servers/${getGlobalDaemonType()}/${uuid}/files/pull`, {
+        http.post(`/api/client/servers/elytra/${uuid}/files/pull`, {
             url,
             directory,
             filename,

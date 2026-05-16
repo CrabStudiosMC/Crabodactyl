@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Database\Factories;
 
 use Ramsey\Uuid\Uuid;
@@ -24,7 +25,7 @@ class BackupFactory extends Factory
     return [
       'uuid' => Uuid::uuid4()->toString(),
       'name' => $this->faker->sentence,
-      'disk' => Backup::ADAPTER_WINGS,
+      'disk' => Backup::ADAPTER_ELYTRA,
       'is_successful' => true,
       'created_at' => CarbonImmutable::now(),
       'completed_at' => CarbonImmutable::now(),

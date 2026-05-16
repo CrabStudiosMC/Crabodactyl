@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -50,7 +51,6 @@
                             <th>Allocated Disk</th>
                             <th>Total Disk</th>
                             <th class="text-center">Servers</th>
-                            <th class="text-center">Daemon Type</th>
                             <th class="text-center">Public</th>
                         </tr>
                         @foreach ($nodes as $node)
@@ -65,7 +65,6 @@
                                 <td>{{ $node->allocated_disk }}</td>
                                 <td>{{ $node->total_disk }}</td>
                                 <td class="text-center">{{ $node->servers_count }}</td>
-                                <td class="text-center">{{ $node->daemonType }}</td>
                                 <td class="text-center"><i class="fa fa-{{ ($node->public) ? 'eye' : 'eye-slash' }}"></i></td>
                             </tr>
                         @endforeach

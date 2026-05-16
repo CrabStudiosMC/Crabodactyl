@@ -1,6 +1,7 @@
 <?php
 
-namespace Pterodactyl\Repositories\Wings;
+// Modified by Crabodactyl.
+namespace Pterodactyl\Repositories\Daemon;
 
 use Pterodactyl\Models\Node;
 use Psr\Http\Message\ResponseInterface;
@@ -8,8 +9,8 @@ use GuzzleHttp\Exception\TransferException;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 
 /**
- * @method \Pterodactyl\Repositories\Wings\DaemonConfigurationRepository setNode(\Pterodactyl\Models\Node $node)
- * @method \Pterodactyl\Repositories\Wings\DaemonConfigurationRepository setServer(\Pterodactyl\Models\Server $server)
+ * @method \Pterodactyl\Repositories\Daemon\DaemonConfigurationRepository setNode(\Pterodactyl\Models\Node $node)
+ * @method \Pterodactyl\Repositories\Daemon\DaemonConfigurationRepository setServer(\Pterodactyl\Models\Server $server)
  */
 class DaemonConfigurationRepository extends DaemonRepository
 {

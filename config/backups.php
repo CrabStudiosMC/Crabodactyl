@@ -1,16 +1,17 @@
 <?php
 
+// Modified by Crabodactyl.
 use Pterodactyl\Models\Backup;
 
 return [
     // The backup driver to use for this Panel instance. All client generated server backups
     // will be stored in this location by default. It is possible to change this once backups
     // have been made, without losing data.
-    // Options: elytra, wings (legacy), s3, rustic_local, rustic_s3
-    'default' => env('APP_BACKUP_DRIVER', Backup::ADAPTER_WINGS),
+    // Options: elytra, s3, rustic_local, rustic_s3
+    'default' => env('APP_BACKUP_DRIVER', Backup::ADAPTER_ELYTRA),
 
-    // This value is used to determine the lifespan of UploadPart presigned urls that wings
-    // uses to upload backups to S3 storage.  Value is in minutes, so this would default to an hour.
+    // This value is used to determine the lifespan of UploadPart presigned urls for S3 storage.
+    // Value is in minutes, so this would default to an hour.
     'presigned_url_lifespan' => env('BACKUP_PRESIGNED_URL_LIFESPAN', 60),
 
     // This value defines the maximal size of a single part for the S3 multipart upload during backups
@@ -29,13 +30,7 @@ return [
     'automatic_backup_limit' => env('BACKUP_AUTOMATIC_LIMIT', 32),
 
     'disks' => [
-        // There is no configuration for the local disk for Wings. That configuration
-        // is determined by the Daemon configuration, and not the Panel.
-        'wings' => [
-            'adapter' => Backup::ADAPTER_WINGS,
-        ],
-
-        // Elytra local backups (preferred over wings)
+        // Elytra local backups
         'elytra' => [
             'adapter' => Backup::ADAPTER_ELYTRA,
         ],

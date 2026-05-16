@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import http, { httpErrorToHuman } from '@/api/http';
 import deleteFiles from '@/api/server/files/deleteFiles';
 import loadDirectory from '@/api/server/files/loadDirectory';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 
 import { ServerContext } from '@/state/server';
 
@@ -41,7 +40,6 @@ export const useInstallMod = () => {
     const uuid = ServerContext.useStoreState((s) => s.server.data!.uuid);
     const eggFeatures = ServerContext.useStoreState((s) => s.server.data?.eggFeatures || []);
     const variables = ServerContext.useStoreState((s) => s.server.data?.variables || []);
-    const daemonType = getGlobalDaemonType();
     const { selectedLoaders, selectedVersions, gameVersions } = useGlobalStateContext();
 
     const autoLoaders = useMemo(() => getAvailableLoaders(eggFeatures), [eggFeatures]);
@@ -174,7 +172,7 @@ export const useInstallMod = () => {
                     await deleteFiles(uuid, directory, conflicts);
                 }
 
-                await http.post(`/api/client/servers/${daemonType}/${uuid}/files/pull`, {
+                await http.post(`/api/client/servers/elytra/${uuid}/files/pull`, {
                     url: file.url,
                     directory,
                     filename: file.filename,
@@ -196,7 +194,7 @@ export const useInstallMod = () => {
                 });
             }
         },
-        [uuid, daemonType, autoLoaders, autoVersion, loaderType, selectedLoaders, selectedVersions, installing],
+        [uuid, autoLoaders, autoVersion, loaderType, selectedLoaders, selectedVersions, installing],
     );
 
     return { install, installing, autoVersion, autoLoaders, loaderType };

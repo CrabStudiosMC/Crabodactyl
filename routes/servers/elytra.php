@@ -8,8 +8,6 @@ use Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 use Pterodactyl\Http\Middleware\Activity\ServerSubject;
 use Pterodactyl\Http\Middleware\Api\Client\Server\ResourceBelongsToServer;
 use Pterodactyl\Http\Middleware\Api\Client\Server\AuthenticateServerAccess;
-use Pterodactyl\Http\Middleware\Api\Client\Server\CheckDaemonType;
-
 
 
 /*
@@ -27,7 +25,6 @@ Route::group([
         ServerSubject::class,
         AuthenticateServerAccess::class,
         ResourceBelongsToServer::class,
-        CheckDaemonType::class . ':elytra',
     ],
 ], function () {
     Route::get('/', [Elytra\ServerController::class, 'index'])->name('api:client:server.elytra.view');

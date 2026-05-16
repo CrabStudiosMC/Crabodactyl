@@ -1,6 +1,5 @@
 // Modified by Crabodactyl.
 import http from '@/api/http';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 
 export type DatabaseDriver = 'mysql' | 'pgsql';
 
@@ -27,10 +26,8 @@ export const rawDataToServerDatabase = (data: any): ServerDatabase => ({
 });
 
 export default (uuid: string, includePassword = true): Promise<ServerDatabase[]> => {
-    const daemonType = getGlobalDaemonType();
-
     return new Promise((resolve, reject) => {
-        http.get(`/api/client/servers/${daemonType}/${uuid}/databases`, {
+        http.get(`/api/client/servers/elytra/${uuid}/databases`, {
             params: includePassword ? { include: 'password' } : undefined,
         })
             .then((response) =>

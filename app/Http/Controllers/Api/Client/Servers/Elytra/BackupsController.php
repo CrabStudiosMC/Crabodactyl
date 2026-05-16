@@ -12,8 +12,8 @@ use Pterodactyl\Models\Permission;
 use PragmaRX\Google2FA\Google2FA;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Auth\Access\AuthorizationException;
-use Pterodactyl\Repositories\Wings\DaemonBackupRepository;
 use Pterodactyl\Services\Elytra\ElytraJobService;
+use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\DownloadLinkService;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
@@ -30,7 +30,7 @@ class BackupsController extends ClientApiController
         private DownloadLinkService $downloadLinkService,
         private BackupTransformer $transformer,
         private Google2FA $google2FA,
-        private DaemonBackupRepository $daemonBackupRepository,
+        private ElytraRepository $elytraRepository,
     ) {
         parent::__construct();
     }
@@ -463,7 +463,7 @@ class BackupsController extends ClientApiController
             throw new BadRequestHttpException('Invalid integrity check mode.');
         }
 
-        $response = $this->daemonBackupRepository
+        $response = $this->elytraRepository
             ->setServer($server)
             ->triggerIntegrityCheck($mode);
 

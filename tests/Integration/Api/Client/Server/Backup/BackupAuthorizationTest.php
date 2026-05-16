@@ -1,11 +1,11 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Backup;
 
 use Carbon\CarbonImmutable;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Subuser;
-use Pterodactyl\Services\Backups\DeleteBackupService;
 use Pterodactyl\Tests\Integration\Api\Client\ClientApiIntegrationTestCase;
 
 class BackupAuthorizationTest extends ClientApiIntegrationTestCase
@@ -28,16 +28,10 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         $backup2 = Backup::factory()->create(['server_id' => $server2->id, 'completed_at' => CarbonImmutable::now()]);
         $backup3 = Backup::factory()->create(['server_id' => $server3->id, 'completed_at' => CarbonImmutable::now()]);
 
-        $this->instance(DeleteBackupService::class, $mock = \Mockery::mock(DeleteBackupService::class));
-
-        if ($method === 'DELETE') {
-            $mock->expects('handle')->andReturnUndefined();
-        }
-
         // This is the only valid call for this test, accessing the backup for the same
         // server that the API user is the owner of.
         $this->actingAs($user)->json($method, $this->link($server1, '/backups/' . $backup1->uuid . $endpoint))
-            ->assertStatus($method === 'DELETE' ? 204 : 200);
+            ->assertStatus(200);
 
         // This request fails because the backup is valid for that server but the user
         // making the request is not authorized to perform that action.

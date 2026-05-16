@@ -1,6 +1,7 @@
 <?php
 
-namespace Pterodactyl\Repositories\Wings;
+// Modified by Crabodactyl.
+namespace Pterodactyl\Repositories\Daemon;
 
 use Webmozart\Assert\Assert;
 use Pterodactyl\Models\Server;
@@ -9,8 +10,8 @@ use GuzzleHttp\Exception\TransferException;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 
 /**
- * @method \Pterodactyl\Repositories\Wings\DaemonPowerRepository setNode(\Pterodactyl\Models\Node $node)
- * @method \Pterodactyl\Repositories\Wings\DaemonPowerRepository setServer(\Pterodactyl\Models\Server $server)
+ * @method \Pterodactyl\Repositories\Daemon\DaemonPowerRepository setNode(\Pterodactyl\Models\Node $node)
+ * @method \Pterodactyl\Repositories\Daemon\DaemonPowerRepository setServer(\Pterodactyl\Models\Server $server)
  */
 class DaemonPowerRepository extends DaemonRepository
 {

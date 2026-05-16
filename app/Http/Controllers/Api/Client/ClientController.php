@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client;
 
 use Pterodactyl\Models\Server;
@@ -37,7 +38,6 @@ class ClientController extends ClientApiController
             'name',
             'description',
             'external_id',
-            'daemonType',
             AllowedFilter::custom('*', new MultiFieldServerFilter()),
         ]);
 

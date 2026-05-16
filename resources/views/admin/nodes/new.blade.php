@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -36,16 +37,6 @@
                         <select name="location_id" id="pLocationId">
                             @foreach($locations as $location)
                                 <option value="{{ $location->id }}" {{ $location->id != old('location_id') ?: 'selected' }}>{{ $location->short }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="pDaemonType" class="form-label">Daemon</label>
-                        <select name="daemonType" id="pDaemonType" class="form-control">
-                            @foreach($daemonTypes as $daemon => $label)
-                                <option value="{{ $daemon }}" {{ $daemon == old('daemon_type', 'wings') ? 'selected' : '' }}>
-                                    {{ $label }}
-                                </option>
                             @endforeach
                         </select>
                     </div>
@@ -212,28 +203,14 @@
         $('#pLocationId').select2();
 
         $(document).ready(function() {
-            const daemonSelect = document.getElementById('pDaemonType');
             const backupDiskSelect = document.getElementById('pBackupDisk');
-
-            // Auto Update backup disks based on the selected daemon type
-            function updateBackupDisks() {
-                const daemonValue = daemonSelect.value;
-                const disks = {!! json_encode($backupDisks ?? []) !!}[daemonValue] || [];
-
-                backupDiskSelect.innerHTML = '';
-
-                disks.forEach(disk => {
-                    const option = document.createElement('option');
-                    option.value = disk;
-                    option.textContent = disk;
-
-                    backupDiskSelect.appendChild(option);
-                });
-            }
-
-            updateBackupDisks();
-
-            daemonSelect.addEventListener('change', updateBackupDisks);
+            const disks = {!! json_encode($backupDisks ?? []) !!};
+            disks.forEach(disk => {
+                const option = document.createElement('option');
+                option.value = disk;
+                option.textContent = disk;
+                backupDiskSelect.appendChild(option);
+            });
 
             $('[data-toggle="popover"]').popover({
                 placement: 'auto'

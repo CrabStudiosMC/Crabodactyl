@@ -494,7 +494,6 @@ class BackupJob implements Job
             'rustic_local' => Backup::ADAPTER_RUSTIC_LOCAL,
             'rustic_s3' => Backup::ADAPTER_RUSTIC_S3,
             's3' => Backup::ADAPTER_RUSTIC_S3,
-            'wings' => Backup::ADAPTER_WINGS,
             default => Backup::ADAPTER_RUSTIC_LOCAL,
         };
     }

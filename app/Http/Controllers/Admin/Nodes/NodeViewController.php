@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin\Nodes;
 
 use Illuminate\View\View;
@@ -16,7 +17,6 @@ use Pterodactyl\Services\Helpers\SoftwareVersionService;
 use Pterodactyl\Repositories\Eloquent\LocationRepository;
 use Pterodactyl\Repositories\Eloquent\AllocationRepository;
 use Illuminate\Support\Facades\DB;
-use Pterodactyl\Enums\Daemon\DaemonType;
 use Pterodactyl\Enums\Daemon\Adapters;
 
 class NodeViewController extends Controller
@@ -58,8 +58,7 @@ class NodeViewController extends Controller
         return $this->view->make('admin.nodes.view.settings', [
             'node' => $node,
             'locations' => $this->locationRepository->all(),
-            'daemonTypes' => DaemonType::all(),
-            'backupDisks' => Adapters::all_sorted(),
+            'backupDisks' => Adapters::all_elytra(),
         ]);
     }
 

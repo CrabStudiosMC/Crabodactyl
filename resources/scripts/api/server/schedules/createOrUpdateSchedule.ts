@@ -1,12 +1,12 @@
+// Modified by Crabodactyl.
 import http from '@/api/http';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 import { Schedule, rawDataToServerSchedule } from '@/api/server/schedules/getServerSchedules';
 
 type Data = Pick<Schedule, 'cron' | 'name' | 'onlyWhenOnline' | 'isActive'> & { id?: number };
 
 export default async (uuid: string, schedule: Data): Promise<Schedule> => {
     const { data } = await http.post(
-        `/api/client/servers/${getGlobalDaemonType()}/${uuid}/schedules${schedule.id ? `/${schedule.id}` : ''}`,
+        `/api/client/servers/elytra/${uuid}/schedules${schedule.id ? `/${schedule.id}` : ''}`,
         {
             is_active: schedule.isActive,
             only_when_online: schedule.onlyWhenOnline,

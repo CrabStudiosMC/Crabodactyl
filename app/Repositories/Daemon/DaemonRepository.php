@@ -1,6 +1,7 @@
 <?php
 
-namespace Pterodactyl\Repositories\Wings;
+// Modified by Crabodactyl.
+namespace Pterodactyl\Repositories\Daemon;
 
 use GuzzleHttp\Client;
 use Pterodactyl\Models\Node;
@@ -9,8 +10,8 @@ use Pterodactyl\Models\Server;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
- * @method \Pterodactyl\Repositories\Wings\DaemonRepository setNode(\Pterodactyl\Models\Node $node)
- * @method \Pterodactyl\Repositories\Wings\DaemonRepository setServer(\Pterodactyl\Models\Server $server)
+ * @method \Pterodactyl\Repositories\Daemon\DaemonRepository setNode(\Pterodactyl\Models\Node $node)
+ * @method \Pterodactyl\Repositories\Daemon\DaemonRepository setServer(\Pterodactyl\Models\Server $server)
  */
 abstract class DaemonRepository
 {

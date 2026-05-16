@@ -1,7 +1,6 @@
 // Modified by Crabodactyl.
 import { useCallback, useContext } from 'react';
 
-import { getGlobalDaemonType } from '@/api/server/getServer';
 import getServerBackups from '@/api/swr/getServerBackups';
 
 import { ServerContext } from '@/state/server';
@@ -12,7 +11,6 @@ import { UnifiedBackup } from './BackupItem';
 export const useUnifiedBackups = () => {
     const { data: backups, error, isValidating, mutate } = getServerBackups();
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
-    const daemonType = getGlobalDaemonType();
 
     const liveProgress = useContext(LiveProgressContext);
 
@@ -58,7 +56,7 @@ export const useUnifiedBackups = () => {
     const renameBackup = useCallback(
         async (backupUuid: string, newName: string) => {
             const http = (await import('@/api/http')).default;
-            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/${backupUuid}/rename`, {
+            await http.post(`/api/client/servers/elytra/${uuid}/backups/${backupUuid}/rename`, {
                 name: newName,
             });
             mutate();
@@ -69,7 +67,7 @@ export const useUnifiedBackups = () => {
     const toggleBackupLock = useCallback(
         async (backupUuid: string) => {
             const http = (await import('@/api/http')).default;
-            await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/${backupUuid}/lock`);
+            await http.post(`/api/client/servers/elytra/${uuid}/backups/${backupUuid}/lock`);
             mutate();
         },
         [uuid, mutate],

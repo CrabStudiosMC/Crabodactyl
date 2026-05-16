@@ -1,18 +1,17 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Symfony\Component\Yaml\Yaml;
 use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Log;
-use Pterodactyl\Enums\Daemon\DaemonType;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
-use Pterodactyl\Contracts\Daemon\Daemon as DaemonInterface;
 use Pterodactyl\Http\Controllers\Admin\NodeAutoDeployController;
 
 /**
@@ -39,7 +38,6 @@ use Pterodactyl\Http\Controllers\Admin\NodeAutoDeployController;
  * @property int $daemonListen
  * @property int $daemonSFTP
  * @property string $daemonBase
- * @property string $daemonType
  * @property string $backupDisk
  * @property \Carbon\Carbon $created_at
  * @property \Carbon\Carbon $updated_at
@@ -116,7 +114,6 @@ class Node extends Model
         'daemon_token',
         'description',
         'maintenance_mode',
-        'daemonType',
         'backupDisk'
     ];
 
@@ -140,7 +137,6 @@ class Node extends Model
         'daemonListen' => 'required|numeric|between:1,65535',
         'maintenance_mode' => 'boolean',
         'upload_size' => 'int|between:1,1024',
-        'daemonType' => 'nullable|string',
         'backupDisk' => 'nullable|string'
     ];
 
@@ -158,25 +154,8 @@ class Node extends Model
         'daemonListen' => 8080,
         'maintenance_mode' => false,
         'use_separate_fqdns' => false,
-        'daemonType' => 'elytra',
         'backupDisk' => 'rustic_local',
     ];
-
-
-    private function getDaemonImplementation(): DaemonInterface
-    {
-        $implementations = DaemonType::allClass();
-
-        $daemonType = strtolower($this->daemonType);
-
-        if (!isset($implementations[$daemonType])) {
-
-            return new \Pterodactyl\Models\Daemons\Elytra();
-        }
-
-        $implementationClass = $implementations[$daemonType];
-        return new $implementationClass();
-    }
 
 
     /**
@@ -217,8 +196,7 @@ class Node extends Model
      */
     public function getConfiguration(): array
     {
-        $daemon = $this->getDaemonImplementation();
-        return $daemon->getConfiguration($this);
+        return (new \Pterodactyl\Models\Daemons\Elytra())->getConfiguration($this);
     }
 
     /**
@@ -226,8 +204,7 @@ class Node extends Model
      */
     public function getAutoDeploy(string $token): string
     {
-        $daemon = $this->getDaemonImplementation();
-        return $daemon->getAutoDeploy($this, $token);
+        return (new \Pterodactyl\Models\Daemons\Elytra())->getAutoDeploy($this, $token);
     }
 
     /**

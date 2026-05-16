@@ -1,5 +1,5 @@
+// Modified by Crabodactyl.
 import http from '@/api/http';
-import { getGlobalDaemonType } from '@/api/server/getServer';
 
 export interface RetryBackupResponse {
     message: string;
@@ -9,8 +9,7 @@ export interface RetryBackupResponse {
 }
 
 export default async (uuid: string, backupUuid: string): Promise<RetryBackupResponse> => {
-    const daemonType = getGlobalDaemonType();
-    const { data } = await http.post(`/api/client/servers/${daemonType}/${uuid}/backups/${backupUuid}/retry`);
+    const { data } = await http.post(`/api/client/servers/elytra/${uuid}/backups/${backupUuid}/retry`);
 
     return data;
 };
