@@ -1,11 +1,12 @@
 // Modified by Crabodactyl.
-import { Box, TriangleExclamation } from '@gravity-ui/icons';
+import { Box, ChevronDown, Code, Lock, TriangleExclamation } from '@gravity-ui/icons';
 import { useEffect, useMemo, useState } from 'react';
 import isEqual from 'react-fast-compare';
 import { toast } from 'sonner';
 
 import ActionButton from '@/components/elements/ActionButton';
 import ConfirmationModal from '@/components/elements/ConfirmationModal';
+import CopyOnClick from '@/components/elements/CopyOnClick';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -19,6 +20,7 @@ import Spinner from '@/components/elements/Spinner';
 import { Switch } from '@/components/elements/SwitchV2';
 import TitledGreyBox from '@/components/elements/TitledGreyBox';
 import OperationProgressModal from '@/components/server/operations/OperationProgressModal';
+import SoftwareStepper from '@/components/server/shell/SoftwareStepper';
 
 import { httpErrorToHuman } from '@/api/http';
 import getNests from '@/api/nests/getNests';
@@ -568,14 +570,24 @@ const SoftwareContainer = () => {
         const isLong = description.length > MAX_DESCRIPTION_LENGTH;
         const showFull = showFullDescriptions[id];
 
+        // Note: this <p> renders inside parent card <button> elements, so
+        // toggle clicks must stop propagation or they bubble up and trigger
+        // the parent's onClick (selecting the nest/egg).
+        const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+            e.stopPropagation();
+            e.preventDefault();
+            toggleDescription(id);
+        };
+
         return (
             <p className='text-sm text-neutral-400 leading-relaxed'>
                 {isLong && !showFull ? (
                     <>
                         {description.slice(0, MAX_DESCRIPTION_LENGTH)}...{' '}
                         <button
-                            onClick={() => toggleDescription(id)}
-                            className='text-brand hover:underline font-medium'
+                            type='button'
+                            onClick={handleToggle}
+                            className='text-brand hover:underline font-medium cursor-pointer'
                         >
                             Show more
                         </button>
@@ -587,8 +599,9 @@ const SoftwareContainer = () => {
                             <>
                                 {' '}
                                 <button
-                                    onClick={() => toggleDescription(id)}
-                                    className='text-brand hover:underline font-medium'
+                                    type='button'
+                                    onClick={handleToggle}
+                                    className='text-brand hover:underline font-medium cursor-pointer'
                                 >
                                     Show less
                                 </button>
@@ -601,58 +614,55 @@ const SoftwareContainer = () => {
     };
 
     const renderOverview = () => (
-        <TitledGreyBox title='Current Software'>
-            <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
-                <div className='flex items-center gap-3 sm:gap-4 min-w-0 flex-1'>
-                    <div className='w-10 h-10 sm:w-12 sm:h-12 bg-[#ffffff11] rounded-lg flex items-center justify-center flex-shrink-0'>
-                        <Box
-                            width={22}
-                            height={22}
-                            fill='currentColor'
-                            className='w-5 h-5 sm:w-6 sm:h-6 text-neutral-300'
-                        />
+        <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'>
+            <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>
+                <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Current Software</h3>
+            </div>
+            <div className='px-5 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
+                <div className='flex items-center gap-3 min-w-0 flex-1'>
+                    <div className='shrink-0 w-10 h-10 rounded-md bg-[#ffffff09] flex items-center justify-center text-zinc-300'>
+                        <Box width={18} height={18} fill='currentColor' />
                     </div>
                     <div className='min-w-0 flex-1'>
                         {currentEggName ? (
                             currentEggName.includes(blank_egg_prefix) ? (
-                                <p className='text-amber-400 font-medium text-sm sm:text-base'>No software selected</p>
+                                <p className='text-amber-300 font-semibold text-sm sm:text-base'>
+                                    No software selected
+                                </p>
                             ) : (
-                                <p className='text-neutral-200 font-medium text-sm sm:text-base truncate'>
+                                <p className='text-zinc-100 font-semibold text-sm sm:text-base truncate'>
                                     {currentEggName}
                                 </p>
                             )
                         ) : (
                             <div className='flex items-center gap-2'>
                                 <Spinner size='small' />
-                                <span className='text-neutral-400 text-sm'>Loading...</span>
+                                <span className='text-zinc-400 text-sm'>Loading…</span>
                             </div>
                         )}
-                        <p className='text-xs sm:text-sm text-neutral-400 leading-relaxed'>
-                            Manage your server&apos;s game or software configuration
+                        <p className='text-xs text-zinc-400 leading-relaxed mt-0.5'>
+                            Change the game or software running on this server
                         </p>
                     </div>
                 </div>
-                <div className='flex-shrink-0 w-full sm:w-auto'>
+                <div className='shrink-0 w-full sm:w-auto'>
                     <ActionButton
                         variant='primary'
+                        size='sm'
                         onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            try {
-                                setCurrentStep('select-game');
-                            } catch (error) {
-                                console.error('Error in change software click:', error);
-                            }
+                            setCurrentStep('select-game');
                         }}
                         className='w-full sm:w-auto'
                         disabled={isLoading}
                     >
                         {isLoading && <Spinner size='small' />}
-                        Change Software
+                        Change software
                     </ActionButton>
                 </div>
             </div>
-        </TitledGreyBox>
+        </div>
     );
 
     const renderGameSelection = () => (
@@ -666,7 +676,7 @@ const SoftwareContainer = () => {
                             <button
                                 key={nest?.attributes?.uuid}
                                 onClick={() => handleNestSelection(nest)}
-                                className='p-4 sm:p-5 bg-[#ffffff08] border border-[#ffffff12] rounded-lg hover:border-[#ffffff20] transition-all text-left active:bg-[#ffffff12] touch-manipulation'
+                                className='p-4 sm:p-5 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 text-left touch-manipulation cursor-pointer'
                             >
                                 <h3 className='font-semibold text-neutral-200 mb-2 text-base sm:text-lg'>
                                     {nest?.attributes?.name}
@@ -680,7 +690,7 @@ const SoftwareContainer = () => {
                     )}
                 </div>
 
-                <div className='flex justify-center pt-4'>
+                <div className='flex justify-start pt-4'>
                     <ActionButton
                         variant='secondary'
                         onClick={() => setCurrentStep('overview')}
@@ -712,7 +722,7 @@ const SoftwareContainer = () => {
                                 key={egg.attributes.uuid}
                                 onClick={() => handleEggSelection(egg)}
                                 disabled={isLoading}
-                                className='p-4 bg-[#ffffff08] border border-[#ffffff12] rounded-lg hover:border-[#ffffff20] transition-all text-left touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed'
+                                className='p-4 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 text-left touch-manipulation cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#ffffff12]'
                             >
                                 <div className='flex items-center gap-2 mb-2'>
                                     {isLoading && selectedEgg?.attributes?.uuid === egg?.attributes?.uuid && (
@@ -728,7 +738,7 @@ const SoftwareContainer = () => {
                     </div>
                 )}
 
-                <div className='flex flex-col sm:flex-row justify-center gap-3 pt-4'>
+                <div className='flex flex-col sm:flex-row justify-between gap-3 pt-4'>
                     <ActionButton
                         variant='secondary'
                         onClick={() => setCurrentStep('select-game')}
@@ -753,213 +763,296 @@ const SoftwareContainer = () => {
             <TitledGreyBox title={`Configure ${selectedEgg?.attributes.name}`}>
                 {eggPreview && (
                     <div className='space-y-6'>
-                        {/* Software Configuration */}
-                        <div className='space-y-4'>
-                            <h3 className='text-lg font-semibold text-neutral-200'>Software Configuration</h3>
-                            <div className='grid grid-cols-1 xl:grid-cols-2 gap-4'>
-                                <div>
-                                    <label className='text-sm font-medium text-neutral-300 block mb-2'>
-                                        Startup Command
-                                    </label>
-                                    <textarea
-                                        value={customStartup}
-                                        onChange={(e) => setCustomStartup(e.target.value)}
-                                        placeholder='Enter custom startup command...'
-                                        rows={3}
-                                        className='w-full px-3 py-2 bg-[#ffffff08] border border-[#ffffff12] rounded-lg text-sm text-neutral-200 placeholder:text-neutral-500 focus:outline-none focus:border-brand transition-colors font-mono resize-none'
-                                    />
-                                    <p className='text-xs text-neutral-400 mt-1'>
-                                        Use variables like{' '}
-                                        {eggPreview.variables
-                                            .map((v) => `{{${v.env_variable}}}`)
-                                            .slice(0, 3)
-                                            .join(', ')}
-                                        {eggPreview.variables.length > 3 && ', etc.'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <label className='text-sm font-medium text-neutral-300 block mb-2'>
-                                        Docker Image
-                                    </label>
-                                    {eggPreview.docker_images && Object.keys(eggPreview.docker_images).length > 1 ? (
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <button className='w-full px-3 py-2 bg-[#ffffff08] border border-[#ffffff12] rounded-lg text-sm text-neutral-200 focus:outline-none focus:border-brand transition-colors text-left flex items-center justify-between hover:border-[#ffffff20]'>
-                                                    <span className='truncate'>
-                                                        {selectedDockerImage || 'Select image...'}
-                                                    </span>
-                                                    <svg
-                                                        className='w-4 h-4 text-neutral-400 flex-shrink-0'
-                                                        fill='none'
-                                                        stroke='currentColor'
-                                                        viewBox='0 0 24 24'
+                        {/* Top row: Startup Command (wide) + Docker Image (narrow) */}
+                        <div className='grid grid-cols-1 lg:grid-cols-3 gap-4 items-start'>
+                            <div className='lg:col-span-2 space-y-2'>
+                                <label className='block text-sm font-semibold text-zinc-100'>Startup Command</label>
+                                <textarea
+                                    value={customStartup}
+                                    onChange={(e) => setCustomStartup(e.target.value)}
+                                    placeholder='Enter custom startup command...'
+                                    rows={1}
+                                    className='w-full font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors resize-y min-h-[2.75rem]'
+                                    style={{
+                                        wordBreak: 'break-all',
+                                        overflowWrap: 'break-word',
+                                        whiteSpace: 'pre-wrap',
+                                    }}
+                                />
+                                <p className='text-xs text-zinc-500'>
+                                    Use variables like{' '}
+                                    {eggPreview.variables
+                                        .map((v) => `{{${v.env_variable}}}`)
+                                        .slice(0, 3)
+                                        .join(', ')}
+                                    {eggPreview.variables.length > 3 && ', etc.'}
+                                </p>
+                            </div>
+                            <div className='space-y-2'>
+                                <label className='block text-sm font-semibold text-zinc-100'>Docker Image</label>
+                                {eggPreview.docker_images && Object.keys(eggPreview.docker_images).length > 1 ? (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button className='w-full flex items-center justify-between gap-3 font-medium text-sm px-4 py-3 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer min-h-[2.75rem]'>
+                                                <span className='truncate text-left font-mono text-zinc-100'>
+                                                    {selectedDockerImage || 'Select image...'}
+                                                </span>
+                                                <ChevronDown
+                                                    width={16}
+                                                    height={16}
+                                                    fill='currentColor'
+                                                    className='flex-shrink-0 opacity-60'
+                                                />
+                                            </button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
+                                            sideOffset={6}
+                                        >
+                                            <DropdownMenuRadioGroup
+                                                value={selectedDockerImage}
+                                                onValueChange={setSelectedDockerImage}
+                                            >
+                                                {Object.keys(eggPreview.docker_images).map((displayName) => (
+                                                    <DropdownMenuRadioItem
+                                                        key={displayName}
+                                                        value={displayName}
+                                                        className='cursor-pointer'
                                                     >
-                                                        <path
-                                                            strokeLinecap='round'
-                                                            strokeLinejoin='round'
-                                                            strokeWidth={2}
-                                                            d='M19 9l-7 7-7-7'
-                                                        />
-                                                    </svg>
-                                                </button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent className='w-full min-w-[300px]'>
-                                                <DropdownMenuRadioGroup
-                                                    value={selectedDockerImage}
-                                                    onValueChange={setSelectedDockerImage}
-                                                >
-                                                    {Object.entries(eggPreview.docker_images).map(
-                                                        ([displayName, _]) => (
-                                                            <DropdownMenuRadioItem
-                                                                key={displayName}
-                                                                value={displayName}
-                                                                className='text-sm font-mono'
-                                                            >
-                                                                <span>{displayName}</span>
-                                                            </DropdownMenuRadioItem>
-                                                        ),
-                                                    )}
-                                                </DropdownMenuRadioGroup>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    ) : (
-                                        <div className='w-full px-3 py-2 bg-[#ffffff08] border border-[#ffffff12] rounded-lg text-sm text-neutral-200'>
+                                                        {displayName}
+                                                    </DropdownMenuRadioItem>
+                                                ))}
+                                            </DropdownMenuRadioGroup>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                ) : (
+                                    <div className='bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 overflow-auto min-h-[2.75rem] flex items-center'>
+                                        <span className='text-sm font-mono break-all text-zinc-100'>
                                             {(eggPreview.docker_images && Object.keys(eggPreview.docker_images)[0]) ||
                                                 'Default Image'}
-                                        </div>
-                                    )}
-                                    <p className='text-xs text-neutral-400 mt-1'>
-                                        Container runtime environment for your server
-                                    </p>
-                                </div>
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
                         {/* Environment Variables */}
                         {eggPreview.variables.length > 0 && (
-                            <div className='space-y-4'>
-                                <h3 className='text-lg font-semibold text-neutral-200'>Environment Variables</h3>
-                                <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
-                                    {eggPreview.variables.map((variable) => (
-                                        <div key={variable.env_variable} className='space-y-3'>
-                                            <div>
-                                                <label className='text-sm font-medium text-neutral-200 block mb-1'>
-                                                    {variable.name}
-                                                    {!variable.user_editable && (
-                                                        <span className='ml-2 px-2 py-0.5 text-xs bg-amber-500/20 text-amber-400 rounded'>
-                                                            Read-only
+                            <div className='space-y-3'>
+                                <h3 className='text-base font-semibold tracking-tight text-zinc-100'>
+                                    Server Variables
+                                </h3>
+                                <div className='grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2'>
+                                    {eggPreview.variables.map((variable) => {
+                                        const rules = (variable.rules || '').split('|').map((r) => r.trim());
+                                        const useSwitch = rules.some(
+                                            (v) =>
+                                                v === 'boolean' ||
+                                                v === 'in:0,1' ||
+                                                v === 'in:1,0' ||
+                                                v === 'in:true,false' ||
+                                                v === 'in:false,true',
+                                        );
+                                        const isStringSwitch = rules.includes('string');
+                                        const selectValues =
+                                            rules
+                                                .find((v) => v.startsWith('in:'))
+                                                ?.replace('in:', '')
+                                                .split(',') || [];
+                                        const isSelectable = selectValues.length > 0 && !useSwitch;
+                                        const value = pendingVariables[variable.env_variable] || '';
+                                        const editable = variable.user_editable;
+                                        const error = variableErrors[variable.env_variable];
+
+                                        return (
+                                            <div
+                                                key={variable.env_variable}
+                                                className='flex flex-col gap-3 bg-[#181818] border-[1px] border-[#ffffff14] p-4 rounded-xl hover:border-[#ffffff25] transition-colors'
+                                            >
+                                                <div className='flex items-start justify-between gap-3'>
+                                                    <div className='flex items-center gap-2 min-w-0'>
+                                                        {!editable && (
+                                                            <Lock
+                                                                width={14}
+                                                                height={14}
+                                                                fill='currentColor'
+                                                                className='text-zinc-500 shrink-0'
+                                                            />
+                                                        )}
+                                                        <span className='text-sm font-semibold text-zinc-100 break-words'>
+                                                            {variable.name}
                                                         </span>
-                                                    )}
-                                                    {variable.user_editable && variable.rules.includes('required') && (
-                                                        <span className='ml-2 px-2 py-0.5 text-xs bg-red-500/20 text-red-400 rounded'>
-                                                            Required
+                                                    </div>
+                                                    <CopyOnClick text={`{{${variable.env_variable}}}`}>
+                                                        <button
+                                                            type='button'
+                                                            className='shrink-0 text-brand opacity-70 hover:opacity-100 transition-opacity cursor-pointer'
+                                                            title={`Copy {{${variable.env_variable}}}`}
+                                                        >
+                                                            <Code width={16} height={16} fill='currentColor' />
+                                                        </button>
+                                                    </CopyOnClick>
+                                                </div>
+
+                                                {useSwitch ? (
+                                                    <div className='flex items-center justify-between px-3 py-2 bg-[#ffffff06] border border-[#ffffff10] rounded-lg'>
+                                                        <span className='text-sm font-medium text-zinc-300'>
+                                                            {isStringSwitch
+                                                                ? value === 'true'
+                                                                    ? 'Enabled'
+                                                                    : 'Disabled'
+                                                                : value === '1'
+                                                                  ? 'On'
+                                                                  : 'Off'}
                                                         </span>
-                                                    )}
-                                                    {variable.user_editable && !variable.rules.includes('required') && (
-                                                        <span className='ml-2 px-2 py-0.5 text-xs bg-neutral-500/20 text-neutral-400 rounded'>
-                                                            Optional
+                                                        <Switch
+                                                            disabled={!editable}
+                                                            checked={
+                                                                isStringSwitch ? value === 'true' : value === '1'
+                                                            }
+                                                            onCheckedChange={(checked) => {
+                                                                if (!editable) return;
+                                                                handleVariableChange(
+                                                                    variable.env_variable,
+                                                                    isStringSwitch
+                                                                        ? checked
+                                                                            ? 'true'
+                                                                            : 'false'
+                                                                        : checked
+                                                                          ? '1'
+                                                                          : '0',
+                                                                );
+                                                            }}
+                                                        />
+                                                    </div>
+                                                ) : isSelectable ? (
+                                                    <div className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden'>
+                                                        <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
+                                                            {`{{${variable.env_variable}}}`}
                                                         </span>
-                                                    )}
-                                                </label>
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <button
+                                                                    className='flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 text-sm bg-transparent hover:bg-[#ffffff06] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
+                                                                    disabled={!editable}
+                                                                >
+                                                                    <span className='font-mono text-zinc-100 truncate text-left'>
+                                                                        {value || variable.default_value || 'Select…'}
+                                                                    </span>
+                                                                    <ChevronDown
+                                                                        width={14}
+                                                                        height={14}
+                                                                        fill='currentColor'
+                                                                        className='opacity-60 shrink-0'
+                                                                    />
+                                                                </button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent
+                                                                className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
+                                                                sideOffset={6}
+                                                            >
+                                                                <DropdownMenuRadioGroup
+                                                                    value={value}
+                                                                    onValueChange={(v) =>
+                                                                        handleVariableChange(variable.env_variable, v)
+                                                                    }
+                                                                >
+                                                                    {selectValues.map((selectValue) => (
+                                                                        <DropdownMenuRadioItem
+                                                                            key={selectValue}
+                                                                            value={selectValue}
+                                                                            className='cursor-pointer'
+                                                                        >
+                                                                            {selectValue}
+                                                                        </DropdownMenuRadioItem>
+                                                                    ))}
+                                                                </DropdownMenuRadioGroup>
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    </div>
+                                                ) : (
+                                                    <div
+                                                        className={`flex items-stretch border rounded-lg overflow-hidden focus-within:border-brand transition-colors ${
+                                                            error ? 'border-red-500/60' : 'border-[#ffffff14]'
+                                                        }`}
+                                                    >
+                                                        <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
+                                                            {`{{${variable.env_variable}}}`}
+                                                        </span>
+                                                        <input
+                                                            type='text'
+                                                            className='flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed'
+                                                            value={value}
+                                                            onChange={(e) =>
+                                                                handleVariableChange(
+                                                                    variable.env_variable,
+                                                                    e.target.value,
+                                                                )
+                                                            }
+                                                            placeholder={variable.default_value || 'Enter value…'}
+                                                            disabled={!editable}
+                                                            readOnly={!editable}
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                {error && <p className='text-xs text-red-400'>{error}</p>}
+
                                                 {variable.description && (
-                                                    <p className='text-xs text-neutral-400 mb-2'>
+                                                    <p className='text-xs text-zinc-400 leading-relaxed break-words'>
                                                         {variable.description}
                                                     </p>
                                                 )}
                                             </div>
-
-                                            {variable.user_editable ? (
-                                                <div>
-                                                    <input
-                                                        type='text'
-                                                        value={pendingVariables[variable.env_variable] || ''}
-                                                        onChange={(e) =>
-                                                            handleVariableChange(variable.env_variable, e.target.value)
-                                                        }
-                                                        placeholder={variable.default_value || 'Enter value...'}
-                                                        className={`w-full px-3 py-2 bg-[#ffffff08] border rounded-lg text-sm text-neutral-200 placeholder:text-neutral-500 focus:outline-none transition-colors ${
-                                                            variableErrors[variable.env_variable]
-                                                                ? 'border-red-500 focus:border-red-500'
-                                                                : 'border-[#ffffff12] focus:border-brand'
-                                                        }`}
-                                                    />
-                                                    {variableErrors[variable.env_variable] && (
-                                                        <p className='text-xs text-red-400 mt-1'>
-                                                            {variableErrors[variable.env_variable]}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <div className='w-full px-3 py-2 bg-[#ffffff04] border border-[#ffffff08] rounded-lg text-sm text-neutral-300 font-mono'>
-                                                    {pendingVariables[variable.env_variable] ||
-                                                        variable.default_value ||
-                                                        'Not set'}
-                                                </div>
-                                            )}
-
-                                            <div className='flex justify-between text-xs'>
-                                                <span className='text-neutral-500 font-mono'>
-                                                    {variable.env_variable}
-                                                </span>
-                                                {variable.rules && (
-                                                    <span className='text-neutral-500'>Rules: {variable.rules}</span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}
 
                         {/* Safety Options */}
-                        <div className='space-y-4'>
-                            <h3 className='text-lg font-semibold text-neutral-200'>Safety Options</h3>
-                            <div className='space-y-3'>
-                                <div className='flex items-center justify-between p-4 bg-[#ffffff08] border border-[#ffffff12] rounded-lg hover:border-[#ffffff20] transition-colors'>
-                                    <div className='flex-1 min-w-0 pr-4'>
-                                        <label className='text-sm font-medium text-neutral-200 block mb-1'>
+                        <div className='space-y-3'>
+                            <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Safety Options</h3>
+                            <div className='grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2'>
+                                <div className='flex items-center justify-between gap-4 bg-[#181818] border border-[#ffffff14] rounded-xl p-4 hover:border-[#ffffff25] transition-colors'>
+                                    <div className='flex-1 min-w-0'>
+                                        <label className='text-sm font-semibold text-zinc-100 block'>
                                             Create Backup
                                         </label>
-                                        <p className='text-xs text-neutral-400 leading-relaxed'>
+                                        <p className='text-xs text-zinc-400 leading-relaxed mt-1'>
                                             {backupLimit !== 0 &&
                                             (backupLimit === null || (backups?.backupCount || 0) < backupLimit)
-                                                ? 'Automatically create a backup before applying changes'
+                                                ? 'Snapshot before applying changes'
                                                 : backupLimit === 0
-                                                  ? 'Backups are disabled for this server'
+                                                  ? 'Backups disabled for this server'
                                                   : 'Backup limit reached'}
                                         </p>
                                     </div>
-                                    <div className='flex-shrink-0'>
-                                        <Switch
-                                            checked={shouldBackup}
-                                            onCheckedChange={setShouldBackup}
-                                            disabled={
-                                                backupLimit === 0 ||
-                                                (backupLimit !== null && (backups?.backupCount || 0) >= backupLimit)
-                                            }
-                                        />
-                                    </div>
+                                    <Switch
+                                        checked={shouldBackup}
+                                        onCheckedChange={setShouldBackup}
+                                        disabled={
+                                            backupLimit === 0 ||
+                                            (backupLimit !== null && (backups?.backupCount || 0) >= backupLimit)
+                                        }
+                                    />
                                 </div>
 
-                                <div className='flex items-center justify-between p-4 bg-[#ffffff08] border border-[#ffffff12] rounded-lg hover:border-[#ffffff20] transition-colors'>
-                                    <div className='flex-1 min-w-0 pr-4'>
-                                        <label className='text-sm font-medium text-neutral-200 block mb-1'>
-                                            Wipe Files
-                                        </label>
-                                        <p className='text-xs text-neutral-400 leading-relaxed'>
-                                            Delete all files before installing new software
+                                <div className='flex items-center justify-between gap-4 bg-[#181818] border border-[#ffffff14] rounded-xl p-4 hover:border-[#ffffff25] transition-colors'>
+                                    <div className='flex-1 min-w-0'>
+                                        <label className='text-sm font-semibold text-zinc-100 block'>Wipe Files</label>
+                                        <p className='text-xs text-zinc-400 leading-relaxed mt-1'>
+                                            Delete all files before installing
                                         </p>
                                     </div>
-                                    <div className='flex-shrink-0'>
-                                        <Switch checked={shouldWipe} onCheckedChange={setShouldWipe} />
-                                    </div>
+                                    <Switch checked={shouldWipe} onCheckedChange={setShouldWipe} />
                                 </div>
                             </div>
                         </div>
                     </div>
                 )}
 
-                <div className='flex flex-col sm:flex-row justify-center gap-3 pt-4'>
+                <div className='flex flex-col sm:flex-row justify-between gap-3 pt-4'>
                     <ActionButton
                         variant='secondary'
                         onClick={() => setCurrentStep('select-software')}
@@ -1103,7 +1196,7 @@ const SoftwareContainer = () => {
                     </div>
                 )}
 
-                <div className='flex flex-col sm:flex-row justify-center gap-3 pt-4'>
+                <div className='flex flex-col sm:flex-row justify-between gap-3 pt-4'>
                     <ActionButton
                         variant='secondary'
                         onClick={() => setCurrentStep('configure')}
@@ -1159,29 +1252,18 @@ const SoftwareContainer = () => {
                     </p>
                 </MainPageHeader>
 
-                {/* Progress indicator */}
+                {/* Progress stepper */}
                 {currentStep !== 'overview' && (
-                    <div className='p-4 bg-[#ffffff08] border border-[#ffffff12] rounded-lg'>
-                        <div className='flex items-center justify-between mb-2'>
-                            <span className='text-sm font-medium text-neutral-200 capitalize'>
-                                {currentStep.replace('-', ' ')}
-                            </span>
-                            <span className='text-sm text-neutral-400'>
-                                Step{' '}
-                                {['overview', 'select-game', 'select-software', 'configure', 'review'].indexOf(
-                                    currentStep,
-                                )}{' '}
-                                of 4
-                            </span>
-                        </div>
-                        <div className='w-full bg-[#ffffff12] rounded-full h-2'>
-                            <div
-                                className='bg-brand h-2 rounded-full transition-all duration-300'
-                                style={{
-                                    width: `${(['overview', 'select-game', 'select-software', 'configure', 'review'].indexOf(currentStep) / 4) * 100}%`,
-                                }}
-                            ></div>
-                        </div>
+                    <div className='px-5 py-4 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl'>
+                        <SoftwareStepper
+                            steps={[
+                                { id: 'select-game', label: 'Category' },
+                                { id: 'select-software', label: 'Software' },
+                                { id: 'configure', label: 'Configure' },
+                                { id: 'review', label: 'Review' },
+                            ]}
+                            currentStepId={currentStep}
+                        />
                     </div>
                 )}
 

@@ -91,11 +91,15 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
                 $backupJobId = $this->createBackup($elytraJobService, $operation);
             }
 
+            // Always wait for the backup to finish before touching the server
+            // — the reinstall (and any wipe) stops the server and modifies
+            // files, and a backup running in parallel can capture partial
+            // state or fail outright.
+            if ($backupJobId) {
+                $this->waitForJobCompletion($elytraJobService, $backupJobId, $operation);
+            }
+
             if ($this->shouldWipe) {
-                // If we created a backup, wait for it to complete before wiping
-                if ($backupJobId) {
-                    $this->waitForJobCompletion($elytraJobService, $backupJobId, $operation);
-                }
                 $this->wipeServerFiles($fileRepository, $operation);
             }
 
@@ -137,7 +141,11 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
                 'backup_create',
                 [
                     'operation' => 'create',
-                    'adapter' => config('backups.default', 'elytra'),
+                    // Mirror the manual-backup endpoint: prefer the node's
+                    // configured backup disk (e.g. rustic_local / rustic_s3)
+                    // over the global default, which on legacy configs may
+                    // still be set to `wings` and not understood by elytra.
+                    'adapter' => $this->server->node->backupDisk ?: config('backups.default', 'elytra'),
                     'ignored' => '',
                     'name' => $backupName,
                 ],

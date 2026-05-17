@@ -1,8 +1,8 @@
+// Modified by Crabodactyl.
 import { Actions, useStoreActions } from 'easy-peasy';
 import { useEffect, useState } from 'react';
 
 import ActionButton from '@/components/elements/ActionButton';
-import TitledGreyBox from '@/components/elements/TitledGreyBox';
 import { Dialog } from '@/components/elements/dialog';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -21,16 +21,15 @@ const ReinstallServerBox = () => {
         setLoading(true);
         clearFlashes('settings');
         reinstallServer(uuid)
-            .then(() => {
+            .then(() =>
                 addFlash({
                     key: 'settings',
                     type: 'success',
                     message: 'Your server has begun the reinstallation process.',
-                });
-            })
+                }),
+            )
             .catch((error) => {
                 console.error(error);
-
                 addFlash({ key: 'settings', type: 'error', message: httpErrorToHuman(error) });
             })
             .then(() => {
@@ -44,7 +43,7 @@ const ReinstallServerBox = () => {
     }, []);
 
     return (
-        <TitledGreyBox title={'Reinstall Server'}>
+        <div className='bg-gradient-to-b from-red-500/[0.04] to-red-500/[0.02] border border-red-500/20 rounded-xl shadow-sm'>
             <Dialog.Confirm
                 open={modalVisible}
                 title={'Confirm server reinstallation'}
@@ -56,20 +55,24 @@ const ReinstallServerBox = () => {
                 Your server will be stopped and some files may be deleted or modified during this process, are you sure
                 you wish to continue?
             </Dialog.Confirm>
-            <p className={`text-sm`}>
-                Reinstalling your server will stop it, and then re-run the installation script that initially set it
-                up.&nbsp;
-                <strong className={`font-medium`}>
-                    Some files may be deleted or modified during this process, please back up your data before
-                    continuing.
-                </strong>
-            </p>
-            <div className={`mt-6 text-right`}>
-                <ActionButton variant='danger' onClick={() => setModalVisible(true)}>
-                    Reinstall Server
+            <div className='flex items-center justify-between gap-3 px-5 py-3 min-h-[52px] border-b border-red-500/15'>
+                <h3 className='text-base font-semibold tracking-tight text-red-200'>Danger Zone</h3>
+            </div>
+            <div className='px-5 py-5 flex flex-col sm:flex-row sm:items-center gap-4'>
+                <div className='flex-1 min-w-0'>
+                    <p className='text-sm font-medium text-zinc-100'>Reinstall server</p>
+                    <p className='text-xs text-zinc-400 mt-1 leading-relaxed'>
+                        Stops the server and re-runs the egg&apos;s install script.{' '}
+                        <span className='text-red-300'>
+                            Files may be deleted or overwritten — back up first.
+                        </span>
+                    </p>
+                </div>
+                <ActionButton variant='danger' onClick={() => setModalVisible(true)} className='shrink-0'>
+                    Reinstall server
                 </ActionButton>
             </div>
-        </TitledGreyBox>
+        </div>
     );
 };
 

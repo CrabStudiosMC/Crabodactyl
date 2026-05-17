@@ -1,10 +1,11 @@
+// Modified by Crabodactyl.
 import { Pencil } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { useNavigate } from 'react-router-dom';
 
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
-import { PageListItem } from '@/components/elements/pages/PageList';
+import UserAvatar from '@/components/elements/UserAvatar';
 import RemoveSubuserButton from '@/components/server/users/RemoveSubuserButton';
 
 import { ServerContext } from '@/state/server';
@@ -15,56 +16,63 @@ interface Props {
 }
 
 const UserRow = ({ subuser }: Props) => {
-    const uuid = useStoreState((state) => state.user!.data!.uuid);
+    const currentUserUuid = useStoreState((state) => state.user!.data!.uuid);
     const navigate = useNavigate();
     const serverId = ServerContext.useStoreState((state) => state.server.data!.id);
-
-    const handleEditClick = () => {
-        navigate(`/server/${serverId}/users/${subuser.uuid}/edit`);
-    };
+    const isSelf = subuser.uuid === currentUserUuid;
+    const permissionCount = subuser.permissions.filter((p) => p !== 'websocket.connect').length;
 
     return (
-        <PageListItem>
-            <div className={`w-10 h-10 rounded-full bg-white border-2 border-zinc-800 overflow-hidden hidden md:block`}>
-                <img className={`w-full h-full`} src={`${subuser.image}?s=400`} />
-            </div>
-            <div className={`sm:ml-4 flex-1 overflow-hidden flex flex-col`}>
-                <p className={`truncate text-lg`}>{subuser.email}</p>
-                <p className={`mt-1 md:mt-0 text-xs text-zinc-400 truncate sm:text-left text-center`}>
-                    {subuser.twoFactorEnabled ? 'MFA Enabled' : 'MFA Disabled'}
-                </p>
+        <div className='flex items-center px-4 py-3 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-3'>
+            <UserAvatar username={subuser.username} size={36} shape='rounded' className='shrink-0' />
+
+            <div className='flex-1 min-w-0 pr-3'>
+                <p className='text-sm font-medium text-zinc-100 truncate'>{subuser.username || subuser.email}</p>
+                <p className='text-xs text-zinc-500 truncate'>{subuser.email}</p>
             </div>
 
-            <div className='flex flex-col items-center md:gap-12 gap-4 sm:flex-row'>
-                <div>
-                    <p className={`font-medium text-center`}>
-                        {subuser.permissions.filter((permission) => permission !== 'websocket.connect').length}
-                    </p>
-                    <p className={`text-xs text-zinc-500 uppercase`}>Permissions</p>
-                </div>
-                {subuser.uuid !== uuid && (
-                    <>
-                        <div className='flex align-middle items-center justify-center gap-2'>
-                            <Can action={'user.update'}>
-                                <ActionButton
-                                    variant='secondary'
-                                    size='sm'
-                                    className='flex items-center gap-2'
-                                    onClick={handleEditClick}
-                                    aria-label='Edit subuser'
-                                >
-                                    <Pencil width={22} height={22} fill='currentColor' />
-                                    Edit
-                                </ActionButton>
-                            </Can>
-                            <Can action={'user.delete'}>
-                                <RemoveSubuserButton subuser={subuser} />
-                            </Can>
-                        </div>
-                    </>
+            <div className='hidden sm:flex items-center gap-2 shrink-0 pr-3'>
+                {isSelf && (
+                    <span className='inline-flex items-center text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded border bg-brand/10 border-brand/30 text-brand'>
+                        You
+                    </span>
                 )}
+                <span
+                    className={`inline-flex items-center text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded border ${
+                        subuser.twoFactorEnabled
+                            ? 'bg-green-500/10 border-green-500/20 text-green-300'
+                            : 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
+                    }`}
+                >
+                    {subuser.twoFactorEnabled ? '2FA on' : '2FA off'}
+                </span>
             </div>
-        </PageListItem>
+
+            <div className='hidden md:block w-28 text-right pr-3'>
+                <p className='text-sm font-semibold text-zinc-100'>{permissionCount}</p>
+                <p className='text-[10px] uppercase tracking-wide text-zinc-500'>permissions</p>
+            </div>
+
+            {!isSelf && (
+                <div className='flex items-center gap-2 shrink-0'>
+                    <Can action='user.update'>
+                        <ActionButton
+                            variant='secondary'
+                            size='sm'
+                            onClick={() => navigate(`/server/${serverId}/users/${subuser.uuid}/edit`)}
+                            aria-label='Edit subuser'
+                            className='flex items-center gap-1.5'
+                        >
+                            <Pencil width={14} height={14} fill='currentColor' />
+                            <span className='hidden sm:inline'>Edit</span>
+                        </ActionButton>
+                    </Can>
+                    <Can action='user.delete'>
+                        <RemoveSubuserButton subuser={subuser} />
+                    </Can>
+                </div>
+            )}
+        </div>
     );
 };
 

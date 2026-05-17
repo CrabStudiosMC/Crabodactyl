@@ -1,72 +1,92 @@
 // Modified by Crabodactyl.
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import styled from 'styled-components';
 
-import { bytesToString, ip } from '@/lib/formatters';
+import UptimeDuration from '@/components/server/UptimeDuration';
+
+import { bytesToString, ip, mbToBytes } from '@/lib/formatters';
 
 import { Server } from '@/api/server/getServer';
 import getServerResourceUsage, { ServerPowerState, ServerStats } from '@/api/server/getServerResourceUsage';
 
-// Determines if the current value is in an alarm threshold so we can show it in red rather
-// than the more faded default style.
-const isAlarmState = (current: number, limit: number): boolean => limit > 0 && current / (limit * 1024 * 1024) >= 0.9;
+// === Status presentation =================================================
 
-const StatusIndicatorBox = styled.div<{ $status: ServerPowerState }>`
-    background: #ffffff11;
-    border: 1px solid #ffffff12;
-    transition: all 250ms ease-in-out;
-    padding: 1.75rem 2rem;
-    cursor: pointer;
-    border-radius: 0.75rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: relative;
+type ServerStatusKey = ServerPowerState | 'suspended' | 'unknown';
 
-    &:hover {
-        border: 1px solid #ffffff19;
-        background: #ffffff19;
-        transition-duration: 0ms;
+// Just the dot styling — no chip / label. Hover the dot to read the status.
+const STATUS_DOT: Record<ServerStatusKey, { label: string; dotClass: string; pulse: boolean }> = {
+    running: { label: 'Running', dotClass: 'bg-green-400 shadow-[0_0_8px_rgba(67,199,96,0.7)]', pulse: false },
+    starting: { label: 'Starting', dotClass: 'bg-yellow-400 shadow-[0_0_8px_rgba(234,179,8,0.7)]', pulse: true },
+    stopping: { label: 'Stopping', dotClass: 'bg-yellow-400 shadow-[0_0_8px_rgba(234,179,8,0.7)]', pulse: true },
+    offline: { label: 'Offline', dotClass: 'bg-red-400 shadow-[0_0_8px_rgba(199,67,67,0.7)]', pulse: false },
+    installing: { label: 'Installing', dotClass: 'bg-blue-400 shadow-[0_0_8px_rgba(67,129,199,0.7)]', pulse: true },
+    suspended: { label: 'Suspended', dotClass: 'bg-red-400 shadow-[0_0_8px_rgba(199,67,67,0.7)]', pulse: false },
+    unknown: { label: 'Unknown', dotClass: 'bg-zinc-500', pulse: false },
+};
+
+const StatusDot = ({ status }: { status: ServerStatusKey }) => {
+    const meta = STATUS_DOT[status] ?? STATUS_DOT.unknown;
+    return (
+        <span
+            title={meta.label}
+            aria-label={meta.label}
+            className={`shrink-0 w-2.5 h-2.5 rounded-full ${meta.dotClass} ${meta.pulse ? 'animate-pulse' : ''}`}
+        />
+    );
+};
+
+// === Stats =================================================================
+
+const fillColor = (ratio: number): string => {
+    if (ratio >= 0.9) return '#ef4444';
+    if (ratio >= 0.7) return '#f59e0b';
+    return '#43C760';
+};
+
+const UsageBar = ({ value, max }: { value: number; max: number }) => {
+    if (!max || max <= 0) {
+        return <span className='block h-1 rounded-full bg-[#ffffff08]' />;
     }
+    const ratio = Math.min(1, Math.max(0, value / max));
+    return (
+        <span className='block h-1 rounded-full bg-[#ffffff10] overflow-hidden'>
+            <span
+                className='block h-full rounded-full transition-all duration-500 ease-out'
+                style={{ width: `${Math.round(ratio * 100)}%`, background: fillColor(ratio) }}
+            />
+        </span>
+    );
+};
 
-    & .status-bar {
-        width: 12px;
-        height: 12px;
-        min-width: 12px;
-        min-height: 12px;
-        background-color: #ffffff11;
-        z-index: 20;
-        border-radius: 9999px;
-        transition: all 250ms ease-in-out;
+const Stat = ({
+    label,
+    value,
+    bar,
+    alarm,
+}: {
+    label: string;
+    value: React.ReactNode;
+    bar?: React.ReactNode;
+    alarm?: boolean;
+}) => (
+    <div className='flex flex-col gap-1.5 min-w-[160px]'>
+        <span className='text-[10px] uppercase tracking-wider font-semibold text-zinc-500'>{label}</span>
+        <span className={`text-sm font-semibold tabular-nums ${alarm ? 'text-red-300' : 'text-zinc-100'}`}>{value}</span>
+        {bar}
+    </div>
+);
 
-        box-shadow: ${({ $status }) => {
-            console.log($status);
-            if (!$status || $status === 'offline') {
-                return '0 0 12px 1px #C74343';
-            } else if ($status === 'running') {
-                return '0 0 12px 1px #43C760';
-            } else if ($status === 'installing') {
-                return '0 0 12px 1px #4381c7'; // Blue color for installing
-            } else {
-                return '0 0 12px 1px #c7aa43'; // Default for other statuses
-            }
-        }};
+const StatSkeleton = ({ label }: { label: string }) => (
+    <div className='flex flex-col gap-1.5 min-w-[160px]'>
+        <span className='text-[10px] uppercase tracking-wider font-semibold text-zinc-600'>{label}</span>
+        <span className='inline-block h-3.5 w-14 rounded bg-[#ffffff0a] animate-pulse' />
+        <span className='block h-1 rounded-full bg-[#ffffff08]' />
+    </div>
+);
 
-        background: ${({ $status }) => {
-            if (!$status || $status === 'offline') {
-                return 'linear-gradient(180deg, #C74343 0%, #C74343 100%)';
-            } else if ($status === 'running') {
-                return 'linear-gradient(180deg, #91FFA9 0%, #43C760 100%)';
-            } else if ($status === 'installing') {
-                return 'linear-gradient(180deg, #91c7ff 0%, #4381c7 100%)';
-            } else {
-                return 'linear-gradient(180deg, #c7aa43 0%, #c7aa43 100%)'; // Default for other statuses
-            }
-        }};
-    }
-`;
+// === Main row ==============================================================
 
+const isAlarm = (current: number, max: number): boolean => max > 0 && current / max >= 0.9;
 type Timer = ReturnType<typeof setInterval>;
 
 const ServerRow = ({ server, className }: { server: Server; className?: string }) => {
@@ -89,106 +109,141 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
     }, [stats?.isInstalling, server.status]);
 
     useEffect(() => {
-        // Don't waste a HTTP request if there is nothing important to show to the user because
-        // the server is suspended.
         if (isSuspended) return;
-
         getStats().then(() => {
             interval.current = setInterval(() => getStats(), 30000);
         });
-
         return () => {
             if (interval.current) clearInterval(interval.current);
         };
     }, [isSuspended]);
 
-    const alarms = { cpu: false, memory: false, disk: false };
-    if (stats) {
-        alarms.cpu = server.limits.cpu === 0 ? false : stats.cpuUsagePercent >= server.limits.cpu * 0.9;
-        alarms.memory = isAlarmState(stats.memoryUsageInBytes, server.limits.memory);
-        alarms.disk = server.limits.disk === 0 ? false : isAlarmState(stats.diskUsageInBytes, server.limits.disk);
-    }
+    const memoryLimitBytes = mbToBytes(server.limits.memory);
+    const diskLimitBytes = mbToBytes(server.limits.disk);
 
-    // const diskLimit = server.limits.disk !== 0 ? bytesToString(mbToBytes(server.limits.disk)) : 'Unlimited';
-    // const memoryLimit = server.limits.memory !== 0 ? bytesToString(mbToBytes(server.limits.memory)) : 'Unlimited';
-    // const cpuLimit = server.limits.cpu !== 0 ? server.limits.cpu + ' %' : 'Unlimited';
+    const alarms = {
+        cpu: !!(stats && server.limits.cpu > 0 && stats.cpuUsagePercent >= server.limits.cpu * 0.9),
+        memory: !!(stats && isAlarm(stats.memoryUsageInBytes, memoryLimitBytes)),
+        disk: !!(stats && isAlarm(stats.diskUsageInBytes, diskLimitBytes)),
+    };
+
+    // Choose the status to display in the pill. Server-level flags (suspended,
+    // transferring, restoring) override the daemon stats; otherwise use the
+    // live status from stats; fall back to unknown while loading.
+    const displayStatus: ServerStatusKey = isSuspended
+        ? 'suspended'
+        : server.isTransferring
+          ? 'unknown'
+          : server.status === 'restoring_backup'
+            ? 'unknown'
+            : isInstalling
+              ? 'installing'
+              : stats?.status ?? 'unknown';
+
+    const isRunning = stats?.status === 'running';
+    const primary = server.allocations.find((alloc) => alloc.isDefault);
+    const address = primary ? `${primary.alias || ip(primary.ip)}:${primary.port}` : 'No allocation';
 
     return (
-        <StatusIndicatorBox as={Link} to={`/server/${server.id}`} className={className} $status={stats?.status}>
-            <div className={`flex items-center`}>
-                <div className='flex flex-col'>
-                    <div className='flex items-center gap-2'>
-                        <p className={`text-xl tracking-tight font-bold break-words`}>{server.name}</p>{' '}
-                        <div className={'status-bar'} />
+        <Link
+            to={`/server/${server.id}`}
+            className={`${className ?? ''} group block bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm hover:border-[#ffffff25] hover:from-[#ffffff0c] transition-all duration-150 no-underline`}
+        >
+            <div className='flex flex-col lg:flex-row lg:items-center gap-5 px-5 py-4'>
+                {/* Identity */}
+                <div className='flex-1 min-w-0'>
+                    <div className='flex items-center gap-2.5 min-w-0'>
+                        <StatusDot status={displayStatus} />
+                        <p className='text-base font-semibold text-zinc-100 truncate'>{server.name}</p>
                     </div>
-                    <p className={`text-sm text-[#ffffff66]`}>
-                        {(() => {
-                            const primary = server.allocations.find((alloc) => alloc.isDefault);
-                            if (!primary) return 'No allocation';
-                            return `${primary.alias || ip(primary.ip)}:${primary.port}`;
-                        })()}
+                    <p className='text-xs text-zinc-500 mt-1.5 truncate'>
+                        <span className='font-mono'>{address}</span>
+                        {isRunning && stats && stats.uptime > 0 && (
+                            <>
+                                <span className='mx-2 text-zinc-700'>·</span>
+                                <span>
+                                    up <UptimeDuration uptime={stats.uptime} />
+                                </span>
+                            </>
+                        )}
                     </p>
                 </div>
-            </div>
-            <div
-                style={{
-                    background:
-                        'radial-gradient(124.75% 124.75% at 50.01% -10.55%, rgb(36, 36, 36) 0%, rgb(20, 20, 20) 100%)',
-                }}
-                className={`h-full hidden sm:flex items-center justify-center border-[1px] border-[#ffffff12] shadow-md rounded-lg w-fit whitespace-nowrap px-4 py-2 text-sm gap-4`}
-            >
-                {!stats || isSuspended || isInstalling ? (
-                    isSuspended ? (
-                        <div className={`flex-1 text-center`}>
-                            <span className={`text-red-100 text-xs`}>
-                                {server.status === 'suspended' ? 'Suspended' : 'Connection Error'}
-                            </span>
-                        </div>
-                    ) : server.isTransferring || server.status ? (
-                        <div className={`flex-1 text-center`}>
-                            <span className={`text-zinc-100 text-xs`}>
-                                {server.isTransferring
-                                    ? 'Transferring'
-                                    : server.status === 'installing'
-                                      ? 'Installing'
-                                      : server.status === 'restoring_backup'
-                                        ? 'Restoring Backup'
-                                        : 'Unavailable'}
-                            </span>
+
+                {/* Stats */}
+                <div className='shrink-0'>
+                    {isSuspended ? (
+                        <p className='text-sm text-red-300'>
+                            {server.status === 'suspended' ? 'This server is suspended.' : 'Connection error.'}
+                        </p>
+                    ) : isInstalling || server.isTransferring || server.status === 'restoring_backup' ? (
+                        <p className='text-sm text-zinc-400'>
+                            {server.isTransferring
+                                ? 'Transferring to another node…'
+                                : server.status === 'installing'
+                                  ? 'Installation in progress…'
+                                  : server.status === 'restoring_backup'
+                                    ? 'Restoring backup…'
+                                    : 'Unavailable'}
+                        </p>
+                    ) : !stats ? (
+                        <div className='grid grid-cols-3 gap-6 sm:gap-8'>
+                            <StatSkeleton label='CPU' />
+                            <StatSkeleton label='RAM' />
+                            <StatSkeleton label='Disk' />
                         </div>
                     ) : (
-                        <div className='text-xs opacity-25'>Sit tight!</div>
-                    )
-                ) : (
-                    <Fragment>
-                        <div className={`sm:flex hidden`}>
-                            <div className={`flex justify-center gap-2 w-fit`}>
-                                <p className='text-xs text-zinc-400 font-medium w-fit whitespace-nowrap'>CPU</p>
-                                <p className='text-xs font-bold w-fit whitespace-nowrap'>
-                                    {stats.cpuUsagePercent.toFixed(2)}%
-                                </p>
-                            </div>
+                        <div className='grid grid-cols-3 gap-6 sm:gap-8'>
+                            <Stat
+                                label='CPU'
+                                value={`${stats.cpuUsagePercent.toFixed(1)}%`}
+                                bar={
+                                    server.limits.cpu > 0 ? (
+                                        <UsageBar value={stats.cpuUsagePercent} max={server.limits.cpu} />
+                                    ) : (
+                                        <span className='block h-1 rounded-full bg-[#ffffff08]' />
+                                    )
+                                }
+                                alarm={alarms.cpu}
+                            />
+                            <Stat
+                                label='RAM'
+                                value={
+                                    memoryLimitBytes > 0 ? (
+                                        <>
+                                            {bytesToString(stats.memoryUsageInBytes, 0)}
+                                            <span className='text-zinc-500 font-normal ml-1'>
+                                                / {bytesToString(memoryLimitBytes, 0)}
+                                            </span>
+                                        </>
+                                    ) : (
+                                        bytesToString(stats.memoryUsageInBytes, 0)
+                                    )
+                                }
+                                bar={<UsageBar value={stats.memoryUsageInBytes} max={memoryLimitBytes} />}
+                                alarm={alarms.memory}
+                            />
+                            <Stat
+                                label='Disk'
+                                value={
+                                    diskLimitBytes > 0 ? (
+                                        <>
+                                            {bytesToString(stats.diskUsageInBytes, 0)}
+                                            <span className='text-zinc-500 font-normal ml-1'>
+                                                / {bytesToString(diskLimitBytes, 0)}
+                                            </span>
+                                        </>
+                                    ) : (
+                                        bytesToString(stats.diskUsageInBytes, 0)
+                                    )
+                                }
+                                bar={<UsageBar value={stats.diskUsageInBytes} max={diskLimitBytes} />}
+                                alarm={alarms.disk}
+                            />
                         </div>
-                        <div className={`sm:flex hidden`}>
-                            <div className={`flex justify-center gap-2 w-fit`}>
-                                <p className='text-xs text-zinc-400 font-medium w-fit whitespace-nowrap'>RAM</p>
-                                <p className='text-xs font-bold w-fit whitespace-nowrap'>
-                                    {bytesToString(stats.memoryUsageInBytes, 0)}
-                                </p>
-                            </div>
-                        </div>
-                        <div className={`sm:flex hidden`}>
-                            <div className={`flex justify-center gap-2 w-fit`}>
-                                <p className='text-xs text-zinc-400 font-medium w-fit whitespace-nowrap'>Storage</p>
-                                <p className='text-xs font-bold w-fit whitespace-nowrap'>
-                                    {bytesToString(stats.diskUsageInBytes, 0)}
-                                </p>
-                            </div>
-                        </div>
-                    </Fragment>
-                )}
+                    )}
+                </div>
             </div>
-        </StatusIndicatorBox>
+        </Link>
     );
 };
 

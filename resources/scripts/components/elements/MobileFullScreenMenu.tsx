@@ -8,6 +8,7 @@ import { getServerNavRoutes } from '@/routers/routes';
 
 import Can from '@/components/elements/Can';
 import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
+import { getAvailableLoaders } from '@/components/server/modrinth/eggfeatures';
 
 import { ServerContext } from '@/state/server';
 
@@ -114,14 +115,21 @@ interface ServerMobileNavItemProps {
 }
 
 const ServerMobileNavItem = ({ route, serverId, onClose }: ServerMobileNavItemProps) => {
-    const { icon: Icon, name, path, permission, featureLimit, end } = route;
+    const { icon: Icon, name, path, permission, featureLimit, requiresMinecraft, end } = route;
 
     const featureLimits = ServerContext.useStoreState((state) => state.server.data?.featureLimits);
+    const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures || []);
 
     const isVisible = (): boolean => {
+        if (requiresMinecraft) {
+            const hasMinecraftLoader = getAvailableLoaders(eggFeatures).length > 0;
+            if (!hasMinecraftLoader) return false;
+        }
         if (!featureLimit) return true;
         // Map the Network route's 'network' key onto the underlying 'allocations' limit.
         const key = (featureLimit === 'network' ? 'allocations' : featureLimit) as FeatureLimitKey;
+        // null = unlimited; treat as visible. ?? 0 below would otherwise hide it.
+        if (featureLimits?.[key] === null) return true;
         const limitValue = featureLimits?.[key] ?? 0;
         return limitValue !== 0;
     };

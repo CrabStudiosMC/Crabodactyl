@@ -74,10 +74,16 @@ export const appVersion = data.version;
 export const MODRINTH_CONFIG = {
     apiBaseUrl: 'https://api.modrinth.com/v2',
     frontendUrl: 'https://modrinth.com',
+    // Note: User-Agent is intentionally omitted. Browsers reject any
+    // attempt to set it from JS (it's a forbidden header name), so trying
+    // would just produce a console warning on every request. The browser
+    // sends its own UA automatically. If we ever need to identify the
+    // panel to Modrinth, the request must be proxied via the backend.
+    // appVersion is kept in the signature so callers don't have to change.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     getHeaders(appVersion: string): Record<string, string> {
         return {
             'Content-Type': 'application/json',
-            'User-Agent': `pyrodactyl/${appVersion} (pyrodactyl.dev)`,
             Accept: 'application/json',
         };
     },

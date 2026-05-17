@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { ActivityLog } from '@definitions/user';
 import { TerminalLine } from '@gravity-ui/icons';
 // FIXME: add icons back
@@ -7,6 +8,7 @@ import clsx from 'clsx';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Link } from 'react-router-dom';
 
+import UserAvatar from '@/components/elements/UserAvatar';
 import ActivityLogMetaButton from '@/components/elements/activity/ActivityLogMetaButton';
 
 import { formatObjectToIdentString } from '@/lib/objects';
@@ -27,14 +29,8 @@ const ActivityLogEntry = ({ activity, children }: Props) => {
     return (
         <div className='flex items-center py-2 px-3 border-b border-zinc-800/30 last:border-0 group hover:bg-zinc-800/20 transition-colors duration-150'>
             {/* Compact Avatar */}
-            <div className='flex-shrink-0 w-8 h-8 rounded-full bg-zinc-600 overflow-hidden mr-3'>
-                {actor?.image ? (
-                    <img src={actor.image} alt={actor.username || 'System'} className='w-full h-full object-cover' />
-                ) : (
-                    <div className='w-full h-full flex items-center justify-center text-zinc-300 text-xs font-semibold'>
-                        {(actor?.username || 'S').charAt(0).toUpperCase()}
-                    </div>
-                )}
+            <div className='flex-shrink-0 mr-3'>
+                <UserAvatar username={actor?.username ?? 'System'} size={32} shape='rounded' />
             </div>
 
             {/* Main Content - Compact Layout */}

@@ -1,7 +1,10 @@
 // Modified by Crabodactyl.
 import {
+    ArrowsRotateRight,
     Box,
     BranchesDown,
+    CirclePlayFill,
+    CircleStopFill,
     ClockArrowRotateLeft,
     CloudArrowUpIn,
     Database,
@@ -10,15 +13,16 @@ import {
     House,
     PencilToLine,
     Persons,
-    Power,
     Terminal,
 } from '@gravity-ui/icons';
 import { Command } from 'cmdk';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import isEqual from 'react-fast-compare';
 import { toast } from 'sonner';
 
 import Can from '@/components/elements/Can';
+import { getAvailableLoaders } from '@/components/server/modrinth/eggfeatures';
 
 import { ServerContext } from '@/state/server';
 
@@ -28,9 +32,14 @@ const CommandMenu = () => {
     const [open, setOpen] = useState(false);
     const id = ServerContext.useStoreState((state) => state.server.data?.id);
     const navigate = useNavigate();
-    // controls server power status
     const status = ServerContext.useStoreState((state) => state.status.value);
     const instance = ServerContext.useStoreState((state) => state.socket.instance);
+    const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures || [], isEqual);
+
+    // Mirrors the sidebar's requiresMinecraft visibility rule for the
+    // Plugins & Mods entry — hide it on servers that aren't running a
+    // Minecraft loader.
+    const hasMinecraftLoader = useMemo(() => getAvailableLoaders(eggFeatures).length > 0, [eggFeatures]);
 
     const cmdkPowerAction = (action: string) => {
         if (instance) {
@@ -74,7 +83,6 @@ const CommandMenu = () => {
                 setOpen(false);
             }
         };
-        // Defer so the very click that opened the menu doesn't immediately close it.
         const t = setTimeout(() => document.addEventListener('mousedown', handler), 0);
         return () => {
             clearTimeout(t);
@@ -91,24 +99,25 @@ const CommandMenu = () => {
                 <Command.Group heading='Power controls'>
                     <Can action={'control.start'}>
                         <Command.Item disabled={status !== 'offline'} onSelect={() => cmdkPowerAction('start')}>
-                            <Power fill='currentColor' />
-                            Start Server
+                            <CirclePlayFill fill='currentColor' />
+                            Start server
                         </Command.Item>
                     </Can>
                     <Can action={'control.restart'}>
                         <Command.Item disabled={!status} onSelect={() => cmdkPowerAction('restart')}>
-                            <Power fill='currentColor' />
-                            Restart Server
+                            <ArrowsRotateRight fill='currentColor' />
+                            Restart server
                         </Command.Item>
                     </Can>
-                    <Can action={'control.restart'}>
+                    <Can action={'control.stop'}>
                         <Command.Item disabled={status === 'offline'} onSelect={() => cmdkPowerAction('stop')}>
-                            <Power fill='currentColor' />
-                            Stop Server
+                            <CircleStopFill fill='currentColor' />
+                            Stop server
                         </Command.Item>
                     </Can>
                 </Command.Group>
-                <Command.Group heading='Pages'>
+
+                <Command.Group heading='Navigate'>
                     <Command.Item onSelect={() => cmdkNavigate('')}>
                         <House fill='currentColor' />
                         Home
@@ -131,25 +140,33 @@ const CommandMenu = () => {
                             Backups
                         </Command.Item>
                     </Can>
+                    {hasMinecraftLoader && (
+                        <Can action={['modrinth.download', 'settings.modrinth']} matchAny>
+                            <Command.Item onSelect={() => cmdkNavigate('/mods')}>
+                                <ModrinthLogo />
+                                Plugins &amp; Mods
+                            </Command.Item>
+                        </Can>
+                    )}
                     <Can action={'allocation.*'} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/network')}>
                             <BranchesDown fill='currentColor' />
-                            Networking
+                            Ports
                         </Command.Item>
                     </Can>
-                    <Can action={'user.*'} matchAny>
-                        <Command.Item onSelect={() => cmdkNavigate('/users')}>
-                            <Persons fill='currentColor' />
-                            Users
-                        </Command.Item>
-                    </Can>
-                    <Can action={['startup.*']} matchAny>
+                    <Can action={['startup.read', 'startup.update', 'startup.docker-image']} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/startup')}>
                             <Terminal fill='currentColor' />
                             Startup
                         </Command.Item>
                     </Can>
-                    <Can action={['schedule.*']} matchAny>
+                    <Can action={'startup.software'}>
+                        <Command.Item onSelect={() => cmdkNavigate('/shell')}>
+                            <Box fill='currentColor' />
+                            Software
+                        </Command.Item>
+                    </Can>
+                    <Can action={'schedule.*'} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/schedules')}>
                             <ClockArrowRotateLeft fill='currentColor' />
                             Schedules
@@ -161,22 +178,16 @@ const CommandMenu = () => {
                             Settings
                         </Command.Item>
                     </Can>
-                    <Can action={['activity.*']} matchAny>
+                    <Can action={'user.*'} matchAny>
+                        <Command.Item onSelect={() => cmdkNavigate('/users')}>
+                            <Persons fill='currentColor' />
+                            Users
+                        </Command.Item>
+                    </Can>
+                    <Can action={'activity.*'} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/activity')}>
                             <PencilToLine fill='currentColor' />
                             Activity
-                        </Command.Item>
-                    </Can>
-                    <Can action={['modrinth.*']} matchAny>
-                        <Command.Item onSelect={() => cmdkNavigate('/mods')}>
-                            <ModrinthLogo />
-                            Plugins &amp; Mods
-                        </Command.Item>
-                    </Can>
-                    <Can action={['software.*']} matchAny>
-                        <Command.Item onSelect={() => cmdkNavigate('/shell')}>
-                            <Box fill='currentColor' />
-                            Software
                         </Command.Item>
                     </Can>
                 </Command.Group>

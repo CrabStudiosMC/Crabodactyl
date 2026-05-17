@@ -219,8 +219,21 @@ const ServerRouter = () => {
     // Recompute the highlight position after the DOM has settled — so that
     // collapsing/expanding the sidebar (which hides category headings via
     // display:none and shifts NavLink offsets) is reflected immediately.
+    //
+    // Toggle also triggers the sidebar's 200ms width/padding transition AND
+    // a 320ms staggered entrance animation on each NavLink (pyro-sidebar-in
+    // uses `transform: translateY(-6px) → none`). The first measurement is
+    // taken synchronously, then we re-measure once the staggered animations
+    // have visually settled so any layout shift the browser only commits
+    // mid-transition is picked up.
     useLayoutEffect(() => {
         setTop(calculateTop(location.pathname));
+        const t1 = setTimeout(() => setTop(calculateTop(location.pathname)), 220);
+        const t2 = setTimeout(() => setTop(calculateTop(location.pathname)), 380);
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+        };
     }, [location.pathname, sidebarCollapsed, id]);
 
     const [height, setHeight] = useState('40px');

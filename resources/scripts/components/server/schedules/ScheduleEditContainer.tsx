@@ -246,10 +246,10 @@ const ScheduleEditContainer = () => {
                     </div>
                     <div className='grid grid-cols-1 md:grid-cols-3 gap-6'>
                         <div className='md:col-span-2 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl shadow-sm'>
-                            <div className='flex items-center justify-between gap-3 px-6 py-4 border-b border-[#ffffff08]'>
-                                <h3 className='text-xl font-extrabold tracking-tight text-zinc-100'>Tasks</h3>
+                            <div className='flex items-center justify-between gap-3 px-5 py-2.5 border-b border-[#ffffff08]'>
+                                <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Tasks</h3>
                                 <Can action={'schedule.update'}>
-                                    <ActionButton variant='primary' onClick={() => setShowTaskModal(true)}>
+                                    <ActionButton variant='primary' size='sm' onClick={() => setShowTaskModal(true)}>
                                         New Task
                                     </ActionButton>
                                 </Can>
@@ -257,7 +257,7 @@ const ScheduleEditContainer = () => {
                             {schedule.tasks.length > 0 ? (
                                 <div>
                                     {/* Table header — desktop only */}
-                                    <div className='hidden md:flex items-center px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                                    <div className='hidden md:flex items-center px-4 py-1 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
                                         <div className='w-52 pr-4 flex items-center gap-3'>
                                             {/* phantom matching the row's icon — keeps "Action" label aligned with the action title in each row */}
                                             <div className='w-7 h-7 shrink-0' aria-hidden />
