@@ -1,7 +1,7 @@
 // Modified by Crabodactyl.
 import { ArrowDownToLine, ArrowUpToLine } from '@gravity-ui/icons';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Line } from 'react-chartjs-2';
 
 import ChartBlock from '@/components/server/console/ChartBlock';
@@ -14,6 +14,10 @@ import { hexToRgba } from '@/lib/helpers';
 import { ServerContext } from '@/state/server';
 
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
+
+// Long bouncy easing reused on each chart block. Pulled out of the render path.
+const ANIMATION_TIMING_FUNCTION =
+    'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)';
 
 const StatGraphs = () => {
     const status = ServerContext.useStoreState((state) => state.status.value);
@@ -54,26 +58,30 @@ const StatGraphs = () => {
         }
     }, [status]);
 
-    useWebsocketEvent(SocketEvent.STATS, (data: string) => {
-        let values: any = {};
-        try {
-            values = JSON.parse(data);
-        } catch (e) {
-            return;
-        }
-        cpu.push(values.cpu_absolute);
-        memory.push(Math.floor(values.memory_bytes / 1024 / 1024));
-        if (values?.network) {
-            network.push([
-                previous.current.tx < 0 ? 0 : Math.max(0, values.network.tx_bytes - previous.current.tx),
-                previous.current.rx < 0 ? 0 : Math.max(0, values.network.rx_bytes - previous.current.rx),
-            ]);
-            previous.current = { tx: values.network.tx_bytes, rx: values.network.rx_bytes };
-        }
-    });
+    const onStats = useCallback(
+        (data: string) => {
+            let values: any = {};
+            try {
+                values = JSON.parse(data);
+            } catch (e) {
+                return;
+            }
+            cpu.push(values.cpu_absolute);
+            memory.push(Math.floor(values.memory_bytes / 1024 / 1024));
+            if (values?.network) {
+                network.push([
+                    previous.current.tx < 0 ? 0 : Math.max(0, values.network.tx_bytes - previous.current.tx),
+                    previous.current.rx < 0 ? 0 : Math.max(0, values.network.rx_bytes - previous.current.rx),
+                ]);
+                previous.current = { tx: values.network.tx_bytes, rx: values.network.rx_bytes };
+            }
+        },
+        [cpu, memory, network],
+    );
 
-    const animationTimingFunction =
-        'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)';
+    useWebsocketEvent(SocketEvent.STATS, onStats);
+
+    const animationTimingFunction = ANIMATION_TIMING_FUNCTION;
 
     return (
         <Tooltip.Provider>

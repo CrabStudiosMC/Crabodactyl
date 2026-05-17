@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Pterodactyl\Models\Server;
@@ -35,7 +36,13 @@ class NetworkAllocationController extends ClientApiController
      */
     public function index(GetNetworkRequest $request, Server $server): array
     {
-        return $this->fractal->collection($server->allocations)
+        // Seed the back-relation so AllocationTransformer's is_default check
+        // doesn't trigger a query per allocation (they all belong to $server).
+        $allocations = $server->allocations->each(function (Allocation $allocation) use ($server) {
+            $allocation->setRelation('server', $server);
+        });
+
+        return $this->fractal->collection($allocations)
             ->transformWith($this->getTransformer(AllocationTransformer::class))
             ->toArray();
     }
@@ -59,6 +66,8 @@ class NetworkAllocationController extends ClientApiController
                 ->log();
         }
 
+        $allocation->setRelation('server', $server);
+
         return $this->fractal->item($allocation)
             ->transformWith($this->getTransformer(AllocationTransformer::class))
             ->toArray();
@@ -78,6 +87,10 @@ class NetworkAllocationController extends ClientApiController
             ->subject($allocation)
             ->property('allocation', $allocation->toString())
             ->log();
+
+        // Reflect the just-updated allocation_id so is_default is correct.
+        $server->allocation_id = $allocation->id;
+        $allocation->setRelation('server', $server);
 
         return $this->fractal->item($allocation)
             ->transformWith($this->getTransformer(AllocationTransformer::class))
@@ -106,6 +119,8 @@ class NetworkAllocationController extends ClientApiController
             ->subject($allocation)
             ->property('allocation', $allocation->toString())
             ->log();
+
+        $allocation->setRelation('server', $server);
 
         return $this->fractal->item($allocation)
             ->transformWith($this->getTransformer(AllocationTransformer::class))

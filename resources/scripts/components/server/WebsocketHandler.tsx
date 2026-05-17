@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+// Modified by Crabodactyl.
+import { useEffect, useRef, useState } from 'react';
 
 import Spinner from '@/components/elements/Spinner';
 import FadeTransition from '@/components/elements/transitions/FadeTransition';
@@ -12,7 +13,10 @@ import { Websocket } from '@/plugins/Websocket';
 const reconnectErrors = ['jwt: exp claim is invalid', 'jwt: created too far in past (denylist)'];
 
 function WebsocketHandler() {
-    let updatingToken = false;
+    // Use a ref so the in-flight flag survives re-renders without ever becoming
+    // a stale closure capture. A plain `let` here was reset on every render and
+    // could race when uuid changed mid-fetch.
+    const updatingTokenRef = useRef(false);
     const [error, setError] = useState<'connecting' | string>('');
     const { connected, instance } = ServerContext.useStoreState((state) => state.socket);
     const uuid = ServerContext.useStoreState((state) => state.server.data?.uuid);
@@ -20,16 +24,16 @@ function WebsocketHandler() {
     const { setInstance, setConnectionState } = ServerContext.useStoreActions((actions) => actions.socket);
 
     const updateToken = (uuid: string, socket: Websocket) => {
-        if (updatingToken) {
+        if (updatingTokenRef.current) {
             return;
         }
 
-        updatingToken = true;
+        updatingTokenRef.current = true;
         getWebsocketToken(uuid)
             .then((data) => socket.setToken(data.token, true))
             .catch((error) => console.error(error))
-            .then(() => {
-                updatingToken = false;
+            .finally(() => {
+                updatingTokenRef.current = false;
             });
     };
 

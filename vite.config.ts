@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import react from '@vitejs/plugin-react-swc';
 import * as child from 'child_process';
 import fs from 'fs';
@@ -46,7 +47,9 @@ try {
 
 export default defineConfig({
     build: {
-        assetsInlineLimit: 0,
+        // Inline assets <4 KB as data URIs to drop a handful of HTTP requests
+        // from the critical path (the few SVGs in resources/scripts/assets).
+        assetsInlineLimit: 4096,
         emptyOutDir: true,
 
         // default manifest location is in .vite/manifest.json
@@ -58,12 +61,46 @@ export default defineConfig({
         rollupOptions: {
             input: path.resolve('resources/scripts/index.tsx'),
             output: {
-                // @ts-expect-error It won't fail lol
-                manualChunks(id) {
-                    if (id.includes('node_modules')) {
-                        // @ts-expect-error It won't fail lol
-                        return id.toString().split('node_modules/')[1].split('/')[0].toString();
-                    }
+                manualChunks(id: string) {
+                    if (!id.includes('node_modules')) return undefined;
+
+                    // pnpm rewrites node_modules paths to
+                    //   .../node_modules/.pnpm/<pkg>@<ver>/node_modules/<pkg>/...
+                    // The previous "split on the first node_modules/ and take
+                    // the first segment" strategy returned ".pnpm" for every
+                    // dependency, collapsing the entire vendor graph into one
+                    // ~1MB-gzipped chunk. Take the LAST node_modules/ segment
+                    // (the real package name, scoped or otherwise) instead.
+                    const segments = id.split('node_modules/');
+                    const tail = segments[segments.length - 1] ?? '';
+                    const parts = tail.split('/');
+                    const pkg = parts[0]?.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
+                    if (!pkg) return undefined;
+
+                    // Isolate the heavy libraries into their own chunks so
+                    // routes that don't need them (most of the dashboard)
+                    // don't pay their cost on initial load.
+                    if (pkg.startsWith('@codemirror') || pkg.startsWith('@lezer') || pkg.startsWith('@replit/codemirror'))
+                        return 'vendor-codemirror';
+                    if (pkg.startsWith('@xterm')) return 'vendor-xterm';
+                    if (pkg === 'chart.js' || pkg === 'react-chartjs-2') return 'vendor-chartjs';
+                    if (pkg.startsWith('@radix-ui') || pkg === 'radix-ui') return 'vendor-radix';
+                    if (pkg.startsWith('@headlessui')) return 'vendor-headlessui';
+                    if (pkg === 'motion' || pkg === 'framer-motion') return 'vendor-motion';
+                    if (pkg === 'overlayscrollbars' || pkg === 'overlayscrollbars-react')
+                        return 'vendor-overlayscrollbars';
+                    if (pkg === 'react' || pkg === 'react-dom' || pkg === 'scheduler') return 'vendor-react';
+                    if (pkg === 'react-router' || pkg === 'react-router-dom') return 'vendor-router';
+                    if (pkg === 'easy-peasy' || pkg === 'immer' || pkg === 'redux' || pkg === 'redux-thunk')
+                        return 'vendor-state';
+                    if (pkg === 'formik' || pkg === 'yup') return 'vendor-forms';
+                    if (pkg === 'date-fns' || pkg === '@date-fns/tz') return 'vendor-datefns';
+                    if (pkg === '@gravity-ui/icons') return 'vendor-icons';
+                    if (pkg === 'styled-components') return 'vendor-styled';
+
+                    // Everything else funnels into a single shared vendor chunk
+                    // — better than ~250 tiny per-package chunks under HTTP/1.
+                    return 'vendor';
                 },
             },
         },
@@ -85,7 +122,11 @@ export default defineConfig({
         manifestSRI(),
         million.vite({
             auto: {
-                threshold: 0.01,
+                // Skip optimization on tiny components — the threshold gates
+                // Million's compiler on JSX complexity (0.05 ≈ "meaningful
+                // render cost"). 0.01 wrapped near every component and added
+                // bundle bytes without a perceivable runtime win.
+                threshold: 0.05,
             },
             telemetry: false,
         }),

@@ -5,7 +5,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import debounce from 'debounce';
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import Can from '@/components/elements/Can';
@@ -108,7 +108,8 @@ const FileManagerContainer = () => {
     };
 
     const [searchTerm, setSearchTerm] = useState('');
-    const debouncedSearchTerm = debounce(setSearchTerm, 50);
+    // useMemo so the debounce timer/identity is stable across renders.
+    const debouncedSearchTerm = useMemo(() => debounce(setSearchTerm, 50), []);
 
     const [sortColumn, setSortColumn] = useState<SortColumn>('name');
     const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
@@ -122,8 +123,15 @@ const FileManagerContainer = () => {
         }
     };
 
-    const filesArray = sortFiles(files ?? [], sortColumn, sortDirection).filter((file) =>
-        file.name.toLowerCase().includes(searchTerm.toLowerCase()),
+    // Avoid resorting + refiltering the full directory listing on every render
+    // (e.g. each keystroke in the search input rebuilds it ~once now instead of
+    // on every parent re-render that bubbles through).
+    const filesArray = useMemo(
+        () =>
+            sortFiles(files ?? [], sortColumn, sortDirection).filter((file) =>
+                file.name.toLowerCase().includes(searchTerm.toLowerCase()),
+            ),
+        [files, sortColumn, sortDirection, searchTerm],
     );
 
     // Mirror the currently visible (sorted + filtered) order into the shared

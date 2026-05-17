@@ -1,7 +1,8 @@
+// Modified by Crabodactyl.
 import { AntennaSignal, Calendar, Copy, Database, FolderOpen, Gear, Person, Server, Shield } from '@gravity-ui/icons';
 import { Actions, useStoreActions, useStoreState } from 'easy-peasy';
 import { Form, Formik } from 'formik';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { array, object, string } from 'yup';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
@@ -57,8 +58,13 @@ const UserFormComponent = ({ subuser, onSuccess, onCancel, flashKey, isSubmittin
             return list;
         }
 
-        return list.filter((key) => loggedInPermissions.indexOf(key) >= 0);
+        const allowed = new Set(loggedInPermissions);
+        return list.filter((key) => allowed.has(key));
     }, [isRootAdmin, permissions, loggedInPermissions]);
+
+    // Set-based lookup so each of the ~100 PermissionRow `disabled` props can
+    // resolve in O(1) instead of doing Array.indexOf on every Formik render.
+    const editablePermissionsSet = useMemo(() => new Set(editablePermissions), [editablePermissions]);
 
     const submit = (values: Values) => {
         if (setIsSubmitting) setIsSubmitting(true);
@@ -273,16 +279,16 @@ const UserFormComponent = ({ subuser, onSuccess, onCancel, flashKey, isSubmittin
                                             </div>
 
                                             <div className='grid grid-cols-1 md:grid-cols-2 gap-3'>
-                                                {Object.keys(permissions[key]?.keys ?? {}).map((pkey) => (
-                                                    <PermissionRow
-                                                        key={`permission_${key}.${pkey}`}
-                                                        permission={`${key}.${pkey}`}
-                                                        disabled={
-                                                            !canEditUser ||
-                                                            editablePermissions.indexOf(`${key}.${pkey}`) < 0
-                                                        }
-                                                    />
-                                                ))}
+                                                {Object.keys(permissions[key]?.keys ?? {}).map((pkey) => {
+                                                    const fullKey = `${key}.${pkey}`;
+                                                    return (
+                                                        <PermissionRow
+                                                            key={`permission_${fullKey}`}
+                                                            permission={fullKey}
+                                                            disabled={!canEditUser || !editablePermissionsSet.has(fullKey)}
+                                                        />
+                                                    );
+                                                })}
                                             </div>
                                         </div>
                                     ))}

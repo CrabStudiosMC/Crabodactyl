@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Middleware\Api\Client\Server;
 
 use Illuminate\Http\Request;
@@ -38,8 +39,10 @@ class AuthenticateServerAccess
         // server owner, a subuser, or a root admin. We'll leave it up to the controllers
         // to authenticate more detailed permissions if needed.
         if ($user->id !== $server->owner_id && !$user->root_admin) {
-            // Check for subuser status.
-            if (!$server->subusers->contains('user_id', $user->id)) {
+            // Check for subuser status. Use an exists() query instead of hydrating the
+            // entire subusers collection just to scan for one user id — the latter is
+            // hit on every server-scoped API request.
+            if (!$server->subusers()->where('user_id', $user->id)->exists()) {
                 throw new NotFoundHttpException(trans('exceptions.api.resource_not_found'));
             }
         }

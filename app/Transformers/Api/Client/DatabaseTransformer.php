@@ -34,15 +34,17 @@ class DatabaseTransformer extends BaseClientTransformer
 
     public function transform(Database $model): array
     {
-        $model->loadMissing('host');
+        // Callers are expected to eager-load the host relation; loadMissing here
+        // would fire per-row queries in collection contexts.
+        $host = $model->relationLoaded('host') ? $model->getRelation('host') : $model->host;
 
         return [
             'id' => $this->hashids->encode($model->id),
             'host' => [
-                'address' => $model->getRelation('host')->host,
-                'port' => $model->getRelation('host')->port,
+                'address' => $host->host,
+                'port' => $host->port,
             ],
-            'driver' => $model->getRelation('host')->driver ?: 'mysql',
+            'driver' => $host->driver ?: 'mysql',
             'name' => $model->database,
             'username' => $model->username,
             'connections_from' => $model->remote,

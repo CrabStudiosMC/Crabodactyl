@@ -20,16 +20,12 @@ import ActivityLogContainer from '@/components/dashboard/activity/ActivityLogCon
 import AccountSSHContainer from '@/components/dashboard/ssh/AccountSSHContainer';
 import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import ServerActivityLogContainer from '@/components/server/ServerActivityLogContainer';
-import BackupContainer from '@/components/server/backups/BackupContainer';
 import ServerConsoleContainer from '@/components/server/console/ServerConsoleContainer';
 import DatabasesContainer from '@/components/server/databases/DatabasesContainer';
 import FileManagerContainer from '@/components/server/files/FileManagerContainer';
-import ModrinthContainer from '@/components/server/modrinth/ModrinthContainer';
 import NetworkContainer from '@/components/server/network/NetworkContainer';
 import ScheduleContainer from '@/components/server/schedules/ScheduleContainer';
 import SettingsContainer from '@/components/server/settings/SettingsContainer';
-import ShellContainer from '@/components/server/shell/ShellContainer';
-import StartupContainer from '@/components/server/startup/StartupContainer';
 import CreateUserContainer from '@/components/server/users/CreateUserContainer';
 import EditUserContainer from '@/components/server/users/EditUserContainer';
 import UsersContainer from '@/components/server/users/UsersContainer';
@@ -41,6 +37,12 @@ import UsersContainer from '@/components/server/users/UsersContainer';
 // for the server dashboard when they're only needed for specific instances.
 const FileEditContainer = lazy(() => import('@/components/server/files/FileEditContainer'));
 const ScheduleEditContainer = lazy(() => import('@/components/server/schedules/ScheduleEditContainer'));
+// Heavier screens that aren't typically visited on first page load — pulling
+// them out of the eager bundle shaves them off the initial JS payload.
+const BackupContainer = lazy(() => import('@/components/server/backups/BackupContainer'));
+const ShellContainer = lazy(() => import('@/components/server/shell/ShellContainer'));
+const StartupContainer = lazy(() => import('@/components/server/startup/StartupContainer'));
+const ModrinthContainer = lazy(() => import('@/components/server/modrinth/ModrinthContainer'));
 
 // Icon component type that works with Gravity UI icons
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;

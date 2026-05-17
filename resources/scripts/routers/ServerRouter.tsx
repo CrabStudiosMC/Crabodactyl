@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icon
 import { useStoreState } from 'easy-peasy';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
+import isEqual from 'react-fast-compare';
 import type { RefObject } from 'react';
 import {
     Fragment,
@@ -56,16 +57,24 @@ const ServerRouter = () => {
     const rootAdmin = useStoreState((state) => state.user.data!.rootAdmin);
     const [error, setError] = useState('');
 
-    const id = ServerContext.useStoreState((state) => state.server.data?.id);
-    const uuid = ServerContext.useStoreState((state) => state.server.data?.uuid);
-    const inConflictState = ServerContext.useStoreState((state) => state.server.inConflictState);
-    const serverId = ServerContext.useStoreState((state) => state.server.data?.internalId);
-    const serverName = ServerContext.useStoreState((state) => state.server.data?.name);
+    // Single selector with deep-equal comparator — pulls eight slices in one
+    // shot so a single mutation to server.data only triggers one subscriber
+    // notification instead of eight independent re-render passes.
+    const { id, uuid, inConflictState, serverId, databaseLimit, backupLimit, allocationLimit } =
+        ServerContext.useStoreState(
+            (state) => ({
+                id: state.server.data?.id,
+                uuid: state.server.data?.uuid,
+                inConflictState: state.server.inConflictState,
+                serverId: state.server.data?.internalId,
+                databaseLimit: state.server.data?.featureLimits.databases,
+                backupLimit: state.server.data?.featureLimits.backups,
+                allocationLimit: state.server.data?.featureLimits.allocations,
+            }),
+            isEqual,
+        );
     const getServer = ServerContext.useStoreActions((actions) => actions.server.getServer);
     const clearServerState = ServerContext.useStoreActions((actions) => actions.clearServerState);
-    const databaseLimit = ServerContext.useStoreState((state) => state.server.data?.featureLimits.databases);
-    const backupLimit = ServerContext.useStoreState((state) => state.server.data?.featureLimits.backups);
-    const allocationLimit = ServerContext.useStoreState((state) => state.server.data?.featureLimits.allocations);
 
     // Mobile menu state
     const [isMobileMenuVisible, setMobileMenuVisible] = useState(false);

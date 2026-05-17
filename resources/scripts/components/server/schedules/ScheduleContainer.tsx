@@ -30,6 +30,7 @@ function ScheduleContainer() {
 
     useEffect(() => {
         clearFlashes('schedules');
+        setLoading(true);
 
         getServerSchedules(uuid)
             .then((schedules) => setSchedules(schedules))
@@ -38,7 +39,7 @@ function ScheduleContainer() {
                 console.error(error);
             })
             .then(() => setLoading(false));
-    }, []);
+    }, [uuid]);
 
     return (
         <ServerContentBlock title={'Schedules'}>

@@ -64,9 +64,12 @@ const Console = () => {
             }),
         [],
     );
-    const fitAddon = new FitAddon();
-    const searchAddon = new SearchAddon();
-    const webLinksAddon = new WebLinksAddon();
+    // Memoize addons so the load-addon effect doesn't re-attach new instances
+    // every render, and so the resize handler always references the same
+    // FitAddon as the terminal it's calling fit() on.
+    const fitAddon = useMemo(() => new FitAddon(), []);
+    const searchAddon = useMemo(() => new SearchAddon(), []);
+    const webLinksAddon = useMemo(() => new WebLinksAddon(), []);
     const { connected, instance } = ServerContext.useStoreState((state) => state.socket);
     const [canSendCommands] = usePermissions(['control.console']);
     const serverId = ServerContext.useStoreState((state) => state.server.data!.id);
@@ -150,17 +153,20 @@ const Console = () => {
         }
     }, [terminal, connected]);
 
-    useEventListener(
-        'resize',
-        debounce(() => {
-            if (terminal.element) {
-                // Update font size based on window width
-                const newFontSize = window.innerWidth < 640 ? 11 : 12;
-                terminal.options.fontSize = newFontSize;
-                fitAddon.fit();
-            }
-        }, 100),
+    const handleResize = useMemo(
+        () =>
+            debounce(() => {
+                if (terminal.element) {
+                    // Update font size based on window width
+                    const newFontSize = window.innerWidth < 640 ? 11 : 12;
+                    terminal.options.fontSize = newFontSize;
+                    fitAddon.fit();
+                }
+            }, 100),
+        [terminal, fitAddon],
     );
+
+    useEventListener('resize', handleResize);
 
     useEffect(() => {
         const listeners: Record<string, (s: string) => void> = {

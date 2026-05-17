@@ -113,11 +113,18 @@ class ServerTransformer extends BaseClientTransformer
             }
             $primary = clone $server->allocation;
             $primary->notes = null;
+            $primary->setRelation('server', $server);
 
             return $this->collection([$primary], $transformer, Allocation::RESOURCE_NAME);
         }
 
-        return $this->collection($server->allocations, $transformer, Allocation::RESOURCE_NAME);
+        // Seed the back-relation so AllocationTransformer can resolve is_default
+        // without a query per allocation.
+        $allocations = $server->allocations->each(function (Allocation $allocation) use ($server) {
+            $allocation->setRelation('server', $server);
+        });
+
+        return $this->collection($allocations, $transformer, Allocation::RESOURCE_NAME);
     }
 
     /**
