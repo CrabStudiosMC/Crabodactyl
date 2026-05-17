@@ -109,7 +109,7 @@ const NetworkContainer = () => {
                 >
                     {/* Table header — desktop only */}
                     <div className='hidden md:flex items-center px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
-                        <div className='w-64 pr-6'>Address</div>
+                        <div className='w-128 pr-6'>Address</div>
                         <div className='flex-1 pr-6 pl-2'>Notes</div>
                         <div className='w-48 text-right' aria-hidden />
                     </div>

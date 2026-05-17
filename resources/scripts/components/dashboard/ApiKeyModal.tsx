@@ -64,7 +64,7 @@ const ApiKeyModal = ({ apiKey }: Props) => {
 
             <div className='flex justify-end'>
                 <ActionButton type='button' onClick={() => dismiss()} variant='secondary'>
-                    I've saved it
+                    I&apos;ve saved it
                 </ActionButton>
             </div>
         </div>

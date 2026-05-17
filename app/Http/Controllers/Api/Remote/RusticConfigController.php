@@ -1,7 +1,9 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Remote;
 
+use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -24,6 +26,20 @@ class RusticConfigController extends Controller
             return response()->json(['error' => 'Invalid backup type'], 400);
         }
 
+        // Only advertise a rustic repo for this server if the server's node is
+        // currently configured for this adapter, or if the server still owns
+        // backups created with it (legacy snapshots after a node switch).
+        // The daemon's integrity check opens every repo with a non-empty
+        // RepositoryPath, so returning an empty payload here is what stops it
+        // from checking adapters this server doesn't actually use.
+        if (!$this->serverUsesRusticAdapter($server, $type)) {
+            return response()->json([
+                'backup_type' => $type,
+                'repository_password' => '',
+                'repository_path' => '',
+            ]);
+        }
+
         $config = [
             'backup_type' => $type,
             'repository_password' => $this->getRepositoryPassword($server),
@@ -39,6 +55,22 @@ class RusticConfigController extends Controller
         }
 
         return response()->json($config);
+    }
+
+    /**
+     * Determine whether the server actually uses the rustic adapter of the
+     * given short type ('local' | 's3'), either because its node is set to
+     * that adapter or because it owns at least one backup created with it.
+     */
+    private function serverUsesRusticAdapter(Server $server, string $type): bool
+    {
+        $disk = $type === 'local' ? Backup::ADAPTER_RUSTIC_LOCAL : Backup::ADAPTER_RUSTIC_S3;
+
+        if (($server->node->backupDisk ?? null) === $disk) {
+            return true;
+        }
+
+        return $server->backups()->where('disk', $disk)->exists();
     }
 
     /**

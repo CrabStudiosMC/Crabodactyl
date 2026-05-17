@@ -81,7 +81,7 @@ const AllocationRow = ({ allocation }: Props) => {
         <>
             <div className='flex flex-col md:flex-row md:items-center px-4 py-2.5 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-2 md:gap-0'>
                 {/* Address */}
-                <div className='md:w-64 md:pr-6 min-w-0 flex items-center gap-3 shrink-0'>
+                <div className='md:w-128 md:pr-6 min-w-0 flex items-center gap-3 shrink-0'>
                     <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
                         <AntennaSignal width={14} height={14} fill='currentColor' className='text-zinc-400' />
                     </div>

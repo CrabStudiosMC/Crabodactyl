@@ -450,7 +450,17 @@ const BackupContainer = () => {
                 </Modal>
             )}
 
-            {backups.length === 0 ? (
+            {/* While the first SWR fetch is in flight, backups is [] but we
+                don't yet know if that's the real state or just "haven't
+                loaded yet" — rendering the empty state immediately would
+                flash "No backups found" for a frame on every server that
+                actually has backups. Show a spinner in that window
+                instead. */}
+            {isValidating && backups.length === 0 ? (
+                <div className='flex items-center justify-center min-h-[60vh] py-12 px-4'>
+                    <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                </div>
+            ) : backups.length === 0 ? (
                 <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>
                     <div className='text-center'>
                         <div className='w-16 h-16 mx-auto mb-4 rounded-full bg-[#ffffff11] flex items-center justify-center'>

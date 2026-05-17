@@ -77,26 +77,31 @@ export default defineConfig({
                     const pkg = parts[0]?.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
                     if (!pkg) return undefined;
 
-                    // Isolate the heavy libraries into their own chunks so
-                    // routes that don't need them (most of the dashboard)
-                    // don't pay their cost on initial load.
+                    // ONLY split out genuinely leaf-shaped libraries — ones
+                    // that nothing else in our vendor graph depends on. If
+                    // a UI library both imports React and is imported back
+                    // by another React-using lib in the catch-all, the
+                    // resulting cross-chunk cycle leaves React's exports
+                    // undefined when the dependent chunk evaluates, which
+                    // bombs every page with
+                    // "Cannot read properties of undefined (reading 'useLayoutEffect')".
+                    // ES modules tolerate intra-chunk cycles via hoisting
+                    // but not cross-chunk ones — so radix / headlessui /
+                    // motion / overlayscrollbars / react-router / styled /
+                    // formik / easy-peasy and React itself all stay in the
+                    // catch-all vendor chunk to keep their cycles internal.
+                    //
+                    // The libs below are safe to split because they're
+                    // pure leaves (codemirror, xterm, chartjs, icons,
+                    // date-fns) AND most of them are only imported by
+                    // lazy-loaded routes, so isolating them keeps initial
+                    // bundle size down.
                     if (pkg.startsWith('@codemirror') || pkg.startsWith('@lezer') || pkg.startsWith('@replit/codemirror'))
                         return 'vendor-codemirror';
                     if (pkg.startsWith('@xterm')) return 'vendor-xterm';
                     if (pkg === 'chart.js' || pkg === 'react-chartjs-2') return 'vendor-chartjs';
-                    if (pkg.startsWith('@radix-ui') || pkg === 'radix-ui') return 'vendor-radix';
-                    if (pkg.startsWith('@headlessui')) return 'vendor-headlessui';
-                    if (pkg === 'motion' || pkg === 'framer-motion') return 'vendor-motion';
-                    if (pkg === 'overlayscrollbars' || pkg === 'overlayscrollbars-react')
-                        return 'vendor-overlayscrollbars';
-                    if (pkg === 'react' || pkg === 'react-dom' || pkg === 'scheduler') return 'vendor-react';
-                    if (pkg === 'react-router' || pkg === 'react-router-dom') return 'vendor-router';
-                    if (pkg === 'easy-peasy' || pkg === 'immer' || pkg === 'redux' || pkg === 'redux-thunk')
-                        return 'vendor-state';
-                    if (pkg === 'formik' || pkg === 'yup') return 'vendor-forms';
                     if (pkg === 'date-fns' || pkg === '@date-fns/tz') return 'vendor-datefns';
                     if (pkg === '@gravity-ui/icons') return 'vendor-icons';
-                    if (pkg === 'styled-components') return 'vendor-styled';
 
                     // Everything else funnels into a single shared vendor chunk
                     // — better than ~250 tiny per-package chunks under HTTP/1.
