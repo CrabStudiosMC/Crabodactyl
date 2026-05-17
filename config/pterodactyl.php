@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 return [
     /*
     |--------------------------------------------------------------------------
@@ -39,7 +40,7 @@ return [
         '2fa_required' => env('APP_2FA_REQUIRED', 0),
         '2fa' => [
             'bytes' => 32,
-            'window' => env('APP_2FA_WINDOW', 4),
+            'window' => env('APP_2FA_WINDOW', 1),
             'verify_newer' => true,
         ],
     ],

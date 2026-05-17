@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { useStoreState } from 'easy-peasy';
 import type { FormikHelpers } from 'formik';
 import { Formik } from 'formik';
@@ -20,6 +21,20 @@ import useFlash from '@/plugins/useFlash';
 interface Values {
     user: string;
     password: string;
+}
+
+// Reject cross-origin `intended` redirects so a poisoned login flow can't bounce users to attacker.com.
+function safeIntendedPath(intended: string | undefined | null): string {
+    if (!intended) return '/';
+    try {
+        const target = new URL(intended, window.location.origin);
+        if (target.origin === window.location.origin) {
+            return target.pathname + target.search + target.hash;
+        }
+    } catch {
+        /* fall through */
+    }
+    return '/';
 }
 
 function LoginContainer() {
@@ -60,7 +75,7 @@ function LoginContainer() {
         login(loginData)
             .then((response) => {
                 if (response.complete) {
-                    window.location.href = response.intended || '/';
+                    window.location.href = safeIntendedPath(response.intended);
                     return;
                 }
                 navigate('/auth/login/checkpoint', { state: { token: response.confirmationToken } });

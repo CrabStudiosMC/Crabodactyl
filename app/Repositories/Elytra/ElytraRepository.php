@@ -55,7 +55,7 @@ class ElytraRepository
         Assert::isInstanceOf($this->node, Node::class);
 
         return new Client([
-            'verify' => $this->app->environment('production'),
+            'verify' => true,
             'base_uri' => $this->node->getConnectionAddress(),
             'timeout' => config('pterodactyl.guzzle.timeout'),
             'connect_timeout' => config('pterodactyl.guzzle.connect_timeout'),

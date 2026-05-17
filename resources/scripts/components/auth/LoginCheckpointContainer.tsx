@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import type { ActionCreator } from 'easy-peasy';
 import { useFormikContext, withFormik } from 'formik';
 import { useState } from 'react';
@@ -20,6 +21,20 @@ import Logo from '../elements/PyroLogo';
 interface Values {
     code: string;
     recoveryCode: '';
+}
+
+// Reject cross-origin `intended` redirects so a poisoned login flow can't bounce users to attacker.com.
+function safeIntendedPath(intended: string | undefined | null): string {
+    if (!intended) return '/';
+    try {
+        const target = new URL(intended, window.location.origin);
+        if (target.origin === window.location.origin) {
+            return target.pathname + target.search + target.hash;
+        }
+    } catch {
+        /* fall through */
+    }
+    return '/';
 }
 
 type OwnProps = RouteProps;
@@ -111,7 +126,7 @@ const EnhancedForm = withFormik<Props & { location: Location }, Values>({
         loginCheckpoint(location.state?.token || '', code, recoveryCode)
             .then((response) => {
                 if (response.complete) {
-                    window.location = response.intended || '/';
+                    window.location.href = safeIntendedPath(response.intended);
                     return;
                 }
 

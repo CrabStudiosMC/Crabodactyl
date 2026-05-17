@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Users;
 
 use Carbon\Carbon;
@@ -57,7 +58,7 @@ class ToggleTwoFactorService
             if ((!$toggleState && !$user->use_totp) || $toggleState) {
                 $inserts = [];
                 for ($i = 0; $i < 10; ++$i) {
-                    $token = Str::random(10);
+                    $token = Str::random(24);
 
                     $inserts[] = [
                         'user_id' => $user->id,

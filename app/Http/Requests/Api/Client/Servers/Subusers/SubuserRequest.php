@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Subusers;
 
 use Illuminate\Http\Request;
@@ -32,9 +33,10 @@ abstract class SubuserRequest extends ClientApiRequest
             }
         }
 
-        // If this is a POST request, validate that the user can even assign the permissions they
-        // have selected to assign.
-        if ($this->method() === Request::METHOD_POST && $this->has('permissions')) {
+        // For any request that can modify the permission set, validate that the user can
+        // even assign the permissions they have selected to assign.
+        if (in_array($this->method(), [Request::METHOD_POST, Request::METHOD_PUT, Request::METHOD_PATCH], true)
+            && $this->has('permissions')) {
             $this->validatePermissionsCanBeAssigned(
                 $this->input('permissions') ?? []
             );

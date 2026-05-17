@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { useEffect, useRef, useState } from 'react';
 
 import CaptchaManager from '@/lib/captcha';
@@ -69,7 +70,7 @@ export default function Captcha({
 
             // Clear the container
             if (containerRef.current) {
-                containerRef.current.innerHTML = '';
+                containerRef.current.replaceChildren();
             }
 
             setIsLoading(true);

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Illuminate\Support\Str;
@@ -185,7 +186,7 @@ class ApiKey extends Model
     $identifier = substr($token, 0, self::IDENTIFIER_LENGTH);
 
     $model = static::where('identifier', $identifier)->first();
-    if (!is_null($model) && decrypt($model->token) === substr($token, strlen($identifier))) {
+    if (!is_null($model) && hash_equals(decrypt($model->token), substr($token, strlen($identifier)))) {
       return $model;
     }
 
