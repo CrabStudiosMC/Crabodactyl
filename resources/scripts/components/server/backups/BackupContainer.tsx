@@ -271,7 +271,10 @@ const BackupContainer = () => {
             setBulkDeleteConfirm('');
             clearSelection();
 
-            await refresh();
+            // Don't refresh() here — see the note in BackupContextMenu.doDeletion.
+            // The Elytra completion events arrive per-backup over the WS and the
+            // handler in this file optimistically removes each row. Refreshing
+            // races with those updates and can revive deleted rows.
         } catch (error) {
             const message = httpErrorToHuman(error) || 'Failed to delete backups';
             for (const id of selectedUuids) {
@@ -745,15 +748,25 @@ const BackupContainerWrapper = () => {
                 if (isDeletionOperation) {
                     completeDelete(backup_uuid);
 
-                    // Optimistic update then revalidate so emptied pages refill.
-                    mutate((currentData) => {
-                        if (!currentData) return currentData;
-                        return {
-                            ...currentData,
-                            items: currentData.items.filter((b) => b.uuid !== backup_uuid),
-                            backupCount: Math.max(0, (currentData.backupCount || 0) - 1),
-                        };
-                    });
+                    // Optimistic update WITHOUT revalidation. The default mutate()
+                    // queues a refetch, which races with the panel's processing
+                    // of Elytra's HTTP completion callback — for the last backup
+                    // in a bulk-delete the callback often arrives after the
+                    // refetch, so the API still returns the row and overwrites
+                    // the optimistic delete (the "ghost row" bug).
+                    // SWR's background revalidation (focus/reconnect) keeps the
+                    // cache eventually consistent.
+                    mutate(
+                        (currentData) => {
+                            if (!currentData) return currentData;
+                            return {
+                                ...currentData,
+                                items: currentData.items.filter((b) => b.uuid !== backup_uuid),
+                                backupCount: Math.max(0, (currentData.backupCount || 0) - 1),
+                            };
+                        },
+                        { revalidate: false },
+                    );
 
                     // Remove from live progress immediately
                     setLiveProgress((prev) => {

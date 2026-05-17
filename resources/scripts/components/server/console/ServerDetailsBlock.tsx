@@ -27,9 +27,12 @@ type Stats = Record<'memory' | 'cpu' | 'disk' | 'uptime' | 'rx' | 'tx', number>;
 //     return undefined;
 // };
 
-// @ts-expect-error - Unused parameter in component definition
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const Limit = ({ limit, children }: { limit: string | null; children: React.ReactNode }) => <>{children}</>;
+const Limit = ({ limit, children }: { limit: string | null; children: React.ReactNode }) => (
+    <>
+        {children}
+        {limit && <span className='ml-1 text-zinc-500 text-sm font-normal'>/ {limit}</span>}
+    </>
+);
 
 const ServerDetailsBlock = ({ className }: { className?: string }) => {
     const [stats, setStats] = useState<Stats>({ memory: 0, cpu: 0, disk: 0, uptime: 0, tx: 0, rx: 0 });

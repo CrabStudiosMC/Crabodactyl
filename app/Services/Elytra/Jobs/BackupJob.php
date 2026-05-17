@@ -11,6 +11,8 @@ use Pterodactyl\Models\Permission;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Pterodactyl\Contracts\Elytra\Job;
+use Pterodactyl\Models\ScheduleRun;
+use Pterodactyl\Services\Schedules\ScheduleRunService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\ServerStateService;
 use Pterodactyl\Services\Backups\DownloadLinkService;
@@ -52,6 +54,7 @@ class BackupJob implements Job
                 'name' => 'nullable|string|max:255',
                 'is_automatic' => 'nullable|boolean',
                 'is_locked' => 'nullable|boolean',
+                'schedule_run_id' => 'nullable|integer',
             ],
             'delete' => [
                 'operation' => 'required|string|in:delete',
@@ -358,6 +361,26 @@ class BackupJob implements Job
                 'error' => $statusData['error_message'] ?? 'Unknown error',
                 'job_id' => $job->id,
             ]);
+        }
+
+        $scheduleRunId = $jobData['schedule_run_id'] ?? null;
+        if ($scheduleRunId === null) {
+            return;
+        }
+
+        $runService = app(ScheduleRunService::class);
+        $run = ScheduleRun::find($scheduleRunId);
+        if ($run === null) {
+            return;
+        }
+
+        if ($statusData['successful'] ?? false) {
+            $runService->finalizeIfReady($scheduleRunId);
+        } else {
+            $runService->markFailed(
+                $run,
+                $this->sanitizeBackupError($statusData['error_message'] ?? 'Backup failed'),
+            );
         }
     }
 

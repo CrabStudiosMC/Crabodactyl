@@ -1,11 +1,13 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Services\Schedules;
 
 use Exception;
 use Carbon\CarbonImmutable;
 use Pterodactyl\Models\Task;
 use Pterodactyl\Models\Schedule;
+use Pterodactyl\Models\ScheduleRun;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Pterodactyl\Jobs\Schedule\RunTaskJob;
@@ -49,7 +51,7 @@ class ProcessScheduleServiceTest extends IntegrationTestCase
 
         $this->getService()->handle($schedule);
 
-        $this->assertDatabaseMissing('schedules', ['id' => $schedule->id, 'is_processing' => true]);
+        $this->assertDatabaseMissing('schedule_runs', ['schedule_id' => $schedule->id, 'status' => ScheduleRun::STATUS_RUNNING]);
         $this->assertDatabaseMissing('tasks', ['id' => $task->id, 'is_queued' => true]);
     }
 
@@ -80,7 +82,7 @@ class ProcessScheduleServiceTest extends IntegrationTestCase
             return true;
         });
 
-        $this->assertDatabaseHas('schedules', ['id' => $schedule->id, 'is_processing' => true]);
+        $this->assertDatabaseHas('schedule_runs', ['schedule_id' => $schedule->id, 'status' => ScheduleRun::STATUS_RUNNING]);
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'is_queued' => true]);
     }
 
@@ -109,7 +111,7 @@ class ProcessScheduleServiceTest extends IntegrationTestCase
             return $task->id === $job->task->id;
         });
 
-        $this->assertDatabaseHas('schedules', ['id' => $schedule->id, 'is_processing' => true]);
+        $this->assertDatabaseHas('schedule_runs', ['schedule_id' => $schedule->id, 'status' => ScheduleRun::STATUS_RUNNING]);
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'is_queued' => true]);
         $this->assertDatabaseHas('tasks', ['id' => $task2->id, 'is_queued' => false]);
         $this->assertDatabaseHas('tasks', ['id' => $task3->id, 'is_queued' => false]);
@@ -138,10 +140,9 @@ class ProcessScheduleServiceTest extends IntegrationTestCase
 
         $this->getService()->handle($schedule, true);
 
-        $this->assertDatabaseHas('schedules', [
-            'id' => $schedule->id,
-            'is_processing' => false,
-            'last_run_at' => CarbonImmutable::now()->toAtomString(),
+        $this->assertDatabaseHas('schedule_runs', [
+            'schedule_id' => $schedule->id,
+            'status' => ScheduleRun::STATUS_FAILED,
         ]);
 
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'is_queued' => false]);

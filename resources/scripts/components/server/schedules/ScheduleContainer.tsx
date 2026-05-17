@@ -8,6 +8,7 @@ import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import EditScheduleModal from '@/components/server/schedules/EditScheduleModal';
+import ImportScheduleModal from '@/components/server/schedules/ImportScheduleModal';
 import ScheduleRow from '@/components/server/schedules/ScheduleRow';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -22,6 +23,7 @@ function ScheduleContainer() {
     const { clearFlashes, addError } = useFlash();
     const [loading, setLoading] = useState(true);
     const [visible, setVisible] = useState(false);
+    const [importVisible, setImportVisible] = useState(false);
 
     const schedules = ServerContext.useStoreState((state) => state.schedules.data);
     const setSchedules = ServerContext.useStoreActions((actions) => actions.schedules.setSchedules);
@@ -46,9 +48,14 @@ function ScheduleContainer() {
                 title={'Schedules'}
                 titleChildren={
                     <Can action={'schedule.create'}>
-                        <ActionButton variant='primary' onClick={() => setVisible(true)}>
-                            New Schedule
-                        </ActionButton>
+                        <div className='flex items-center gap-2'>
+                            <ActionButton variant='secondary' onClick={() => setImportVisible(true)}>
+                                Import
+                            </ActionButton>
+                            <ActionButton variant='primary' onClick={() => setVisible(true)}>
+                                New Schedule
+                            </ActionButton>
+                        </div>
                     </Can>
                 }
             >
@@ -59,6 +66,11 @@ function ScheduleContainer() {
             </MainPageHeader>
             <Can action={'schedule.create'}>
                 <EditScheduleModal visible={visible} onModalDismissed={() => setVisible(false)} />
+                <ImportScheduleModal
+                    visible={importVisible}
+                    onDismissed={() => setImportVisible(false)}
+                    uuid={uuid}
+                />
             </Can>
             {!schedules.length && loading ? null : schedules.length === 0 ? (
                 <div className='flex flex-col items-center justify-center py-12 px-4'>
@@ -85,9 +97,10 @@ function ScheduleContainer() {
                 >
                     {/* Table header — desktop only */}
                     <div className='hidden md:flex items-center px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
-                        <div className='flex-1 pr-6'>Name</div>
-                        <div className='w-48 pr-6'>Schedule</div>
-                        <div className='w-44 pr-6 hidden lg:block text-right'>Next run</div>
+                        <div className='flex-1 pr-4'>Name</div>
+                        <div className='w-44 pr-4 text-right'>Schedule</div>
+                        <div className='w-40 pr-4 hidden lg:block text-right'>Last run</div>
+                        <div className='w-40 pr-4 hidden lg:block text-right'>Next run</div>
                         <div className='w-24 text-right'>Status</div>
                     </div>
                     {schedules.map((schedule) => (

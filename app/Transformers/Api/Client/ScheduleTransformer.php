@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Transformers\Api\Client;
 
 use Pterodactyl\Models\Task;
@@ -22,6 +23,9 @@ class ScheduleTransformer extends BaseClientTransformer
      */
     public function transform(Schedule $model): array
     {
+        $active = $model->activeRun();
+        $last = $model->lastRun();
+
         return [
             'id' => $model->id,
             'name' => $model->name,
@@ -33,12 +37,23 @@ class ScheduleTransformer extends BaseClientTransformer
                 'minute' => $model->cron_minute,
             ],
             'is_active' => $model->is_active,
-            'is_processing' => $model->is_processing,
             'only_when_online' => $model->only_when_online,
             'last_run_at' => $model->last_run_at?->toAtomString(),
             'next_run_at' => $model->next_run_at?->toAtomString(),
             'created_at' => $model->created_at->toAtomString(),
             'updated_at' => $model->updated_at->toAtomString(),
+            'active_run' => $active ? [
+                'id' => $active->id,
+                'started_at' => $active->started_at?->toAtomString(),
+            ] : null,
+            'last_run' => $last ? [
+                'id' => $last->id,
+                'status' => $last->status,
+                'trigger' => $last->trigger,
+                'started_at' => $last->started_at?->toAtomString(),
+                'finished_at' => $last->finished_at?->toAtomString(),
+                'error_message' => $last->error_message,
+            ] : null,
         ];
     }
 

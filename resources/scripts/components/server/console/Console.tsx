@@ -45,6 +45,7 @@ const theme = {
 const terminalProps: ITerminalOptions = {
     disableStdin: true,
     cursorStyle: 'underline',
+    cursorInactiveStyle: 'none',
     allowTransparency: true,
     fontSize: window.innerWidth < 640 ? 11 : 12,
     fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", Menlo, monospace',

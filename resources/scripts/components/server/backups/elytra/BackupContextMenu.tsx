@@ -95,10 +95,12 @@ const BackupContextMenu = ({ backup }: Props) => {
             setModal('');
             setDeleteConfirm('');
 
-            // Don't fire success here — the loading toast keeps spinning
-            // until the websocket completion event flips it to success
-            // via the tracker.
-            await refresh();
+            // Don't refresh() here — the panel HTTP returns immediately after
+            // queuing the Elytra job, before the backup row is actually deleted.
+            // The websocket completion handler in BackupContainer does an
+            // optimistic mutate() to remove the row; refreshing here races with
+            // that and can revive the row if Elytra finishes faster than the
+            // refetch round-trip. The toast also updates via the WS tracker.
         } catch (error) {
             // HTTP rejected — surface error and clear the tracker so the
             // websocket handler doesn't try to claim this toast later.

@@ -3,100 +3,72 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Services\Schedules;
 
-use Exception;
 use Pterodactyl\Models\Schedule;
+use Pterodactyl\Models\ScheduleRun;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Pterodactyl\Jobs\Schedule\RunTaskJob;
-use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Exceptions\DisplayException;
 use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 
 class ProcessScheduleService
 {
-  /**
-   * ProcessScheduleService constructor.
-   */
-  public function __construct(private ConnectionInterface $connection, private Dispatcher $dispatcher, private DaemonServerRepository $serverRepository)
-  {
-  }
-
-  /**
-   * Process a schedule and push the first task onto the queue worker.
-   *
-   * @throws \Throwable
-   */
-  public function handle(Schedule $schedule, bool $now = false): void
-  {
-    /** @var \Pterodactyl\Models\Task $task */
-    $task = $schedule->tasks()->orderBy('sequence_id')->first();
-
-    if (is_null($task)) {
-      throw new DisplayException('Cannot process schedule for task execution: no tasks are registered.');
+    public function __construct(
+        private Dispatcher $dispatcher,
+        private DaemonServerRepository $serverRepository,
+        private ScheduleRunService $runService,
+    ) {
     }
 
-    $claimed = false;
-    $this->connection->transaction(function () use ($schedule, $task, &$claimed) {
-      $affectedRows = Schedule::where('id', $schedule->id)
-        ->where('is_processing', false)
-        ->update([
-          'is_processing' => true,
-          'next_run_at' => $schedule->getNextRunDate(),
-        ]);
-
-      if ($affectedRows === 0) {
-        return;
-      }
-
-      $claimed = true;
-      $task->update(['is_queued' => true]);
-    });
-
-    if (!$claimed) {
-      return;
-    }
-
-    $job = new RunTaskJob($task, $now);
-    if ($schedule->only_when_online) {
-      // Check that the server is currently in a starting or running state before executing
-      // this schedule if this option has been set.
-      try {
-        $details = $this->serverRepository->setServer($schedule->server)->getDetails();
-        $state = $details['state'] ?? 'offline';
-        // If the server is stopping or offline just do nothing with this task.
-        if (in_array($state, ['offline', 'stopping'])) {
-          $job->failed();
-
-          return;
+    /**
+     * @throws \Throwable
+     */
+    public function handle(Schedule $schedule, bool $now = false): void
+    {
+        $task = $schedule->tasks()->orderBy('sequence_id')->first();
+        if (is_null($task)) {
+            throw new DisplayException('Cannot process schedule for task execution: no tasks are registered.');
         }
-      } catch (\Exception $exception) {
-        if (!$exception instanceof DaemonConnectionException) {
-          // If we encountered some exception during this process that wasn't just an
-          // issue connecting to Wings run the failed sequence for a job. Otherwise we
-          // can just quietly mark the task as completed without actually running anything.
-          $job->failed($exception);
+
+        $trigger = $now ? ScheduleRun::TRIGGER_MANUAL : ScheduleRun::TRIGGER_CRON;
+        $run = $this->runService->startRun($schedule, $trigger);
+        if ($run === null) {
+            return;
+        }
+
+        $schedule->update(['next_run_at' => $schedule->getNextRunDate()]);
+        $task->update(['is_queued' => true]);
+
+        $job = new RunTaskJob($task, $run->id, $now);
+
+        if ($schedule->only_when_online) {
+            try {
+                $details = $this->serverRepository->setServer($schedule->server)->getDetails();
+                $state = $details['state'] ?? 'offline';
+                if (in_array($state, ['offline', 'stopping'])) {
+                    $this->runService->markFailed($run, 'Server was offline; run skipped (only_when_online).');
+                    $task->update(['is_queued' => false]);
+                    return;
+                }
+            } catch (\Exception $exception) {
+                $message = $exception instanceof DaemonConnectionException
+                    ? 'Daemon connection failed while checking server state.'
+                    : 'Failed to check server state: ' . $exception->getMessage();
+                $this->runService->markFailed($run, $message);
+                $task->update(['is_queued' => false]);
+                return;
+            }
+        }
+
+        if (!$now) {
+            $this->dispatcher->dispatch($job->delay($task->time_offset));
         } else {
-          $job->failed();
+            try {
+                $this->dispatcher->dispatchNow($job);
+            } catch (\Exception $exception) {
+                $job->failed($exception);
+                throw $exception;
+            }
         }
-
-        return;
-      }
     }
-
-    if (!$now) {
-      $this->dispatcher->dispatch($job->delay($task->time_offset));
-    } else {
-      // When using dispatchNow the RunTaskJob::failed() function is not called automatically
-      // so we need to manually trigger it and then continue with the exception throw.
-      //
-      // @see https://github.com/pterodactyl/panel/issues/2550
-      try {
-        $this->dispatcher->dispatchNow($job);
-      } catch (\Exception $exception) {
-        $job->failed($exception);
-
-        throw $exception;
-      }
-    }
-  }
 }

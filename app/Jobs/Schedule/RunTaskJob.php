@@ -3,10 +3,10 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Jobs\Schedule;
 
-use Exception;
+use Illuminate\Support\Str;
 use Pterodactyl\Exceptions\Service\Backup\BackupFailedException;
 use Pterodactyl\Jobs\Job;
-use Carbon\CarbonImmutable;
+use Pterodactyl\Models\ScheduleRun;
 use Pterodactyl\Models\Task;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Queue\SerializesModels;
@@ -17,6 +17,7 @@ use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Repositories\Daemon\DaemonPowerRepository;
 use Pterodactyl\Repositories\Daemon\DaemonCommandRepository;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
+use Pterodactyl\Services\Schedules\ScheduleRunService;
 
 class RunTaskJob extends Job implements ShouldQueue
 {
@@ -24,7 +25,9 @@ class RunTaskJob extends Job implements ShouldQueue
     use InteractsWithQueue;
     use SerializesModels;
 
-    public function __construct(public Task $task, public bool $manualRun = false)
+    private ?ScheduleRunService $runService = null;
+
+    public function __construct(public Task $task, public int $scheduleRunId, public bool $manualRun = false)
     {
         $this->queue = 'standard';
     }
@@ -38,11 +41,14 @@ class RunTaskJob extends Job implements ShouldQueue
         DaemonCommandRepository $commandRepository,
         ElytraJobService $elytraJobService,
         DaemonPowerRepository $powerRepository,
+        ScheduleRunService $runService,
     ) {
+        $this->runService = $runService;
+
         // Do not process a task that is not set to active, unless it's been manually triggered.
         if (!$this->task->schedule->is_active && !$this->manualRun) {
             $this->markTaskNotQueued();
-            $this->markScheduleComplete();
+            $runService->finalizeIfReady($this->scheduleRunId);
 
             return;
         }
@@ -105,6 +111,7 @@ class RunTaskJob extends Job implements ShouldQueue
                             'backup_create',
                             [
                                 'operation' => 'create',
+                                'schedule_run_id' => $this->scheduleRunId,
                                 // Mirror the manual-backup endpoint: prefer the node's configured
                                 // backup disk over the global default, which may still be `wings`
                                 // on legacy configs that elytra doesn't understand.
@@ -116,7 +123,7 @@ class RunTaskJob extends Job implements ShouldQueue
                             auth()->user() ?? $server->user
                         );
                     } finally {
-                        $this->task->update(['is_processing' => false]);
+                        Task::where('id', $this->task->id)->update(['is_processing' => false]);
                         $this->task->schedule->touch();
                     }
                     break;
@@ -136,23 +143,23 @@ class RunTaskJob extends Job implements ShouldQueue
         $this->queueNextTask();
     }
 
-    /**
-     * Handle a failure while sending the action to the daemon or otherwise processing the job.
-     */
     public function failed(?\Exception $exception = null)
     {
         if ($this->task->action === Task::ACTION_BACKUP) {
-            $this->task->update(['is_processing' => false]);
+            Task::where('id', $this->task->id)->update(['is_processing' => false]);
         }
 
         $this->markTaskNotQueued();
-        $this->task->schedule->touch();
-        $this->markScheduleComplete();
+
+        $run = ScheduleRun::find($this->scheduleRunId);
+        if ($run === null) {
+            return;
+        }
+
+        $message = $exception?->getMessage() ?: 'Task failed without an explicit error message.';
+        app(ScheduleRunService::class)->markFailed($run, Str::limit($message, 500));
     }
 
-    /**
-     * Get the next task in the schedule and queue it for running after the defined period of wait time.
-     */
     private function queueNextTask()
     {
         /** @var Task|null $nextTask */
@@ -162,30 +169,14 @@ class RunTaskJob extends Job implements ShouldQueue
             ->first();
 
         if (is_null($nextTask)) {
-            $this->markScheduleComplete();
-
+            ($this->runService ?? app(ScheduleRunService::class))->finalizeIfReady($this->scheduleRunId);
             return;
         }
 
         $nextTask->update(['is_queued' => true]);
-
-        $this->dispatch((new self($nextTask, $this->manualRun))->delay($nextTask->time_offset));
+        $this->dispatch((new self($nextTask, $this->scheduleRunId, $this->manualRun))->delay($nextTask->time_offset));
     }
 
-    /**
-     * Marks the parent schedule as being complete.
-     */
-    private function markScheduleComplete()
-    {
-        $this->task->schedule()->update([
-            'is_processing' => false,
-            'last_run_at' => CarbonImmutable::now()->toDateTimeString(),
-        ]);
-    }
-
-    /**
-     * Mark a specific task as no longer being queued.
-     */
     private function markTaskNotQueued()
     {
         $this->task->update(['is_queued' => false]);

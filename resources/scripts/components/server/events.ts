@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 export enum SocketEvent {
     DAEMON_MESSAGE = 'daemon message',
     DAEMON_ERROR = 'daemon error',
@@ -12,6 +13,7 @@ export enum SocketEvent {
     BACKUP_COMPLETED = 'backup completed',
     BACKUP_STATUS = 'backup.status',
     BACKUP_RESTORE_COMPLETED = 'backup restore completed',
+    SCHEDULE_RUN_UPDATED = 'schedule run updated',
 }
 
 export enum SocketRequest {

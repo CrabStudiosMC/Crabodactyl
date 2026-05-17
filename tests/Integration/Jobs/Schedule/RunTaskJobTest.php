@@ -10,6 +10,7 @@ use Pterodactyl\Models\Task;
 use GuzzleHttp\Psr7\Response;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Schedule;
+use Pterodactyl\Models\ScheduleRun;
 use Illuminate\Support\Facades\Bus;
 use Pterodactyl\Jobs\Schedule\RunTaskJob;
 use GuzzleHttp\Exception\BadResponseException;
@@ -29,23 +30,24 @@ class RunTaskJobTest extends IntegrationTestCase
         /** @var Schedule $schedule */
         $schedule = Schedule::factory()->create([
             'server_id' => $server->id,
-            'is_processing' => true,
             'last_run_at' => null,
             'is_active' => false,
         ]);
         /** @var Task $task */
         $task = Task::factory()->create(['schedule_id' => $schedule->id, 'is_queued' => true]);
 
-        $job = new RunTaskJob($task);
+        $run = $this->createScheduleRun($schedule);
+        $job = new RunTaskJob($task, $run->id);
 
         Bus::dispatchSync($job);
 
         $task->refresh();
         $schedule->refresh();
+        $run->refresh();
 
         $this->assertFalse($task->is_queued);
-        $this->assertFalse($schedule->is_processing);
         $this->assertFalse($schedule->is_active);
+        $this->assertSame(ScheduleRun::STATUS_SUCCESS, $run->status);
         $this->assertTrue(CarbonImmutable::now()->isSameAs(\DateTimeInterface::ATOM, $schedule->last_run_at));
     }
 
@@ -58,7 +60,8 @@ class RunTaskJobTest extends IntegrationTestCase
         /** @var Task $task */
         $task = Task::factory()->create(['schedule_id' => $schedule->id, 'action' => 'foobar']);
 
-        $job = new RunTaskJob($task);
+        $run = $this->createScheduleRun($schedule);
+        $job = new RunTaskJob($task, $run->id);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid task action provided: foobar');
@@ -74,7 +77,6 @@ class RunTaskJobTest extends IntegrationTestCase
         $schedule = Schedule::factory()->create([
             'server_id' => $server->id,
             'is_active' => !$isManualRun,
-            'is_processing' => true,
             'last_run_at' => null,
         ]);
         /** @var Task $task */
@@ -94,13 +96,15 @@ class RunTaskJobTest extends IntegrationTestCase
         }))->andReturnSelf();
         $mock->expects('send')->with('start')->andReturn(new Response());
 
-        Bus::dispatchSync(new RunTaskJob($task, $isManualRun));
+        $run = $this->createScheduleRun($schedule);
+        Bus::dispatchSync(new RunTaskJob($task, $run->id, $isManualRun));
 
         $task->refresh();
         $schedule->refresh();
+        $run->refresh();
 
         $this->assertFalse($task->is_queued);
-        $this->assertFalse($schedule->is_processing);
+        $this->assertSame(ScheduleRun::STATUS_SUCCESS, $run->status);
         $this->assertTrue(CarbonImmutable::now()->isSameAs(\DateTimeInterface::ATOM, $schedule->last_run_at));
     }
 
@@ -130,14 +134,16 @@ class RunTaskJobTest extends IntegrationTestCase
             $this->expectException(DaemonConnectionException::class);
         }
 
-        Bus::dispatchSync(new RunTaskJob($task));
+        $run = $this->createScheduleRun($schedule);
+        Bus::dispatchSync(new RunTaskJob($task, $run->id));
 
         if ($continueOnFailure) {
             $task->refresh();
             $schedule->refresh();
+            $run->refresh();
 
             $this->assertFalse($task->is_queued);
-            $this->assertFalse($schedule->is_processing);
+            $this->assertSame(ScheduleRun::STATUS_SUCCESS, $run->status);
             $this->assertTrue(CarbonImmutable::now()->isSameAs(\DateTimeInterface::ATOM, $schedule->last_run_at));
         }
     }
@@ -162,18 +168,30 @@ class RunTaskJobTest extends IntegrationTestCase
             'payload' => 'start',
         ]);
 
-        Bus::dispatchSync(new RunTaskJob($task));
+        $run = $this->createScheduleRun($schedule);
+        Bus::dispatchSync(new RunTaskJob($task, $run->id));
 
         $task->refresh();
         $schedule->refresh();
+        $run->refresh();
 
         $this->assertFalse($task->is_queued);
-        $this->assertFalse($schedule->is_processing);
+        $this->assertSame(ScheduleRun::STATUS_FAILED, $run->status);
         $this->assertTrue(Carbon::now()->isSameAs(\DateTimeInterface::ATOM, $schedule->last_run_at));
     }
 
     public static function isManualRunDataProvider(): array
     {
         return [[true], [false]];
+    }
+
+    private function createScheduleRun(Schedule $schedule): ScheduleRun
+    {
+        return ScheduleRun::create([
+            'schedule_id' => $schedule->id,
+            'status' => ScheduleRun::STATUS_RUNNING,
+            'trigger' => ScheduleRun::TRIGGER_CRON,
+            'started_at' => CarbonImmutable::now(),
+        ]);
     }
 }

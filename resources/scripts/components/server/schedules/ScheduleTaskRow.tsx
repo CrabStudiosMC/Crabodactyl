@@ -5,7 +5,6 @@ import { useState } from 'react';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import ConfirmationModal from '@/components/elements/ConfirmationModal';
-import ItemContainer from '@/components/elements/ItemContainer';
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
 import TaskDetailsModal from '@/components/server/schedules/TaskDetailsModal';
 
@@ -22,10 +21,10 @@ interface Props {
     task: Task;
 }
 
-const getActionDetails = (action: string): [string, any, boolean?] => {
+const getActionDetails = (action: string): [string, any] => {
     switch (action) {
         case 'command':
-            return ['Send Command', Terminal, true];
+            return ['Send Command', Terminal];
         case 'power':
             return ['Send Power Action', Power];
         case 'backup':
@@ -35,10 +34,22 @@ const getActionDetails = (action: string): [string, any, boolean?] => {
     }
 };
 
+const delayLabel = (task: Task): string => {
+    if (task.sequenceId === 1) {
+        return task.timeOffset > 0 ? `+${task.timeOffset}s after trigger` : 'Immediate';
+    }
+    return task.timeOffset > 0 ? `+${task.timeOffset}s after previous` : 'Chained';
+};
+
+const delayTooltip = (task: Task): string =>
+    task.sequenceId === 1
+        ? 'Delay applied after the schedule triggers (cron runs only — manual “Run Now” ignores this)'
+        : 'Delay applied after the previous task in the chain';
+
 const ScheduleTaskRow = ({ schedule, task }: Props) => {
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const { clearFlashes, addError } = useFlash();
-    const [visible, setVisible] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const appendSchedule = ServerContext.useStoreActions((actions) => actions.schedules.appendSchedule);
@@ -60,20 +71,12 @@ const ScheduleTaskRow = ({ schedule, task }: Props) => {
             });
     };
 
-    const [title, icon, copyOnClick] = getActionDetails(task.action);
+    const [title, Icon] = getActionDetails(task.action);
+    const payloadPreview = task.payload || '';
 
     return (
-        <ItemContainer
-            title={title}
-            description={
-                task.payload && task.payload.length > 100 ? `${task.payload.substring(0, 100)}...` : task.payload
-            }
-            icon={icon}
-            divClasses={`gap-6`}
-            copyDescription={copyOnClick}
-            descriptionClasses={`whitespace-nowrap overflow-hidden text-ellipsis`}
-        >
-            <SpinnerOverlay visible={isLoading} fixed size={'large'} />
+        <div className='flex flex-col md:flex-row md:items-center px-4 py-3 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-2 md:gap-0 relative'>
+            <SpinnerOverlay visible={isLoading} fixed size='large' />
             <TaskDetailsModal
                 schedule={schedule}
                 task={task}
@@ -81,69 +84,82 @@ const ScheduleTaskRow = ({ schedule, task }: Props) => {
                 onModalDismissed={() => setIsEditing(false)}
             />
             <ConfirmationModal
-                title={'Confirm task deletion'}
-                buttonText={'Delete Task'}
+                title='Confirm task deletion'
+                buttonText='Delete Task'
                 onConfirmed={onConfirmDeletion}
-                visible={visible}
-                onModalDismissed={() => setVisible(false)}
+                visible={confirmDelete}
+                onModalDismissed={() => setConfirmDelete(false)}
             >
                 Are you sure you want to delete this task? This action cannot be undone.
             </ConfirmationModal>
-            {/* <FontAwesomeIcon icon={icon} className={`text-lg text-white hidden md:block`} /> */}
-            {/* <div className={`flex-none sm:flex-1 w-full sm:w-auto overflow-x-auto`}>
-                <p className={`md:ml-6 text-zinc-200 uppercase text-sm`}>{title}</p>
-                {task.payload && (
-                    <div className={`md:ml-6 mt-2`}>
-                        {task.action === 'backup' && (
-                            <p className={`text-xs uppercase text-zinc-400 mb-1`}>Ignoring files & folders:</p>
-                        )}
-                        <div
-                            className={`font-mono bg-zinc-800 rounded-sm py-1 px-2 text-sm w-auto inline-block whitespace-pre-wrap break-all`}
-                        >
-                            {task.payload && task.payload.length > 100
-                                ? `${task.payload.substring(0, 100)}...`
-                                : task.payload}
-                        </div>
-                    </div>
-                )}
-            </div> */}
-            <div className={`flex flex-none items-end sm:items-center flex-col sm:flex-row gap-2`}>
-                <div className='mr-0 sm:mr-6'>
-                    {task.continueOnFailure && (
-                        <div className={`px-2 py-1 bg-yellow-500 text-yellow-800 text-sm rounded-full`}>
-                            Continues on Failure
-                        </div>
-                    )}
-                    {task.sequenceId > 1 && task.timeOffset > 0 && (
-                        <div className={`px-2 py-1 bg-zinc-500 text-sm rounded-full`}>{task.timeOffset}s later</div>
-                    )}
+
+            {/* Action (icon + label) */}
+            <div className='w-52 pr-4 flex items-center gap-3 shrink-0'>
+                <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
+                    <Icon width={14} height={14} fill='currentColor' className='text-zinc-300' />
                 </div>
-                <Can action={'schedule.update'}>
+                <p className='text-sm font-medium text-zinc-100 truncate'>{title}</p>
+            </div>
+
+            {/* Payload */}
+            <div
+                className='flex-1 min-w-0 max-w-md pr-4 hidden md:block font-mono text-xs text-zinc-400 truncate'
+                title={task.payload}
+            >
+                {payloadPreview || <span className='text-zinc-600'>—</span>}
+            </div>
+
+            {/* Delay */}
+            <div className='w-44 pr-4 hidden lg:flex justify-end'>
+                <span
+                    title={delayTooltip(task)}
+                    className='inline-flex items-center text-[11px] px-2 py-0.5 rounded border border-zinc-500/30 bg-zinc-500/10 text-zinc-300 whitespace-nowrap'
+                >
+                    {delayLabel(task)}
+                </span>
+            </div>
+
+            {/* On Failure */}
+            <div className='w-32 pr-4 hidden lg:flex justify-end'>
+                {task.continueOnFailure ? (
+                    <span className='inline-flex items-center text-[11px] px-2 py-0.5 rounded border border-yellow-500/30 bg-yellow-500/10 text-yellow-300'>
+                        Continue
+                    </span>
+                ) : (
+                    <span className='inline-flex items-center text-[11px] px-2 py-0.5 rounded border border-[#ffffff10] bg-transparent text-zinc-500'>
+                        Stops chain
+                    </span>
+                )}
+            </div>
+
+            {/* Actions */}
+            <div className='shrink-0 flex items-center gap-2 md:justify-end md:ml-auto'>
+                <Can action='schedule.update'>
                     <ActionButton
                         variant='secondary'
                         size='sm'
-                        className='flex flex-row items-center gap-2 ml-auto sm:ml-0'
                         onClick={() => setIsEditing(true)}
                         aria-label='Edit scheduled task'
+                        className='flex items-center gap-1.5'
                     >
-                        <PencilToLine width={22} height={22} fill='currentColor' />
-                        Edit
+                        <PencilToLine width={16} height={16} fill='currentColor' />
+                        <span className='hidden sm:inline'>Edit</span>
                     </ActionButton>
                 </Can>
-                <Can action={'schedule.update'}>
+                <Can action='schedule.update'>
                     <ActionButton
                         variant='danger'
                         size='sm'
-                        onClick={() => setVisible(true)}
-                        className='flex items-center gap-2'
+                        onClick={() => setConfirmDelete(true)}
                         aria-label='Delete scheduled task'
+                        className='flex items-center gap-1.5'
                     >
-                        <TrashBin width={22} height={22} fill='currentColor' className='w-4 h-4' />
+                        <TrashBin width={16} height={16} fill='currentColor' />
                         <span className='hidden sm:inline'>Delete</span>
                     </ActionButton>
                 </Can>
             </div>
-        </ItemContainer>
+        </div>
     );
 };
 

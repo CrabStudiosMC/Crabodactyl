@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Cron\CronExpression;
@@ -20,7 +21,6 @@ use Pterodactyl\Contracts\Extensions\HashidsInterface;
  * @property string $cron_hour
  * @property string $cron_minute
  * @property bool $is_active
- * @property bool $is_processing
  * @property bool $only_when_online
  * @property \Carbon\Carbon|null $last_run_at
  * @property \Carbon\Carbon|null $next_run_at
@@ -63,7 +63,6 @@ class Schedule extends Model
         'cron_hour',
         'cron_minute',
         'is_active',
-        'is_processing',
         'only_when_online',
         'last_run_at',
         'next_run_at',
@@ -73,7 +72,6 @@ class Schedule extends Model
         'id' => 'integer',
         'server_id' => 'integer',
         'is_active' => 'boolean',
-        'is_processing' => 'boolean',
         'only_when_online' => 'boolean',
         'last_run_at' => 'datetime',
         'next_run_at' => 'datetime',
@@ -87,7 +85,6 @@ class Schedule extends Model
         'cron_hour' => '*',
         'cron_minute' => '*',
         'is_active' => true,
-        'is_processing' => false,
         'only_when_online' => false,
     ];
 
@@ -100,7 +97,6 @@ class Schedule extends Model
         'cron_hour' => 'required|string',
         'cron_minute' => 'required|string',
         'is_active' => 'boolean',
-        'is_processing' => 'boolean',
         'only_when_online' => 'boolean',
         'last_run_at' => 'nullable|date',
         'next_run_at' => 'nullable|date',
@@ -147,5 +143,20 @@ class Schedule extends Model
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
+    }
+
+    public function runs(): HasMany
+    {
+        return $this->hasMany(ScheduleRun::class)->orderBy('started_at', 'desc');
+    }
+
+    public function activeRun(): ?ScheduleRun
+    {
+        return $this->runs()->where('status', ScheduleRun::STATUS_RUNNING)->first();
+    }
+
+    public function lastRun(): ?ScheduleRun
+    {
+        return $this->runs()->whereIn('status', [ScheduleRun::STATUS_SUCCESS, ScheduleRun::STATUS_FAILED])->first();
     }
 }

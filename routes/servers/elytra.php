@@ -67,6 +67,8 @@ Route::group([
         Route::post('/{schedule}/execute', [Elytra\ScheduleController::class, 'execute']);
         Route::delete('/{schedule}', [Elytra\ScheduleController::class, 'delete']);
 
+        Route::get('/{schedule}/runs', [Elytra\ScheduleRunController::class, 'index']);
+
         Route::post('/{schedule}/tasks', [Elytra\ScheduleTaskController::class, 'store']);
         Route::post('/{schedule}/tasks/{task}', [Elytra\ScheduleTaskController::class, 'update']);
         Route::delete('/{schedule}/tasks/{task}', [Elytra\ScheduleTaskController::class, 'delete']);

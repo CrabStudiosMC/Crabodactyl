@@ -1,6 +1,20 @@
 // Modified by Crabodactyl.
 import http from '@/api/http';
 
+export interface ActiveRun {
+    id: number;
+    startedAt: Date | null;
+}
+
+export interface LastRun {
+    id: number;
+    status: 'success' | 'failed';
+    trigger: 'manual' | 'cron';
+    startedAt: Date | null;
+    finishedAt: Date | null;
+    errorMessage: string | null;
+}
+
 export interface Schedule {
     id: number;
     name: string;
@@ -12,12 +26,13 @@ export interface Schedule {
         minute: string;
     };
     isActive: boolean;
-    isProcessing: boolean;
     onlyWhenOnline: boolean;
     lastRunAt: Date | null;
     nextRunAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
+    activeRun: ActiveRun | null;
+    lastRun: LastRun | null;
 
     tasks: Task[];
 }
@@ -57,13 +72,27 @@ export const rawDataToServerSchedule = (data: any): Schedule => ({
         minute: data.cron.minute,
     },
     isActive: data.is_active,
-    isProcessing: data.is_processing,
     onlyWhenOnline: data.only_when_online,
     lastRunAt: data.last_run_at ? new Date(data.last_run_at) : null,
     nextRunAt: data.next_run_at ? new Date(data.next_run_at) : null,
     createdAt: new Date(data.created_at),
     updatedAt: new Date(data.updated_at),
-
+    activeRun: data.active_run
+        ? {
+              id: data.active_run.id,
+              startedAt: data.active_run.started_at ? new Date(data.active_run.started_at) : null,
+          }
+        : null,
+    lastRun: data.last_run
+        ? {
+              id: data.last_run.id,
+              status: data.last_run.status,
+              trigger: data.last_run.trigger,
+              startedAt: data.last_run.started_at ? new Date(data.last_run.started_at) : null,
+              finishedAt: data.last_run.finished_at ? new Date(data.last_run.finished_at) : null,
+              errorMessage: data.last_run.error_message ?? null,
+          }
+        : null,
     tasks: (data.relationships?.tasks?.data || []).map((row: any) => rawDataToServerTask(row.attributes)),
 });
 

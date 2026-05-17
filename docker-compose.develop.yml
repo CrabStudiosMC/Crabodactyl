@@ -1,3 +1,4 @@
+# Modified by Crabodactyl.
 x-common:
     database: &db-environment
         # Do not remove the "&db-password" from the end of the line below, it is important
@@ -38,7 +39,7 @@ services:
         restart: always
         command: --default-authentication-plugin=mysql_native_password
         volumes:
-            - './srv/database:/var/lib/mysql'
+            - 'mariadb-data:/var/lib/mysql'
         environment:
             <<: *db-environment
             MYSQL_DATABASE: 'panel'
@@ -102,81 +103,80 @@ services:
             AWS_ENDPOINT: 'http://minio:9000'
             AWS_USE_PATH_STYLE_ENDPOINT: 'true'
 
-    minio:
-        image: quay.io/minio/minio:latest
-        hostname: minio
-        expose:
-            - '9000'
-            - '9001'
-        volumes:
-            - ./srv/data1-1:/data1
-            - ./srv/data1-2:/data2
-        command: server --console-address ":9001" http://minio/data{1...2}
-        environment:
-            MINIO_ROOT_USER: minioadmin
-            MINIO_ROOT_PASSWORD: minioadmin
+    # minio:
+    #     image: quay.io/minio/minio:latest
+    #     hostname: minio
+    #     expose:
+    #         - '9000'
+    #         - '9001'
+    #     volumes:
+    #         - ./srv/data1-1:/data1
+    #         - ./srv/data1-2:/data2
+    #     command: server --console-address ":9001" http://minio/data{1...2}
+    #     environment:
+    #         MINIO_ROOT_USER: minioadmin
+    #         MINIO_ROOT_PASSWORD: minioadmin
 
-    createbuckets:
-        image: quay.io/minio/mc:latest
-        depends_on:
-            - minio
-        entrypoint: >
-            /bin/sh -c "
-              until mc alias set local http://minio:9000 minioadmin minioadmin; do
-                echo 'Waiting for MinIO to be ready...'
-                sleep 2
-              done &&
-              mc mb --ignore-existing local/pyrodactyl &&
-              echo 'Bucket created.'
-            "
+    # createbuckets:
+    #     image: quay.io/minio/mc:latest
+    #     depends_on:
+    #         - minio
+    #     entrypoint: >
+    #         /bin/sh -c "
+    #           until mc alias set local http://minio:9000 minioadmin minioadmin; do
+    #             echo 'Waiting for MinIO to be ready...'
+    #             sleep 2
+    #           done &&
+    #           mc mb --ignore-existing local/pyrodactyl &&
+    #           echo 'Bucket created.'
+    #         "
 
     elytra:
-        # The default Wings image doesn't work on macOS Docker
-        # This fork simply removes the incompatible `io.priority` cgroup v2 flag
-        # For Linux users, you can use the default image by uncommenting the line below
-        # image: ghcr.io/pterodactyl/wings:latest
-        image: ghcr.io/pyrohost/elytra:dev
-        restart: always
+        build:
+            context: ../elytra
+            dockerfile: Dockerfile
+            args:
+                VERSION: dev
+                RUSTIC_VERSION: v0.10.0
+                RUSTIC_TARGET: x86_64-unknown-linux-musl
+        image: elytra:dev
+        restart: unless-stopped
+        depends_on:
+            - panel
+        tty: true
+        stdin_open: true
         ports:
             - '8080:8080'
             - '2022:2022'
-        tty: true
         environment:
+            # All ELYTRA_* env vars are ignored when /etc/elytra/config.yml exists with a
+            # valid token + panel location. Supply bootstrap values through the local environment.
+            ELYTRA_PANEL_LOCATION: 'http://panel'
+            ELYTRA_TOKEN_ID: "${ELYTRA_TOKEN_ID:-}"
+            ELYTRA_TOKEN: "${ELYTRA_TOKEN:-}"
             TZ: 'UTC'
-            ELYTRA_UID: 988
-            ELYTRA_GID: 988
-            ELYTRA_USERNAME: elytra
+
         volumes:
-            - '/var/run/docker.sock:/var/run/docker.sock'
-            - '/etc/ssl/certs:/etc/ssl/certs:ro'
-            - './srv/pterodactyl/config/:/etc/elytra/'
+            - '/var/run/docker.sock:/var/run/docker.sock:ro'
+            - '/var/lib/docker/containers/:/var/lib/docker/containers/:ro'
+            # Server data — host path must equal container path so paths elytra hands
+            # to the host Docker daemon resolve correctly when spawning game containers.
+            - '/var/lib/pterodactyl:/var/lib/pterodactyl'
+            - '../elytra/logs:/var/log/pterodactyl'
+            - '../elytra/config.dev.yml:/etc/elytra/config.yml'
 
-            # The volumes below need to be the exact same path in the container as on the host.
-            #
-            # The paths are currently hardcoded in the container on first run, meaning if you move
-            # this repo on your host, you'll need to delete "srv" folder so the paths can be recreated.
-            #
-            # If you change these from $PWD, make sure to update `WINGS_DIR` in the panel service too.
-            # Do not change anything but the $PWD part as this is also hardcoded in the container.
-
-            - './srv/elytra/tmp/:${PWD}/srv/elytra/tmp/'
-            - './srv/elytra/docker/containers/:${PWD}/srv/elytra/docker/containers/'
-            - './srv/elytra/:${PWD}/srv/elytra/'
-            - './srv/elytra/logs/:${PWD}/srv/elytra/logs/'
-
-
-    mailpit:
-        image: axllent/mailpit
-        volumes:
-            - ./data/mailpit/:/data
-        ports:
-            - '1025:1025'
-            - '8025:8025'
-        environment:
-          MP_MAX_MESSAGES: ${MP_MAX_MESSAGES:-5000}
-          MP_DATABASE: ${MP_DATABASE:-/data/mailpit.db}
-          MP_SMTP_AUTH_ACCEPT_ANY: ${MP_SMTP_AUTH_ACCEPT_ANY:-1}
-          MP_SMTP_AUTH_ALLOW_INSECURE: ${MP_SMTP_AUTH_ALLOW_INSECURE:-1}
+    # mailpit:
+    #     image: axllent/mailpit
+    #     volumes:
+    #         - ./data/mailpit/:/data
+    #     ports:
+    #         - '1025:1025'
+    #         - '8025:8025'
+    #     environment:
+    #       MP_MAX_MESSAGES: ${MP_MAX_MESSAGES:-5000}
+    #       MP_DATABASE: ${MP_DATABASE:-/data/mailpit.db}
+    #       MP_SMTP_AUTH_ACCEPT_ANY: ${MP_SMTP_AUTH_ACCEPT_ANY:-1}
+    #       MP_SMTP_AUTH_ALLOW_INSECURE: ${MP_SMTP_AUTH_ALLOW_INSECURE:-1}
 
 networks:
     default:
@@ -188,4 +188,5 @@ volumes:
     panel_vendor:
     panel_storage:
     panel_bootstrap_cache:
-    mailpit_data:
+    # mailpit_data:
+    mariadb-data:

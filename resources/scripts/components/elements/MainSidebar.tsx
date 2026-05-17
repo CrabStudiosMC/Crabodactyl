@@ -27,10 +27,10 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
         & > a {
             display: flex;
             position: relative;
-            padding: 16px 0;
+            padding: 12px 0;
             gap: 8px;
             font-weight: 600;
-            min-height: 56px;
+            min-height: 48px;
             -webkit-tap-highlight-color: transparent;
             user-select: none;
             user-drag: none;

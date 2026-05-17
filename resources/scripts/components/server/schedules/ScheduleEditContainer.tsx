@@ -1,48 +1,70 @@
 // Modified by Crabodactyl.
 import { ArrowLeft } from '@gravity-ui/icons';
+import cronstrue from 'cronstrue';
 import { format } from 'date-fns';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import isEqual from 'react-fast-compare';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import useSWR, { useSWRConfig } from 'swr';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
-import ItemContainer from '@/components/elements/ItemContainer';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
+import { SocketEvent } from '@/components/server/events';
 import DeleteScheduleButton from '@/components/server/schedules/DeleteScheduleButton';
 import EditScheduleModal from '@/components/server/schedules/EditScheduleModal';
+import ScheduleRunsPanel from '@/components/server/schedules/ScheduleRunsPanel';
 import ScheduleTaskRow from '@/components/server/schedules/ScheduleTaskRow';
 import TaskDetailsModal from '@/components/server/schedules/TaskDetailsModal';
 
 import getServerSchedule from '@/api/server/schedules/getServerSchedule';
+import { Schedule } from '@/api/server/schedules/getServerSchedules';
 import triggerScheduleExecution from '@/api/server/schedules/triggerScheduleExecution';
+
+import { downloadScheduleJson } from './scheduleExport';
 
 import { ServerContext } from '@/state/server';
 
 import useFlash from '@/plugins/useFlash';
+import useWebsocketEvent from '@/plugins/useWebsocketEvent';
 
 const CronBox = ({ title, value }: { title: string; value: string }) => (
-    <ItemContainer title={title} description={value} />
+    <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl px-4 py-3 flex flex-col min-w-0'>
+        <span className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>{title}</span>
+        <span className='text-sm font-semibold text-zinc-100 mt-1 truncate' title={value}>
+            {value}
+        </span>
+    </div>
 );
 
-const ActivePill = ({ active }: { active: boolean }) => (
-    <span
-        className={`inline-flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase border ${
-            active
-                ? 'bg-green-500/10 border-green-500/20 text-green-300'
-                : 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
-        }`}
-    >
-        {active ? 'Active' : 'Inactive'}
-    </span>
-);
+const StatusPill = ({ schedule, processing }: { schedule: Schedule; processing: boolean }) => {
+    if (processing || schedule.activeRun) {
+        return (
+            <span className='inline-flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase border bg-blue-500/10 border-blue-500/20 text-blue-300'>
+                Processing
+            </span>
+        );
+    }
+    return (
+        <span
+            className={`inline-flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase border ${
+                schedule.isActive
+                    ? 'bg-green-500/10 border-green-500/20 text-green-300'
+                    : 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
+            }`}
+        >
+            {schedule.isActive ? 'Active' : 'Inactive'}
+        </span>
+    );
+};
 
 const ScheduleEditContainer = () => {
     const { id: scheduleId } = useParams<'id'>();
     const navigate = useNavigate();
+    const { mutate } = useSWRConfig();
 
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
@@ -57,6 +79,16 @@ const ScheduleEditContainer = () => {
         (st) => st.schedules.data.find((s) => s.id === Number(scheduleId)),
         isEqual,
     );
+
+    const cronDescription = useMemo(() => {
+        if (!schedule) return null;
+        const expr = `${schedule.cron.minute} ${schedule.cron.hour} ${schedule.cron.dayOfMonth} ${schedule.cron.month} ${schedule.cron.dayOfWeek}`;
+        try {
+            return cronstrue.toString(expr, { use24HourTimeFormat: true });
+        } catch {
+            return null;
+        }
+    }, [schedule?.cron.minute, schedule?.cron.hour, schedule?.cron.dayOfMonth, schedule?.cron.month, schedule?.cron.dayOfWeek]);
     const appendSchedule = ServerContext.useStoreActions((actions) => actions.schedules.appendSchedule);
 
     useEffect(() => {
@@ -64,7 +96,6 @@ const ScheduleEditContainer = () => {
             setIsLoading(false);
             return;
         }
-
         clearFlashes('schedules');
         getServerSchedule(uuid, Number(scheduleId))
             .then((schedule) => appendSchedule(schedule))
@@ -75,24 +106,49 @@ const ScheduleEditContainer = () => {
             .then(() => setIsLoading(false));
     }, [scheduleId]);
 
-    const toggleEditModal = useCallback(() => {
-        setShowEditModal((s) => !s);
-    }, []);
+    const refreshSchedule = useCallback(() => {
+        if (!schedule) return Promise.resolve();
+        return getServerSchedule(uuid, schedule.id)
+            .then((fresh) => appendSchedule(fresh))
+            .catch(() => {});
+    }, [uuid, schedule, appendSchedule]);
+
+    // Poll the schedule itself every 2.5s while a run is active so the badge flips
+    // back to Active when the run terminates.
+    useSWR(schedule?.activeRun ? ['schedule-poll', uuid, schedule.id] : null, () => refreshSchedule(), {
+        refreshInterval: 2500,
+    });
 
     const onTriggerExecute = useCallback(() => {
+        if (!schedule) return;
         clearFlashes('schedule');
         setRunLoading(true);
-        triggerScheduleExecution(id, schedule!.id)
+        triggerScheduleExecution(id, schedule.id)
             .then(() => {
-                setRunLoading(false);
-                appendSchedule({ ...schedule!, isProcessing: true });
+                mutate((key) => Array.isArray(key) && key[0] === uuid && key[1] === schedule.id && key[2] === 'runs');
+                return refreshSchedule();
             })
             .catch((error) => {
                 console.error(error);
                 clearAndAddHttpError({ error, key: 'schedules' });
             })
             .then(() => setRunLoading(false));
-    }, [schedule, id, clearFlashes, clearAndAddHttpError, appendSchedule]);
+    }, [schedule, id, uuid, mutate, clearFlashes, clearAndAddHttpError, refreshSchedule]);
+
+    // Forward-friendly: if the WS event ever lands, refresh on receipt.
+    useWebsocketEvent(SocketEvent.SCHEDULE_RUN_UPDATED, (raw: string) => {
+        let parsed: any;
+        try {
+            parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        } catch {
+            return;
+        }
+        if (!schedule || parsed?.schedule_id !== schedule.id) return;
+        refreshSchedule();
+        mutate((key) => Array.isArray(key) && key[0] === uuid && key[1] === schedule.id && key[2] === 'runs');
+    });
+
+    const toggleEditModal = useCallback(() => setShowEditModal((s) => !s), []);
 
     return (
         <ServerContentBlock title={'Schedules'}>
@@ -125,34 +181,39 @@ const ScheduleEditContainer = () => {
                         <div className={`flex-none self-start`}>
                             <h3 className={`flex items-center text-neutral-100 text-2xl`}>
                                 {schedule.name}
-                                {schedule.isProcessing ? (
-                                    <span className='inline-flex items-center rounded-full px-2 py-px text-xs ml-4 uppercase border bg-blue-500/10 border-blue-500/20 text-blue-300'>
-                                        Processing
-                                    </span>
-                                ) : (
-                                    <ActivePill active={schedule.isActive} />
-                                )}
+                                <StatusPill schedule={schedule} processing={runLoading} />
                             </h3>
-                            <p className={`mt-1 text-sm`}>
-                                <strong>Last run at:&nbsp;</strong>
-                                {schedule.lastRunAt ? (
-                                    format(schedule.lastRunAt, "MMM do 'at' h:mma")
-                                ) : (
-                                    <span>N/A</span>
-                                )}
-
-                                <span className={`ml-4 pl-4 border-l-4 border-neutral-600 py-px hidden sm:inline`} />
-                                <br className={`sm:hidden`} />
-
-                                <strong>Next run at:&nbsp;</strong>
-                                {schedule.nextRunAt ? (
-                                    format(schedule.nextRunAt, "MMM do 'at' h:mma")
-                                ) : (
-                                    <span>N/A</span>
-                                )}
-                            </p>
+                            <div className='mt-3 flex flex-wrap items-start gap-x-6 gap-y-2'>
+                                <div className='flex flex-col'>
+                                    <span className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
+                                        Last run
+                                    </span>
+                                    <span className='text-sm text-zinc-200 mt-0.5'>
+                                        {schedule.lastRunAt
+                                            ? format(schedule.lastRunAt, "MMM do 'at' h:mma")
+                                            : 'Never'}
+                                    </span>
+                                </div>
+                                <div className='flex flex-col'>
+                                    <span className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
+                                        Next run
+                                    </span>
+                                    <span className='text-sm text-zinc-200 mt-0.5'>
+                                        {schedule.nextRunAt
+                                            ? format(schedule.nextRunAt, "MMM do 'at' h:mma")
+                                            : '—'}
+                                    </span>
+                                </div>
+                            </div>
                         </div>
                         <div className={`flex gap-2 flex-col md:flex-row md:min-w-0 min-w-full`}>
+                            <ActionButton
+                                variant='secondary'
+                                onClick={() => downloadScheduleJson(schedule)}
+                                className={'flex-1 min-w-max'}
+                            >
+                                Export
+                            </ActionButton>
                             <Can action={'schedule.update'}>
                                 <ActionButton
                                     variant='secondary'
@@ -161,58 +222,80 @@ const ScheduleEditContainer = () => {
                                 >
                                     Edit
                                 </ActionButton>
+                                {schedule.tasks.length > 0 && (
+                                    <ActionButton
+                                        variant='primary'
+                                        className={'flex-1 min-w-max'}
+                                        disabled={schedule.activeRun !== null || runLoading}
+                                        onClick={onTriggerExecute}
+                                    >
+                                        {runLoading && <Spinner size='small' />}
+                                        {runLoading ? 'Starting…' : 'Run Now'}
+                                    </ActionButton>
+                                )}
                             </Can>
                         </div>
                     </div>
-                    <div className={`grid grid-cols-3 sm:grid-cols-5 gap-4`}>
+                    <div className={`grid grid-cols-3 sm:grid-cols-6 gap-3`}>
                         <CronBox title={'Minute'} value={schedule.cron.minute} />
                         <CronBox title={'Hour'} value={schedule.cron.hour} />
                         <CronBox title={'Day (Month)'} value={schedule.cron.dayOfMonth} />
                         <CronBox title={'Month'} value={schedule.cron.month} />
                         <CronBox title={'Day (Week)'} value={schedule.cron.dayOfWeek} />
+                        <CronBox title={'Schedule'} value={cronDescription ?? 'Invalid cron'} />
                     </div>
-                    <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl shadow-sm'>
-                        <div className='flex items-center justify-between gap-3 px-6 py-4 border-b border-[#ffffff08]'>
-                            <h3 className='text-xl font-extrabold tracking-tight text-zinc-100'>Tasks</h3>
-                            <Can action={'schedule.update'}>
-                                <div className='flex items-center gap-2'>
-                                    {schedule.tasks.length > 0 && (
-                                        <ActionButton
-                                            variant='secondary'
-                                            disabled={schedule.isProcessing || runLoading}
-                                            onClick={onTriggerExecute}
-                                        >
-                                            {runLoading && <Spinner size='small' />}
-                                            {runLoading ? 'Starting…' : 'Run Now'}
-                                        </ActionButton>
-                                    )}
+                    <div className='grid grid-cols-1 md:grid-cols-3 gap-6'>
+                        <div className='md:col-span-2 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl shadow-sm'>
+                            <div className='flex items-center justify-between gap-3 px-6 py-4 border-b border-[#ffffff08]'>
+                                <h3 className='text-xl font-extrabold tracking-tight text-zinc-100'>Tasks</h3>
+                                <Can action={'schedule.update'}>
                                     <ActionButton variant='primary' onClick={() => setShowTaskModal(true)}>
                                         New Task
                                     </ActionButton>
+                                </Can>
+                            </div>
+                            {schedule.tasks.length > 0 ? (
+                                <div>
+                                    {/* Table header — desktop only */}
+                                    <div className='hidden md:flex items-center px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                                        <div className='w-52 pr-4 flex items-center gap-3'>
+                                            {/* phantom matching the row's icon — keeps "Action" label aligned with the action title in each row */}
+                                            <div className='w-7 h-7 shrink-0' aria-hidden />
+                                            <span>Action</span>
+                                        </div>
+                                        <div className='flex-1 min-w-0 max-w-md pr-4'>Payload</div>
+                                        <div className='w-44 pr-4 hidden lg:block text-right'>Delay</div>
+                                        <div className='w-32 pr-4 hidden lg:block text-right'>On Failure</div>
+                                        {/* spacer matching the row's action buttons — ml-auto keeps it pinned right */}
+                                        <div className='w-[148px] ml-auto' aria-hidden />
+                                    </div>
+                                    {schedule.tasks
+                                        .sort((a, b) =>
+                                            a.sequenceId === b.sequenceId ? 0 : a.sequenceId > b.sequenceId ? 1 : -1,
+                                        )
+                                        .map((task) => (
+                                            <ScheduleTaskRow
+                                                key={`${schedule.id}_${task.id}`}
+                                                task={task}
+                                                schedule={schedule}
+                                            />
+                                        ))}
                                 </div>
-                            </Can>
+                            ) : (
+                                <div className='px-6 py-10 text-center'>
+                                    <p className='text-sm text-zinc-400'>
+                                        This schedule has no tasks. Add one to make it do something.
+                                    </p>
+                                </div>
+                            )}
                         </div>
-                        {schedule.tasks.length > 0 ? (
-                            <div className='p-4 space-y-2'>
-                                {schedule.tasks
-                                    .sort((a, b) =>
-                                        a.sequenceId === b.sequenceId ? 0 : a.sequenceId > b.sequenceId ? 1 : -1,
-                                    )
-                                    .map((task) => (
-                                        <ScheduleTaskRow
-                                            key={`${schedule.id}_${task.id}`}
-                                            task={task}
-                                            schedule={schedule}
-                                        />
-                                    ))}
-                            </div>
-                        ) : (
-                            <div className='px-6 py-10 text-center'>
-                                <p className='text-sm text-zinc-400'>
-                                    This schedule has no tasks. Add one to make it do something.
-                                </p>
-                            </div>
-                        )}
+                        <div className='md:col-span-1'>
+                            <ScheduleRunsPanel
+                                uuid={uuid}
+                                scheduleId={schedule.id}
+                                hasActiveRun={schedule.activeRun !== null}
+                            />
+                        </div>
                     </div>
                     <EditScheduleModal visible={showEditModal} schedule={schedule} onModalDismissed={toggleEditModal} />
                     <div className={`gap-3 flex sm:justify-end`}>

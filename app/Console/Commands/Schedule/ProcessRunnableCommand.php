@@ -1,8 +1,8 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Console\Commands\Schedule;
 
-use Exception;
 use Illuminate\Console\Command;
 use Pterodactyl\Models\Schedule;
 use Illuminate\Support\Facades\Log;
@@ -20,13 +20,10 @@ class ProcessRunnableCommand extends Command
      */
     public function handle(): int
     {
-        $this->cleanupStuckSchedules();
-
         $schedules = Schedule::query()
             ->with('tasks')
             ->whereRelation('server', fn (Builder $builder) => $builder->whereNull('status'))
             ->where('is_active', true)
-            ->where('is_processing', false)
             ->whereRaw('next_run_at <= NOW()')
             ->get();
 
@@ -50,7 +47,7 @@ class ProcessRunnableCommand extends Command
     }
 
     /**
-     * Processes a given schedule and logs and errors encountered the console output. This should
+     * Processes a given schedule and logs any errors to the console output. This should
      * never throw an exception out, otherwise you'll end up killing the entire run group causing
      * any other schedules to not process correctly.
      *
@@ -76,31 +73,4 @@ class ProcessRunnableCommand extends Command
         }
     }
 
-    protected function cleanupStuckSchedules(): void
-    {
-        $timeout = 600;
-
-        $stuck = Schedule::query()
-            ->where('is_processing', true)
-            ->where('updated_at', '<', now()->subSeconds($timeout))
-            ->get();
-
-        if ($stuck->count() > 0) {
-            $this->warn("Found {$stuck->count()} stuck schedule(s), resetting...");
-
-            foreach ($stuck as $schedule) {
-                $schedule->update(['is_processing' => false]);
-                $schedule->tasks()->update([
-                    'is_queued' => false,
-                    'is_processing' => false,
-                ]);
-
-                Log::warning('Reset stuck schedule', [
-                    'schedule_id' => $schedule->id,
-                    'schedule_name' => $schedule->name,
-                    'last_updated' => $schedule->updated_at,
-                ]);
-            }
-        }
-    }
 }
