@@ -50,7 +50,7 @@ services:
         image: redis:alpine
         restart: always
     panel:
-        image: pyrodactyl:develop
+        image: ghcr.io/crabcraftmc/pyrodactyl:canary
         restart: always
         ports:
             - '3000:80'
@@ -95,7 +95,7 @@ services:
             MAIL_HOST: 'mailhog'
             MAIL_PORT: 1025
             MAIL_DRIVER: 'smtp'
-            APP_BACKUP_DRIVER: 's3'
+            APP_BACKUP_DRIVER: 'rustic_local'
             AWS_DEFAULT_REGION: 'us-west-2'
             AWS_ACCESS_KEY_ID: 'minioadmin'
             AWS_SECRET_ACCESS_KEY: 'minioadmin'
@@ -133,7 +133,7 @@ services:
 
     elytra:
         build:
-            context: ../elytra
+            context: ../Elytra
             dockerfile: Dockerfile
             args:
                 VERSION: dev
@@ -161,9 +161,10 @@ services:
             - '/var/lib/docker/containers/:/var/lib/docker/containers/:ro'
             # Server data — host path must equal container path so paths elytra hands
             # to the host Docker daemon resolve correctly when spawning game containers.
-            - '/var/lib/pterodactyl:/var/lib/pterodactyl'
-            - '../elytra/logs:/var/log/pterodactyl'
-            - '../elytra/config.dev.yml:/etc/elytra/config.yml'
+            - '/var/lib/elytra:/var/lib/elytra'
+            - '/tmp/elytra:/tmp/elytra'
+            - '../Elytra/logs:/var/log/pterodactyl'
+            - '../Elytra/config.dev.yml:/etc/elytra/config.yml'
 
     # mailpit:
     #     image: axllent/mailpit

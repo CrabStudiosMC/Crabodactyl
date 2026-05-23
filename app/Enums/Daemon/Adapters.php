@@ -8,13 +8,10 @@ use Illuminate\Support\Facades\Log;
 enum Adapters: string
 {
 
-    case ADAPTER_ELYTRA = 'elytra';
-    case ADAPTER_AWS_S3 = 's3';
     case ADAPTER_RUSTIC_LOCAL = 'rustic_local';
     case ADAPTER_RUSTIC_S3 = 'rustic_s3';
 
     private const ELYTRA = [
-        self::ADAPTER_ELYTRA, // NOTE: This is local storage without Rustic
         self::ADAPTER_RUSTIC_LOCAL,
         self::ADAPTER_RUSTIC_S3,
     ];

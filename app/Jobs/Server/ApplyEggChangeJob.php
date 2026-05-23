@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Pterodactyl\Jobs\Job;
 use Pterodactyl\Models\Egg;
 use Pterodactyl\Models\User;
+use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
@@ -145,7 +146,7 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
                     // configured backup disk (e.g. rustic_local / rustic_s3)
                     // over the global default, which on legacy configs may
                     // still be set to `wings` and not understood by elytra.
-                    'adapter' => $this->server->node->backupDisk ?: config('backups.default', 'elytra'),
+                    'adapter' => $this->server->node->backupDisk ?: config('backups.default', Backup::ADAPTER_RUSTIC_LOCAL),
                     'ignored' => '',
                     'name' => $backupName,
                 ],

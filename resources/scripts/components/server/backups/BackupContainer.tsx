@@ -561,7 +561,7 @@ const BackupContainer = () => {
                             {storage && (
                                 <div
                                     className='cursor-help'
-                                    title={`Repository: ${storage.repository_usage_mb?.toFixed(2) || 0}MB · Legacy: ${storage.legacy_usage_mb?.toFixed(2) || 0}MB${
+                                    title={`Repository: ${storage.repository_usage_mb?.toFixed(2) || 0}MB${
                                         backupStorageLimit
                                             ? ` · ${storage.available_mb?.toFixed(2) || 0}MB available`
                                             : ''
@@ -578,12 +578,6 @@ const BackupContainer = () => {
                                         </>
                                     ) : (
                                         'storage used'
-                                    )}
-                                    {storage.repository_usage_mb > 0 && storage.legacy_usage_mb > 0 && (
-                                        <span className='ml-2 text-zinc-500'>
-                                            ({formatStorage(storage.repository_usage_mb)} deduplicated +{' '}
-                                            {formatStorage(storage.legacy_usage_mb)} legacy)
-                                        </span>
                                     )}
                                 </div>
                             )}

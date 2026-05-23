@@ -54,18 +54,11 @@ class BackupsController extends ClientApiController
 
         $rusticSumMb = round($rusticBackupSum / 1024 / 1024, 2);
 
-        $legacyBackupSum = $server->backups()
-            ->where('is_successful', true)
-            ->whereNotIn('disk', Adapters::all_elytra())
-            ->sum('bytes');
-
-        $legacyUsageMb = round($legacyBackupSum / 1024 / 1024, 2);
-
         $repositoryUsageMb = round($server->repository_backup_bytes / 1024 / 1024, 2);
 
         $overheadMb = max(0, $repositoryUsageMb - $rusticSumMb);
 
-        $totalUsedMb = $legacyUsageMb + $repositoryUsageMb;
+        $totalUsedMb = $repositoryUsageMb;
 
         return $this->fractal->collection($backups)
             ->transformWith($this->transformer)
@@ -73,7 +66,6 @@ class BackupsController extends ClientApiController
                 'backup_count' => $server->backups()->count(),
                 'storage' => [
                     'used_mb' => $totalUsedMb,
-                    'legacy_usage_mb' => $legacyUsageMb,
                     'repository_usage_mb' => $repositoryUsageMb,
                     'rustic_backup_sum_mb' => $rusticSumMb,
                     'overhead_mb' => $overheadMb,
@@ -352,41 +344,46 @@ class BackupsController extends ClientApiController
             ], 422);
         }
 
-        // Submit individual delete jobs for each backup
-        $jobIds = [];
+        // Group the selected backups by their adapter (disk). Each adapter is a
+        // separate rustic repository, so the daemon deletes one repo at a time.
+        $grouped = [];
         foreach ($backups as $backup) {
-            try {
-                $result = $this->elytraJobService->submitJob(
-                    $server,
-                    'backup_delete',
-                    [
-                        'operation' => 'delete',
-                        'backup_uuid' => $backup->uuid,
-                        'adapter_type' => $backup->disk,
-                        'snapshot_id' => $backup->snapshot_id,
-                        'checksum' => $backup->checksum,
-                    ],
-                    $request->user()
-                );
-
-                $jobIds[] = $result['job_id'];
-            } catch (\Exception $e) {
-                // Log error but continue with other backups
-                \Log::error("Failed to submit delete job for backup {$backup->uuid}", [
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            $grouped[$backup->disk][] = [
+                'backup_uuid' => $backup->uuid,
+                'snapshot_id' => (string) $backup->snapshot_id,
+            ];
         }
+
+        // Shape into the cross-repo contract. A key only exists for an adapter
+        // that had at least one selected backup, so every group is non-empty.
+        $groups = [];
+        foreach ($grouped as $adapterType => $items) {
+            $groups[] = [
+                'adapter_type' => $adapterType,
+                'backups' => $items,
+            ];
+        }
+
+        // Submit a single bulk-delete job carrying all adapter groups.
+        $result = $this->elytraJobService->submitJob(
+            $server,
+            'backup_bulk_delete',
+            [
+                'operation' => 'bulk_delete',
+                'groups' => $groups,
+            ],
+            $request->user()
+        );
 
         Activity::event('backup:bulk_delete')
             ->subject($server)
-            ->property(['backup_count' => count($backupUuids), 'job_ids' => $jobIds])
+            ->property(['backup_count' => $backups->count(), 'job_id' => $result['job_id']])
             ->log();
 
         return new JsonResponse([
-            'message' => 'Bulk delete jobs submitted successfully',
-            'job_count' => count($jobIds),
-            'backup_count' => count($backupUuids),
+            'message' => 'Bulk delete job submitted successfully',
+            'job_id' => $result['job_id'],
+            'backup_count' => $backups->count(),
         ]);
     }
 

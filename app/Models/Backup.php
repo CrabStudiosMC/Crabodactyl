@@ -42,11 +42,7 @@ class Backup extends Model
 
     public const RESOURCE_NAME = 'backup';
 
-    // Backup adapters
-    public const ADAPTER_AWS_S3 = 's3';
-
-    // Elytra Backups
-    public const ADAPTER_ELYTRA = 'elytra';
+    // Backup adapters (Rustic-backed only)
     public const ADAPTER_RUSTIC_LOCAL = 'rustic_local';
     public const ADAPTER_RUSTIC_S3 = 'rustic_s3';
 
@@ -91,7 +87,7 @@ class Backup extends Model
      */
     public function isLocal(): bool
     {
-        return in_array($this->disk, [self::ADAPTER_ELYTRA, self::ADAPTER_RUSTIC_LOCAL]);
+        return in_array($this->disk, [self::ADAPTER_RUSTIC_LOCAL]);
     }
 
     /**
@@ -131,7 +127,7 @@ class Backup extends Model
         'name' => 'required|string',
         'ignored_files' => 'array',
         'server_state' => 'nullable|array',
-        'disk' => 'required|string|in:elytra,s3,rustic_local,rustic_s3',
+        'disk' => 'required|string|in:rustic_local,rustic_s3',
         'checksum' => 'nullable|string',
         'snapshot_id' => 'nullable|string|max:64',
         'bytes' => 'numeric',
@@ -166,8 +162,6 @@ class Backup extends Model
     public function getElytraAdapterType(): string
     {
         return match ($this->disk) {
-            self::ADAPTER_ELYTRA => 'elytra',
-            self::ADAPTER_AWS_S3 => 's3',
             self::ADAPTER_RUSTIC_LOCAL => 'rustic_local',
             self::ADAPTER_RUSTIC_S3 => 'rustic_s3',
             default => $this->disk,

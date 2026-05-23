@@ -16,7 +16,6 @@ use Pterodactyl\Services\Schedules\ScheduleRunService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\ServerStateService;
 use Pterodactyl\Services\Backups\DownloadLinkService;
-use Pterodactyl\Extensions\Backups\BackupManager;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
 
 class BackupJob implements Job
@@ -25,12 +24,11 @@ class BackupJob implements Job
         private ServerStateService $serverStateService,
         private BackupTransformer $backupTransformer,
         private DownloadLinkService $downloadLinkService,
-        private BackupManager $backupManager,
     ) {}
 
     public static function getSupportedJobTypes(): array
     {
-        return ['backup_create', 'backup_delete', 'backup_restore', 'backup_download', 'backup_delete_all', 'backup_prune'];
+        return ['backup_create', 'backup_delete', 'backup_bulk_delete', 'backup_restore', 'backup_download', 'backup_delete_all', 'backup_prune'];
     }
 
     public function getRequiredPermissions(string $operation): array
@@ -49,7 +47,7 @@ class BackupJob implements Job
         $rules = match ($jobData['operation'] ?? '') {
             'create' => [
                 'operation' => 'required|string|in:create',
-                'adapter' => 'nullable|string',
+                'adapter' => 'nullable|string|in:rustic_local,rustic_s3',
                 'ignored' => 'nullable|string',
                 'name' => 'nullable|string|max:255',
                 'is_automatic' => 'nullable|boolean',
@@ -60,6 +58,14 @@ class BackupJob implements Job
                 'operation' => 'required|string|in:delete',
                 'backup_uuid' => 'required|string|uuid',
                 'snapshot_id' => 'nullable|string',
+            ],
+            'bulk_delete' => [
+                'operation' => 'required|string|in:bulk_delete',
+                'groups' => 'required|array',
+                'groups.*.adapter_type' => 'required|string|in:rustic_local,rustic_s3',
+                'groups.*.backups' => 'required|array',
+                'groups.*.backups.*.backup_uuid' => 'required|string|uuid',
+                'groups.*.backups.*.snapshot_id' => 'required|string',
             ],
             'restore' => [
                 'operation' => 'required|string|in:restore',
@@ -98,6 +104,7 @@ class BackupJob implements Job
         return match ($operation) {
             'create' => $this->submitCreateJob($server, $job, $elytraRepository),
             'delete' => $this->submitDeleteJob($server, $job, $elytraRepository),
+            'bulk_delete' => $this->submitBulkDeleteJob($server, $job, $elytraRepository),
             'restore' => $this->submitRestoreJob($server, $job, $elytraRepository),
             'download' => $this->submitDownloadJob($server, $job, $elytraRepository),
             'delete_all' => $this->submitDeleteAllJob($server, $job, $elytraRepository),
@@ -145,6 +152,7 @@ class BackupJob implements Job
         match ($operation) {
             'create' => $this->handleCreateCompletion($job, $statusData),
             'delete' => $this->handleDeleteCompletion($job, $statusData),
+            'bulk_delete' => $this->handleBulkDeleteCompletion($job, $statusData),
             'restore' => $this->handleRestoreCompletion($job, $statusData),
             'download' => $this->handleDownloadCompletion($job, $statusData),
             'delete_all' => $this->handleDeleteAllCompletion($job, $statusData),
@@ -204,7 +212,7 @@ class BackupJob implements Job
             'backup_uuid' => $backupUuid,
             'name' => $jobData['name'] ?? $this->generateBackupName(),
             'ignore' => $jobData['ignored'] ?? '',
-            'adapter_type' => $jobData['adapter'] ?? 'elytra',
+            'adapter_type' => $jobData['adapter'] ?? Backup::ADAPTER_RUSTIC_LOCAL,
         ];
 
         Log::info("Submitting backup creation job to Elytra", [
@@ -235,32 +243,35 @@ class BackupJob implements Job
         return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
     }
 
+    private function submitBulkDeleteJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
+    {
+        $jobData = $job->job_data;
+
+        $elytraJobData = [
+            'server_id' => $server->uuid,
+            'operation' => 'bulk_delete',
+            'groups' => $jobData['groups'] ?? [],
+        ];
+
+        $response = $elytraRepository->setServer($server)->createJob('backup_bulk_delete', $elytraJobData);
+
+        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+    }
+
     private function submitRestoreJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $jobData = $job->job_data;
         $backup = Backup::where('uuid', $jobData['backup_uuid'])->firstOrFail();
 
-        $downloadUrl = $jobData['download_url'] ?? null;
-
-        if ($backup->disk === Backup::ADAPTER_AWS_S3 && empty($downloadUrl)) {
-            try {
-                $downloadUrl = $this->generateS3DownloadUrl($backup);
-            } catch (\Exception $e) {
-                Log::error('Failed to generate S3 download URL for backup restoration', [
-                    'backup_uuid' => $backup->uuid,
-                    'error' => $e->getMessage(),
-                ]);
-                throw new \Exception('Failed to generate S3 download URL: ' . $e->getMessage());
-            }
-        }
-
+        // Rustic restores are handled entirely by the daemon, so no panel-generated
+        // download URL is required.
         $elytraJobData = [
             'server_id' => $server->uuid,
             'backup_uuid' => $backup->uuid,
             'snapshot_id' => $backup->snapshot_id,
             'adapter_type' => $backup->getElytraAdapterType(),
             'truncate_directory' => $jobData['truncate_directory'] ?? false,
-            'download_url' => $downloadUrl,
+            'download_url' => $jobData['download_url'] ?? null,
         ];
 
         $response = $elytraRepository->setServer($server)->createJob('backup_restore', $elytraJobData);
@@ -422,6 +433,55 @@ class BackupJob implements Job
         }
     }
 
+    private function handleBulkDeleteCompletion(ElytraJob $job, array $statusData): void
+    {
+        Log::debug("handleBulkDeleteCompletion called", [
+            'job_id' => $job->id,
+            'statusData' => $statusData,
+        ]);
+
+        $server = $job->server;
+        $results = $statusData['backups'] ?? [];
+
+        $deletedCount = 0;
+        foreach ($results as $result) {
+            if (!($result['successful'] ?? false)) {
+                Log::warning("Backup left in place after failed bulk deletion", [
+                    'job_id' => $job->id,
+                    'backup_uuid' => $result['backup_uuid'] ?? null,
+                    'error' => $result['error'] ?? 'Unknown error',
+                ]);
+                continue;
+            }
+
+            $backupUuid = $result['backup_uuid'] ?? null;
+            if (!$backupUuid) {
+                continue;
+            }
+
+            $backup = $server->backups()->where('uuid', $backupUuid)->first();
+            if (!$backup) {
+                // Row may already be gone (e.g. a concurrent single delete); tolerate it.
+                continue;
+            }
+
+            $backup->delete();
+            $deletedCount++;
+        }
+
+        // If the daemon reported the updated repository size, reflect it on the server.
+        if (isset($statusData['repository_size'])) {
+            $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
+        }
+
+        Log::info("Bulk backup deletion completion processed", [
+            'job_id' => $job->id,
+            'server_uuid' => $server->uuid,
+            'deleted_count' => $deletedCount,
+            'reported_count' => count($results),
+        ]);
+    }
+
     private function handleRestoreCompletion(ElytraJob $job, array $statusData): void {}
 
     private function handleDownloadCompletion(ElytraJob $job, array $statusData): void {}
@@ -492,6 +552,7 @@ class BackupJob implements Job
         return match ($jobType) {
             'backup_create' => 'create',
             'backup_delete' => 'delete',
+            'backup_bulk_delete' => 'bulk_delete',
             'backup_restore' => 'restore',
             'backup_download' => 'download',
             'backup_delete_all' => 'delete_all',
@@ -513,10 +574,8 @@ class BackupJob implements Job
     private function mapElytraAdapterToModel(string $elytraAdapter): string
     {
         return match ($elytraAdapter) {
-            'elytra', 'local' => Backup::ADAPTER_RUSTIC_LOCAL,
             'rustic_local' => Backup::ADAPTER_RUSTIC_LOCAL,
             'rustic_s3' => Backup::ADAPTER_RUSTIC_S3,
-            's3' => Backup::ADAPTER_RUSTIC_S3,
             default => Backup::ADAPTER_RUSTIC_LOCAL,
         };
     }
@@ -533,26 +592,6 @@ class BackupJob implements Job
         );
 
         return array_values($files);
-    }
-
-    /**
-     * Generate a presigned S3 download URL for backup restoration
-     */
-    private function generateS3DownloadUrl(Backup $backup): string
-    {
-        /** @var \Pterodactyl\Extensions\Filesystem\S3Filesystem $adapter */
-        $adapter = $this->backupManager->adapter(Backup::ADAPTER_AWS_S3);
-
-        $request = $adapter->getClient()->createPresignedRequest(
-            $adapter->getClient()->getCommand('GetObject', [
-                'Bucket' => $adapter->getBucket(),
-                'Key' => sprintf('%s/%s.tar.gz', $backup->server->uuid, $backup->uuid),
-                'ContentType' => 'application/x-gzip',
-            ]),
-            CarbonImmutable::now()->addMinutes(15) // Longer timeout for restoration downloads
-        );
-
-        return $request->getUri()->__toString();
     }
 
     /**

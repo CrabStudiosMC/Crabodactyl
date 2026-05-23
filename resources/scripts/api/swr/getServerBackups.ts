@@ -20,7 +20,6 @@ type BackupResponse = PaginatedResult<ServerBackup> & {
     backupCount: number;
     storage: {
         used_mb: number;
-        legacy_usage_mb: number;
         repository_usage_mb: number;
         rustic_backup_sum_mb: number;
         overhead_mb: number;

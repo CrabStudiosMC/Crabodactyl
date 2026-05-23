@@ -6,7 +6,6 @@ use Pterodactyl\Http\Controllers\Api\Remote\ActivityProcessingController;
 use Pterodactyl\Http\Controllers\Api\Remote\RusticConfigController;
 use Pterodactyl\Http\Controllers\Api\Remote\SftpAuthenticationController;
 use Pterodactyl\Http\Controllers\Api\Remote\Backups\BackupDeleteController;
-use Pterodactyl\Http\Controllers\Api\Remote\Backups\BackupRemoteUploadController;
 use Pterodactyl\Http\Controllers\Api\Remote\Backups\BackupSizeController;
 use Pterodactyl\Http\Controllers\Api\Remote\ElytraJobCompletionController;
 use Pterodactyl\Http\Controllers\Api\Remote\Servers\ServerDetailsController;
@@ -37,7 +36,6 @@ Route::group(['prefix' => '/servers/{uuid}'], function () {
 });
 
 Route::group(['prefix' => '/backups'], function () {
-    Route::get('/{backup}', BackupRemoteUploadController::class);
     Route::delete('/{backup}', BackupDeleteController::class);
     Route::post('/{backup}', [Backups\BackupStatusController::class, 'index']);
     Route::post('/{backup}/restore', [Backups\BackupStatusController::class, 'restore']);

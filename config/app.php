@@ -195,7 +195,6 @@ return [
     Pterodactyl\Providers\ActivityLogServiceProvider::class,
     Pterodactyl\Providers\AppServiceProvider::class,
     Pterodactyl\Providers\AuthServiceProvider::class,
-    Pterodactyl\Providers\BackupsServiceProvider::class,
     Pterodactyl\Providers\BladeServiceProvider::class,
     Pterodactyl\Providers\CaptchaServiceProvider::class,
     Pterodactyl\Providers\EventServiceProvider::class,

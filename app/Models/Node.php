@@ -137,7 +137,7 @@ class Node extends Model
         'daemonListen' => 'required|numeric|between:1,65535',
         'maintenance_mode' => 'boolean',
         'upload_size' => 'int|between:1,1024',
-        'backupDisk' => 'nullable|string'
+        'backupDisk' => 'nullable|string|in:rustic_local,rustic_s3'
     ];
 
     /**

@@ -1,19 +1,19 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Backups;
 
 use Carbon\CarbonImmutable;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Services\Nodes\NodeJWTService;
-use Pterodactyl\Extensions\Backups\BackupManager;
 
 class DownloadLinkService
 {
     /**
      * DownloadLinkService constructor.
      */
-    public function __construct(private BackupManager $backupManager, private NodeJWTService $jwtService)
+    public function __construct(private NodeJWTService $jwtService)
     {
     }
 
@@ -26,13 +26,8 @@ class DownloadLinkService
         // Validate backup can be downloaded
         $this->validateBackupForDownload($backup);
 
-        // Legacy S3 backups use pre-signed URLs
-        if ($backup->disk === Backup::ADAPTER_AWS_S3) {
-            return $this->getS3BackupUrl($backup);
-        }
-
-        // Wings local backups and Rustic backups (local & S3) use JWT tokens
-        // Wings handles rustic downloads internally by calling back to get rustic config
+        // Rustic backups (local & S3) use JWT tokens. The daemon handles rustic
+        // downloads internally by calling back to get the rustic config.
         $token = $this->jwtService
             ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
             ->setUser($user)
@@ -46,27 +41,6 @@ class DownloadLinkService
             ->handle($backup->server->node, $user->id . $backup->server->uuid);
 
         return sprintf('%s/download/backup?token=%s', $backup->server->node->getConnectionAddress(), $token->toString());
-    }
-
-    /**
-     * Returns a signed URL that allows us to download a file directly out of a non-public
-     * S3 bucket by using a signed URL.
-     */
-    protected function getS3BackupUrl(Backup $backup): string
-    {
-        /** @var \Pterodactyl\Extensions\Filesystem\S3Filesystem $adapter */
-        $adapter = $this->backupManager->adapter(Backup::ADAPTER_AWS_S3);
-
-        $request = $adapter->getClient()->createPresignedRequest(
-            $adapter->getClient()->getCommand('GetObject', [
-                'Bucket' => $adapter->getBucket(),
-                'Key' => sprintf('%s/%s.tar.gz', $backup->server->uuid, $backup->uuid),
-                'ContentType' => 'application/x-gzip',
-            ]),
-            CarbonImmutable::now()->addMinutes(5)
-        );
-
-        return $request->getUri()->__toString();
     }
 
     /**
@@ -92,13 +66,6 @@ class DownloadLinkService
             // Validate snapshot ID format
             if (strlen($backup->snapshot_id) !== 64 && strlen($backup->snapshot_id) !== 8) {
                 throw new \InvalidArgumentException('Rustic backup has invalid snapshot ID format.');
-            }
-        }
-
-        // Legacy S3 backup validation
-        if ($backup->disk === Backup::ADAPTER_AWS_S3) {
-            if ($backup->bytes <= 0) {
-                throw new \InvalidArgumentException('S3 backup has invalid size.');
             }
         }
     }

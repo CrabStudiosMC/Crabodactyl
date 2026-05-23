@@ -7,8 +7,8 @@ return [
     // The backup driver to use for this Panel instance. All client generated server backups
     // will be stored in this location by default. It is possible to change this once backups
     // have been made, without losing data.
-    // Options: elytra, s3, rustic_local, rustic_s3
-    'default' => env('APP_BACKUP_DRIVER', Backup::ADAPTER_ELYTRA),
+    // Options: rustic_local, rustic_s3
+    'default' => env('APP_BACKUP_DRIVER', Backup::ADAPTER_RUSTIC_LOCAL),
 
     // This value is used to determine the lifespan of UploadPart presigned urls for S3 storage.
     // Value is in minutes, so this would default to an hour.
@@ -30,36 +30,6 @@ return [
     'automatic_backup_limit' => env('BACKUP_AUTOMATIC_LIMIT', 32),
 
     'disks' => [
-        // Elytra local backups
-        'elytra' => [
-            'adapter' => Backup::ADAPTER_ELYTRA,
-        ],
-
-        // Configuration for storing backups in Amazon S3. This uses the same credentials
-        // specified in filesystems.php but does include some more specific settings for
-        // backups, notably bucket, location, and use_accelerate_endpoint.
-        's3' => [
-            'adapter' => Backup::ADAPTER_AWS_S3,
-
-            'region' => env('AWS_DEFAULT_REGION'),
-            'key' => env('AWS_ACCESS_KEY_ID'),
-            'secret' => env('AWS_SECRET_ACCESS_KEY'),
-
-            // The S3 bucket to use for backups.
-            'bucket' => env('AWS_BACKUPS_BUCKET'),
-
-            // The location within the S3 bucket where backups will be stored. Backups
-            // are stored within a folder using the server's UUID as the name. Each
-            // backup for that server lives within that folder.
-            'prefix' => env('AWS_BACKUPS_BUCKET') ?? '',
-
-            'endpoint' => env('AWS_ENDPOINT'),
-            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
-            'use_accelerate_endpoint' => env('AWS_BACKUPS_USE_ACCELERATE', false),
-
-            'storage_class' => env('AWS_BACKUPS_STORAGE_CLASS'),
-        ],
-
         // Configuration for Rustic local backups. Rustic provides deduplicated,
         // encrypted backups with fast incremental snapshots.
         'rustic_local' => [

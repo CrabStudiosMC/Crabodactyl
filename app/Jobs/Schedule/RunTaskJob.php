@@ -8,6 +8,7 @@ use Pterodactyl\Exceptions\Service\Backup\BackupFailedException;
 use Pterodactyl\Jobs\Job;
 use Pterodactyl\Models\ScheduleRun;
 use Pterodactyl\Models\Task;
+use Pterodactyl\Models\Backup;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
@@ -115,7 +116,7 @@ class RunTaskJob extends Job implements ShouldQueue
                                 // Mirror the manual-backup endpoint: prefer the node's configured
                                 // backup disk over the global default, which may still be `wings`
                                 // on legacy configs that elytra doesn't understand.
-                                'adapter' => $server->node->backupDisk ?: config('backups.default', 'elytra'),
+                                'adapter' => $server->node->backupDisk ?: config('backups.default', Backup::ADAPTER_RUSTIC_LOCAL),
                                 'ignored' => implode("\n", $ignoredFiles),
                                 'name' => 'Scheduled Backup - ' . now()->format('Y-m-d H:i'),
                                 'is_automatic' => true,
