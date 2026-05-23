@@ -96,11 +96,11 @@ const FileManagerBreadcrumbs = ({ renderLeft, withinFileEditor, isNewFile }: Pro
             ref={containerRef}
             className={`group select-none flex grow-0 items-center text-xs uppercase tracking-wide overflow-hidden min-w-0`}
         >
-            {renderLeft || <div className={`w-12`} />}
             <NavLink
                 to={`/server/${id}/files`}
-                className={`px-1 py-2 -my-2 text-zinc-200 no-underline hover:text-zinc-100 flex-none`}
+                className={`flex items-center px-1 py-2 -my-2 text-zinc-200 no-underline hover:text-zinc-100 flex-none cursor-pointer`}
             >
+                {renderLeft || <div className={`w-12`} />}
                 root
             </NavLink>
             <Chevron />

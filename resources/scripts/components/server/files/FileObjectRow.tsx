@@ -1,9 +1,22 @@
 // Modified by Crabodactyl.
 import { encodePathSegments } from '@/helpers';
-import { EllipsisVertical, File, FolderOpenFill } from '@gravity-ui/icons';
+import {
+    Cube,
+    CurlyBrackets,
+    EllipsisVertical,
+    File,
+    FileCode,
+    FileText,
+    FileZipper,
+    FolderOpenFill,
+    MusicNote,
+    Picture,
+    Video,
+} from '@gravity-ui/icons';
 import { differenceInHours, format, formatDistanceToNow } from 'date-fns';
 import { join } from 'pathe';
-import { ReactNode, memo, useRef } from 'react';
+import * as React from 'react';
+import { ReactNode, SVGProps, memo, useRef } from 'react';
 import isEqual from 'react-fast-compare';
 import { NavLink } from 'react-router-dom';
 
@@ -22,6 +35,117 @@ import { usePermissions } from '@/plugins/usePermissions';
 
 import FileDropdownMenu from './FileDropdownMenu';
 import styles from './style.module.css';
+import { ColumnVisibility } from './useColumnVisibility';
+
+// Render the same relative/absolute date formatting the Modified column has
+// always used, reused for the Created column.
+const formatDate = (date: Date): string =>
+    Math.abs(differenceInHours(date, new Date())) > 48
+        ? format(date, 'MMM do, yyyy h:mma')
+        : formatDistanceToNow(date, { addSuffix: true });
+
+// Tidy short label for the Type column: directories read "Folder", otherwise
+// fall back to the raw mimetype (or a dash when none is available).
+const typeLabel = (file: FileObject): string => {
+    if (!file.isFile) return 'Folder';
+    // Drop mimetype parameters like "; charset=utf-8" so the column shows just
+    // the base type (e.g. "text/plain" instead of "text/plain; charset=utf-8").
+    const semicolon = file.mimetype.indexOf(';');
+    const base = (semicolon >= 0 ? file.mimetype.slice(0, semicolon) : file.mimetype).trim();
+    return base || '—';
+};
+
+// Icons from @gravity-ui/icons are plain SVG components.
+type IconComponent = (props: SVGProps<SVGSVGElement>) => React.JSX.Element;
+
+// Map common file extensions to a distinct icon. Extension is more reliable
+// than the backend mimetype (which is frequently a generic
+// application/octet-stream), so we key primarily off the filename extension.
+const EXTENSION_ICONS: Record<string, IconComponent> = {
+    // Images
+    png: Picture,
+    jpg: Picture,
+    jpeg: Picture,
+    gif: Picture,
+    webp: Picture,
+    svg: Picture,
+    bmp: Picture,
+    ico: Picture,
+    // Archives
+    zip: FileZipper,
+    tar: FileZipper,
+    gz: FileZipper,
+    tgz: FileZipper,
+    rar: FileZipper,
+    '7z': FileZipper,
+    bz2: FileZipper,
+    xz: FileZipper,
+    // Code / scripts
+    js: FileCode,
+    ts: FileCode,
+    jsx: FileCode,
+    tsx: FileCode,
+    sh: FileCode,
+    bash: FileCode,
+    py: FileCode,
+    java: FileCode,
+    rb: FileCode,
+    go: FileCode,
+    rs: FileCode,
+    php: FileCode,
+    c: FileCode,
+    cpp: FileCode,
+    h: FileCode,
+    lua: FileCode,
+    // Config / data
+    json: CurlyBrackets,
+    yml: CurlyBrackets,
+    yaml: CurlyBrackets,
+    toml: CurlyBrackets,
+    properties: CurlyBrackets,
+    cfg: CurlyBrackets,
+    conf: CurlyBrackets,
+    ini: CurlyBrackets,
+    env: CurlyBrackets,
+    xml: CurlyBrackets,
+    // Documents / text
+    txt: FileText,
+    md: FileText,
+    log: FileText,
+    pdf: FileText,
+    doc: FileText,
+    docx: FileText,
+    // Audio
+    mp3: MusicNote,
+    wav: MusicNote,
+    ogg: MusicNote,
+    flac: MusicNote,
+    // Video
+    mp4: Video,
+    mkv: Video,
+    mov: Video,
+    webm: Video,
+    avi: Video,
+    // Executables / jars (Minecraft server jars live here)
+    jar: Cube,
+    exe: Cube,
+    bin: Cube,
+};
+
+// Pick an icon for a file based on (case-insensitive) extension, falling back
+// to the archive helper and finally the generic File icon.
+const getFileIcon = (file: FileObject): IconComponent => {
+    const dot = file.name.lastIndexOf('.');
+    if (dot > 0) {
+        const extension = file.name.slice(dot + 1).toLowerCase();
+        const icon = EXTENSION_ICONS[extension];
+        if (icon) return icon;
+    }
+
+    if (file.isArchiveType()) return FileZipper;
+
+    return File;
+};
 
 function Clickable({ file, children }: { file: FileObject; children: ReactNode }) {
     const [canRead] = usePermissions(['file.read']);
@@ -47,10 +171,12 @@ const FileObjectRow = ({
     file,
     isFirst = false,
     isLast = false,
+    visibleColumns,
 }: {
     file: FileObject;
     isFirst?: boolean;
     isLast?: boolean;
+    visibleColumns: ColumnVisibility;
 }) => {
     const rowRef = useRef<HTMLDivElement>(null);
     const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -99,6 +225,10 @@ const FileObjectRow = ({
 
     const cornerClass = [isFirst ? 'rounded-t-md' : '', isLast ? 'rounded-b-md' : ''].filter(Boolean).join(' ');
 
+    // Resolve the type-specific icon component once per render. Capitalised so
+    // it can be used as a JSX element below.
+    const FileIcon = getFileIcon(file);
+
     return (
         <ContextMenu>
             <ContextMenuTrigger asChild>
@@ -114,7 +244,7 @@ const FileObjectRow = ({
                         <div className={`flex-none text-zinc-400 mr-4 text-lg pl-3 mb-0.5`}>
                             {file.isFile ? (
                                 <div>
-                                    <File width={22} height={22} />
+                                    <FileIcon width={22} height={22} />
                                 </div>
                             ) : (
                                 <div>
@@ -122,20 +252,48 @@ const FileObjectRow = ({
                                 </div>
                             )}
                         </div>
-                        <div className='flex-1 truncate font-bold text-sm'>{file.name}</div>
-                        {file.isFile && (
-                            <div className='w-24 text-right mr-8 hidden sm:block text-xs'>
-                                {bytesToString(file.size)}
+                        <div className='flex-1 min-w-0 flex items-center gap-2'>
+                            <span className='truncate font-bold text-sm'>{file.name}</span>
+                            {file.isSymlink && (
+                                <span className='flex-none px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide font-semibold text-zinc-400 bg-[#ffffff12]'>
+                                    Symlink
+                                </span>
+                            )}
+                        </div>
+                        {visibleColumns.type && (
+                            <div
+                                className='w-28 text-right mr-8 hidden md:block text-xs text-zinc-400 truncate'
+                                title={typeLabel(file)}
+                            >
+                                {typeLabel(file)}
                             </div>
                         )}
-                        <div
-                            className='w-40 text-right mr-8 hidden md:block text-xs'
-                            title={file.modifiedAt.toString()}
-                        >
-                            {Math.abs(differenceInHours(file.modifiedAt, new Date())) > 48
-                                ? format(file.modifiedAt, 'MMM do, yyyy h:mma')
-                                : formatDistanceToNow(file.modifiedAt, { addSuffix: true })}
-                        </div>
+                        {visibleColumns.permissions && (
+                            <div className='w-28 text-right mr-8 hidden md:block text-xs text-zinc-400 font-mono truncate'>
+                                {file.mode}
+                            </div>
+                        )}
+                        {visibleColumns.size && (
+                            <div className='w-24 text-right mr-8 hidden sm:block text-xs'>
+                                {file.isFile ? bytesToString(file.size) : ''}
+                            </div>
+                        )}
+                        {visibleColumns.created && (
+                            <div
+                                className='w-40 text-right mr-8 hidden md:block text-xs'
+                                title={file.createdAt.toString()}
+                            >
+                                {formatDate(file.createdAt)}
+                            </div>
+                        )}
+                        {visibleColumns.modified && (
+                            <div
+                                className='w-40 text-right mr-8 hidden md:block text-xs'
+                                title={file.modifiedAt.toString()}
+                            >
+                                {formatDate(file.modifiedAt)}
+                            </div>
+                        )}
                     </MemoizedClickable>
                     <button
                         type='button'
@@ -158,5 +316,5 @@ export default memo(FileObjectRow, (prevProps, nextProps) => {
     const { isArchiveType: nextIsArchiveType, isEditable: nextIsEditable, ...nextFile } = nextProps.file;
     /* eslint-enable @typescript-eslint/no-unused-vars */
 
-    return isEqual(prevFile, nextFile);
+    return isEqual(prevFile, nextFile) && isEqual(prevProps.visibleColumns, nextProps.visibleColumns);
 });

@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
 import { hashToPath } from '@/helpers';
-import { ChevronDown, ChevronUp, FolderOpenFill } from '@gravity-ui/icons';
+import { ChevronDown, ChevronUp, FolderOpenFill, LayoutColumns3 } from '@gravity-ui/icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import debounce from 'debounce';
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from 'overlayscrollbars-react';
@@ -10,6 +10,14 @@ import { useLocation } from 'react-router-dom';
 
 import Can from '@/components/elements/Can';
 import { Checkbox } from '@/components/elements/CheckboxNew';
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/elements/DropdownMenu';
 import ErrorBoundary from '@/components/elements/ErrorBoundary';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import { ServerError } from '@/components/elements/ScreenBlock';
@@ -32,8 +40,9 @@ import useFileManagerSwr from '@/plugins/useFileManagerSwr';
 
 import NewFileButton from './NewFileButton';
 import { fileSelectionState } from './fileSelectionState';
+import { ToggleableColumn, useColumnVisibility } from './useColumnVisibility';
 
-type SortColumn = 'name' | 'size' | 'modified';
+type SortColumn = 'name' | 'size' | 'modified' | 'created';
 type SortDirection = 'asc' | 'desc';
 
 const sortFiles = (files: FileObject[], column: SortColumn, direction: SortDirection): FileObject[] => {
@@ -46,6 +55,8 @@ const sortFiles = (files: FileObject[], column: SortColumn, direction: SortDirec
             cmp = a.name.localeCompare(b.name);
         } else if (column === 'size') {
             cmp = (a.size ?? 0) - (b.size ?? 0);
+        } else if (column === 'created') {
+            cmp = a.createdAt.getTime() - b.createdAt.getTime();
         } else {
             cmp = a.modifiedAt.getTime() - b.modifiedAt.getTime();
         }
@@ -53,6 +64,17 @@ const sortFiles = (files: FileObject[], column: SortColumn, direction: SortDirec
     });
     return sorted.filter((file, index) => index === 0 || file.name !== sorted[index - 1]?.name);
 };
+
+// Labels for the toggleable columns shown in the "Columns" picker.
+const COLUMN_LABELS: Record<ToggleableColumn, string> = {
+    size: 'Size',
+    modified: 'Modified At',
+    permissions: 'Permissions',
+    created: 'Created At',
+    type: 'Type',
+};
+
+const COLUMN_OPTIONS = Object.keys(COLUMN_LABELS) as ToggleableColumn[];
 
 const FileManagerContainer = () => {
     const parentRef = useRef<HTMLDivElement | null>(null);
@@ -99,7 +121,6 @@ const FileManagerContainer = () => {
     }, []);
 
     const onSelectAllClick = () => {
-        console.log('files', files);
         setSelectedFiles(
             selectedFilesLength === (files?.length === 0 ? -1 : files?.length)
                 ? []
@@ -113,6 +134,8 @@ const FileManagerContainer = () => {
 
     const [sortColumn, setSortColumn] = useState<SortColumn>('name');
     const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+
+    const { visibleColumns, toggleColumn } = useColumnVisibility();
 
     const handleSort = (column: SortColumn) => {
         if (sortColumn === column) {
@@ -293,6 +316,33 @@ const FileManagerContainer = () => {
                                 onChange={(event) => debouncedSearchTerm(event.target.value)}
                             />
                         </div>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button
+                                    type='button'
+                                    aria-label='Columns'
+                                    title='Columns'
+                                    className='flex-shrink-0 flex items-center justify-center p-1.5 rounded-md bg-[#ffffff0f] text-sm text-zinc-300 hover:bg-[#ffffff15] hover:text-zinc-100 transition-colors cursor-pointer'
+                                >
+                                    <LayoutColumns3 width={16} height={16} />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align='end'>
+                                <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {COLUMN_OPTIONS.map((column) => (
+                                    <DropdownMenuCheckboxItem
+                                        key={column}
+                                        className='cursor-pointer'
+                                        checked={visibleColumns[column]}
+                                        onSelect={(event) => event.preventDefault()}
+                                        onCheckedChange={() => toggleColumn(column)}
+                                    >
+                                        {COLUMN_LABELS[column]}
+                                    </DropdownMenuCheckboxItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
 
                     {/* Scrollable file table */}
@@ -332,22 +382,46 @@ const FileManagerContainer = () => {
                                     Name
                                     {sortIcon('name')}
                                 </button>
-                                <button
-                                    type='button'
-                                    onClick={() => handleSort('size')}
-                                    className='w-24 mr-8 hidden sm:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
-                                >
-                                    Size
-                                    {sortIcon('size')}
-                                </button>
-                                <button
-                                    type='button'
-                                    onClick={() => handleSort('modified')}
-                                    className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
-                                >
-                                    Modified At
-                                    {sortIcon('modified')}
-                                </button>
+                                {visibleColumns.type && (
+                                    <div className='w-28 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400'>
+                                        Type
+                                    </div>
+                                )}
+                                {visibleColumns.permissions && (
+                                    <div className='w-28 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400'>
+                                        Permissions
+                                    </div>
+                                )}
+                                {visibleColumns.size && (
+                                    <button
+                                        type='button'
+                                        onClick={() => handleSort('size')}
+                                        className='w-24 mr-8 hidden sm:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                    >
+                                        Size
+                                        {sortIcon('size')}
+                                    </button>
+                                )}
+                                {visibleColumns.created && (
+                                    <button
+                                        type='button'
+                                        onClick={() => handleSort('created')}
+                                        className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                    >
+                                        Created At
+                                        {sortIcon('created')}
+                                    </button>
+                                )}
+                                {visibleColumns.modified && (
+                                    <button
+                                        type='button'
+                                        onClick={() => handleSort('modified')}
+                                        className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                    >
+                                        Modified At
+                                        {sortIcon('modified')}
+                                    </button>
+                                )}
                             </div>
                             {/* spacer to match per-row three-dots menu button */}
                             <div className='flex-none w-10' aria-hidden />
@@ -388,6 +462,7 @@ const FileManagerContainer = () => {
                                                     key={filesArray[item.index]?.name}
                                                     isFirst={item.index === 0}
                                                     isLast={item.index === filesArray.length - 1}
+                                                    visibleColumns={visibleColumns}
                                                 />
                                             </div>
                                         );

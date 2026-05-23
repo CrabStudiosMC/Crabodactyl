@@ -47,7 +47,14 @@ export const rawDataToFileObject = (data: FractalResponseData): FileObject => ({
     },
 
     isEditable: function () {
-        if (this.isArchiveType() || !this.isFile) return false;
+        if (!this.isFile) return false;
+
+        // An empty file has no binary content to protect, and empty config
+        // files are frequently mis-detected as application/octet-stream, so
+        // always allow editing 0-byte files.
+        if (this.size === 0) return true;
+
+        if (this.isArchiveType()) return false;
 
         const matches = [
             'application/jar',
