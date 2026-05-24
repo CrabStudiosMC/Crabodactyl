@@ -7,7 +7,7 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
     shrink: 0;
     border-radius: 8px;
     overflow-x: hidden;
-    padding: ${(p) => (p.$collapsed ? '32px 16px' : '32px')};
+    padding: ${(p) => (p.$collapsed ? '32px 16px 16px' : '32px 32px 16px')};
     margin-right: 8px;
     border-width: 1px;
     border-style: solid;
@@ -23,14 +23,15 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
         display: flex;
         flex-direction: column;
         font-size: 14px;
+        gap: 4px;
 
         & > a {
             display: flex;
             position: relative;
-            padding: 12px 0;
+            padding: 8px 0;
             gap: 8px;
             font-weight: 600;
-            min-height: 48px;
+            min-height: 36px;
             -webkit-tap-highlight-color: transparent;
             user-select: none;
             user-drag: none;
@@ -65,6 +66,11 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
                       width: fit-content;
                       margin-left: auto;
                       margin-right: auto;
+                      padding-left: 6px;
+                      padding-right: 6px;
+                  }
+                  & .pyro-sidebar-user-option {
+                      justify-content: center;
                       padding-left: 6px;
                       padding-right: 6px;
                   }

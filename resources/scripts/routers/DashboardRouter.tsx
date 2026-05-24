@@ -20,7 +20,7 @@ import { DashboardMobileMenu } from '@/components/elements/MobileFullScreenMenu'
 import MobileTopBar from '@/components/elements/MobileTopBar';
 import Logo from '@/components/elements/PyroLogo';
 import { NotFound } from '@/components/elements/ScreenBlock';
-import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
+import SidebarUserSection from '@/components/server/SidebarUserSection';
 
 import http from '@/api/http';
 
@@ -80,7 +80,7 @@ const DashboardRouter = () => {
         const ButtonSSH = NavigationSSH.current;
 
         // Perfectly center the page highlighter with simple math.
-        // Height of navigation links (48) minus highlight height (40) equals 8. 8 divided by 2 is 4.
+        // Height of navigation links (36) minus highlight height (28) equals 8. 8 divided by 2 is 4.
         const HighlightOffset: number = 4;
 
         if (pathname.endsWith(`/`) && ButtonHome != null) return (ButtonHome as any).offsetTop + HighlightOffset;
@@ -100,11 +100,11 @@ const DashboardRouter = () => {
         setTop(calculateTop(location.pathname));
     }, [location.pathname, sidebarCollapsed]);
 
-    const [height, setHeight] = useState('40px');
+    const [height, setHeight] = useState('28px');
 
     useEffect(() => {
-        setHeight('34px');
-        const timeoutId = setTimeout(() => setHeight('40px'), 200);
+        setHeight('22px');
+        const timeoutId = setTimeout(() => setHeight('28px'), 200);
         return () => clearTimeout(timeoutId);
     }, [top]);
 
@@ -141,7 +141,7 @@ const DashboardRouter = () => {
                         )}
                     </button>
                     <div
-                        className='absolute bg-brand w-[3px] h-10 left-0 rounded-full pointer-events-none '
+                        className='absolute bg-brand w-[3px] h-7 left-0 rounded-full pointer-events-none '
                         style={{
                             top,
                             height,
@@ -151,7 +151,7 @@ const DashboardRouter = () => {
                         }}
                     />
                     <div
-                        className='absolute bg-brand w-12 h-10 blur-2xl left-0 rounded-full pointer-events-none'
+                        className='absolute bg-brand w-12 h-7 blur-2xl left-0 rounded-full pointer-events-none'
                         style={{
                             top,
                             opacity: top === '0' ? 0 : 0.5,
@@ -166,7 +166,7 @@ const DashboardRouter = () => {
                     </div>
                     <div
                         aria-hidden
-                        className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
+                        className='mt-5 mb-3 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
                     ></div>
                     <ul
                         data-pyro-subnav-routes-wrapper=''
@@ -190,7 +190,7 @@ const DashboardRouter = () => {
                         </NavLink>
                     </ul>
                     <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>
-                        <SidebarUserDropdown minimal />
+                        <SidebarUserSection minimal />
                     </div>
                 </MainSidebar>
 

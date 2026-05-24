@@ -7,7 +7,7 @@ import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routes';
 import { getServerNavRoutes } from '@/routers/routes';
 
 import Can from '@/components/elements/Can';
-import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
+import SidebarUserSection from '@/components/server/SidebarUserSection';
 import { getAvailableLoaders } from '@/components/server/modrinth/eggfeatures';
 
 import { ServerContext } from '@/state/server';
@@ -41,7 +41,7 @@ const MobileFullScreenMenu = ({ isVisible, onClose, minimalUser, children }: Mob
             </div>
 
             <div className='shrink-0 px-3 pt-2 pb-5 border-t border-[#ffffff0d] bg-[#080808]/80'>
-                <SidebarUserDropdown minimal={minimalUser} />
+                <SidebarUserSection minimal={minimalUser} />
             </div>
         </div>
     );

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Remote;
 
 use Illuminate\Foundation\Http\FormRequest;
@@ -30,6 +31,13 @@ class ElytraJobCompleteRequest extends FormRequest
             'adapter' => 'nullable|string',
             'repository_size' => 'nullable|integer|min:0',
             'result_data' => 'nullable|array',
+
+            // Per-backup results for bulk delete. Without these rules, validated()
+            // strips the array and handleBulkDeleteCompletion deletes nothing.
+            'backups' => 'nullable|array',
+            'backups.*.backup_uuid' => 'required|string',
+            'backups.*.successful' => 'required|boolean',
+            'backups.*.error' => 'nullable|string',
         ];
     }
 }

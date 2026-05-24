@@ -39,9 +39,10 @@ import Logo from '@/components/elements/PyroLogo';
 import { NotFound, ServerError } from '@/components/elements/ScreenBlock';
 import CommandMenu from '@/components/elements/commandk/CmdK';
 import ConflictStateRenderer from '@/components/server/ConflictStateRenderer';
+import CurrentServerSwitcher from '@/components/server/CurrentServerSwitcher';
 import InstallListener from '@/components/server/InstallListener';
 import ServerSidebarNavItem from '@/components/server/ServerSidebarNavItem';
-import SidebarUserDropdown from '@/components/server/SidebarUserDropdown';
+import SidebarUserSection from '@/components/server/SidebarUserSection';
 import TransferListener from '@/components/server/TransferListener';
 import WebsocketHandler from '@/components/server/WebsocketHandler';
 
@@ -180,6 +181,7 @@ const ServerRouter = () => {
     const calculateTop = (pathname: string): string | number => {
         if (!id) return '0';
 
+        // Center the highlight: (item min-height 36 − highlight height 28) / 2 = 4.
         const HighlightOffset = 4;
 
         // Find matching route for the current pathname
@@ -236,11 +238,11 @@ const ServerRouter = () => {
         };
     }, [location.pathname, sidebarCollapsed, id]);
 
-    const [height, setHeight] = useState('40px');
+    const [height, setHeight] = useState('28px');
 
     useEffect(() => {
-        setHeight('34px');
-        const timeoutId = setTimeout(() => setHeight('40px'), 200);
+        setHeight('22px');
+        const timeoutId = setTimeout(() => setHeight('28px'), 200);
         return () => clearTimeout(timeoutId);
     }, [top]);
 
@@ -283,7 +285,7 @@ const ServerRouter = () => {
         if (typeof top !== 'number' || top === 0) return false;
         if (containerHeight === 0) return true; // Not yet measured, assume visible
 
-        const itemHeight = 40; // Height of a nav item
+        const itemHeight = 36; // Height of a nav item
         // top is relative to sidebar, containerTop is where the scrollable area starts
         const itemTopRelativeToContainer = top - containerTop;
         const itemBottomRelativeToContainer = itemTopRelativeToContainer + itemHeight;
@@ -362,11 +364,11 @@ const ServerRouter = () => {
                             </div>
                             <div
                                 aria-hidden
-                                className='mt-8 mb-4 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
+                                className='mt-5 mb-3 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
                             ></div>
                             {/* Highlight */}
                             <div
-                                className='absolute bg-brand w-[3px] h-10 left-0 rounded-full pointer-events-none'
+                                className='absolute bg-brand w-[3px] h-7 left-0 rounded-full pointer-events-none'
                                 style={{
                                     top: adjustedTop,
                                     height,
@@ -376,7 +378,7 @@ const ServerRouter = () => {
                                 }}
                             />
                             <div
-                                className='absolute bg-brand w-12 h-10 blur-2xl left-0 rounded-full pointer-events-none'
+                                className='absolute bg-brand w-12 h-7 blur-2xl left-0 rounded-full pointer-events-none'
                                 style={{
                                     top: adjustedTop,
                                     opacity: isHighlightVisible ? 0.5 : 0,
@@ -394,7 +396,7 @@ const ServerRouter = () => {
                                         {group.category && (
                                             <li
                                                 aria-hidden
-                                                className='pyro-subnav-category mt-4 mb-1 flex items-center h-6'
+                                                className='pyro-subnav-category mt-3 mb-0.5 flex items-center h-5'
                                             >
                                                 <span className='pyro-sidebar-collapse-hide text-[11px] font-semibold uppercase tracking-wider text-zinc-500 leading-none'>
                                                     {group.category}
@@ -405,20 +407,33 @@ const ServerRouter = () => {
                                                 />
                                             </li>
                                         )}
-                                        {group.routes.map((route) => (
-                                            <ServerSidebarNavItem
-                                                key={route.path || 'home'}
-                                                ref={getRefForRoute(route)}
-                                                route={route}
-                                                serverId={id}
-                                                onClick={() => {}}
-                                            />
-                                        ))}
+                                        {group.routes.map((route) =>
+                                            // The Home route is rendered as the integrated server-name
+                                            // switcher (NavLink to Console + chevron dropdown) and sits
+                                            // first. We forward its ref so the highlight tracks it, and
+                                            // exclude it from the generic item to avoid duplication.
+                                            route.path ? (
+                                                <ServerSidebarNavItem
+                                                    key={route.path}
+                                                    ref={getRefForRoute(route)}
+                                                    route={route}
+                                                    serverId={id}
+                                                    onClick={() => {}}
+                                                />
+                                            ) : (
+                                                <CurrentServerSwitcher
+                                                    key='home'
+                                                    ref={getRefForRoute(route)}
+                                                    serverId={id}
+                                                    icon={route.icon}
+                                                />
+                                            ),
+                                        )}
                                     </Fragment>
                                 ))}
                             </ul>
                             <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>
-                                <SidebarUserDropdown serverInternalId={serverId} />
+                                <SidebarUserSection serverInternalId={serverId} />
                             </div>
                         </MainSidebar>
 
