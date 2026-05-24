@@ -13,7 +13,6 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/elements/DropdownMenu';
-import InputSpinner from '@/components/elements/InputSpinner';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import Pagination from '@/components/elements/Pagination';
 import { ServerError } from '@/components/elements/ScreenBlock';
@@ -236,9 +235,75 @@ const StartupContainer = () => {
 
                 <div className='space-y-6'>
                     <div className='space-y-4'>
-                        {/* Top row: Startup Command (wide) + Docker Image (narrow) */}
-                        <div className='grid grid-cols-1 lg:grid-cols-3 gap-4'>
-                            <div className='lg:col-span-2 space-y-2'>
+                        {/* Docker Image — its own full-width row */}
+                        <div className='space-y-2'>
+                            <label className='block text-sm font-semibold text-zinc-100'>Docker Image</label>
+                            {Object.keys(data.dockerImages).length > 1 && !isCustomImage ? (
+                                <>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild disabled={loading}>
+                                            <button className='w-full flex items-center justify-between gap-3 font-medium text-sm px-4 py-3 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed min-h-[2.75rem]'>
+                                                <span className='truncate text-left font-mono text-zinc-100'>
+                                                    {Object.keys(data.dockerImages).find(
+                                                        (key) => data.dockerImages[key] === variables.dockerImage,
+                                                    ) || variables.dockerImage}
+                                                </span>
+                                                <ChevronDown
+                                                    width={16}
+                                                    height={16}
+                                                    fill='currentColor'
+                                                    className='flex-shrink-0 opacity-60'
+                                                />
+                                            </button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
+                                            sideOffset={6}
+                                        >
+                                            <DropdownMenuRadioGroup
+                                                value={variables.dockerImage}
+                                                onValueChange={(value) => updateSelectedDockerImage(value)}
+                                            >
+                                                {Object.keys(data.dockerImages).map((key) => (
+                                                    <DropdownMenuRadioItem
+                                                        value={data.dockerImages[key] as string}
+                                                        key={data.dockerImages[key]}
+                                                        className='cursor-pointer'
+                                                    >
+                                                        {key}
+                                                    </DropdownMenuRadioItem>
+                                                ))}
+                                            </DropdownMenuRadioGroup>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                    {loading && (
+                                        <div className='flex items-center gap-2 text-xs text-zinc-400'>
+                                            <Spinner size='small' />
+                                            <span>Applying image…</span>
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                <div className='bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 overflow-auto min-h-[2.75rem] flex items-center'>
+                                    <span
+                                        className='text-sm font-mono break-all text-zinc-100'
+                                        style={{
+                                            wordBreak: 'break-all',
+                                            overflowWrap: 'break-word',
+                                            whiteSpace: 'pre-wrap',
+                                        }}
+                                    >
+                                        {Object.keys(data.dockerImages).find(
+                                            (key) => data.dockerImages[key] === variables.dockerImage,
+                                        ) || variables.dockerImage}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Startup + Processed command, side by side at equal heights */}
+                        <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch'>
+                            <div className='flex flex-col space-y-2'>
                                 <div className='flex items-center justify-between'>
                                     <label className='text-sm font-semibold text-zinc-100'>Startup Command</label>
                                     {canEditCommand && (
@@ -253,8 +318,7 @@ const StartupContainer = () => {
                                     )}
                                 </div>
                                 <textarea
-                                    className='w-full font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors resize-y min-h-[2.75rem] disabled:opacity-60 disabled:cursor-not-allowed'
-                                    rows={1}
+                                    className='w-full flex-1 font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors min-h-[2.75rem] disabled:opacity-60 disabled:cursor-not-allowed'
                                     value={commandValue}
                                     onChange={(e) => handleCommandChange(e.target.value)}
                                     placeholder='java -Xms128M -jar {{SERVER_JARFILE}}'
@@ -272,91 +336,23 @@ const StartupContainer = () => {
                                     </div>
                                 )}
                             </div>
-                            <div className='space-y-2'>
-                                <label className='block text-sm font-semibold text-zinc-100'>Docker Image</label>
-                                {Object.keys(data.dockerImages).length > 1 && !isCustomImage ? (
-                                    <>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild disabled={loading}>
-                                                <button className='w-full flex items-center justify-between gap-3 font-medium text-sm px-4 py-3 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed min-h-[2.75rem]'>
-                                                    <span className='truncate text-left font-mono text-zinc-100'>
-                                                        {Object.keys(data.dockerImages).find(
-                                                            (key) => data.dockerImages[key] === variables.dockerImage,
-                                                        ) || variables.dockerImage}
-                                                    </span>
-                                                    <ChevronDown
-                                                        width={16}
-                                                        height={16}
-                                                        fill='currentColor'
-                                                        className='flex-shrink-0 opacity-60'
-                                                    />
-                                                </button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent
-                                                className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
-                                                sideOffset={6}
-                                            >
-                                                <DropdownMenuRadioGroup
-                                                    value={variables.dockerImage}
-                                                    onValueChange={(value) => updateSelectedDockerImage(value)}
-                                                >
-                                                    {Object.keys(data.dockerImages).map((key) => (
-                                                        <DropdownMenuRadioItem
-                                                            value={data.dockerImages[key] as string}
-                                                            key={data.dockerImages[key]}
-                                                            className='cursor-pointer'
-                                                        >
-                                                            {key}
-                                                        </DropdownMenuRadioItem>
-                                                    ))}
-                                                </DropdownMenuRadioGroup>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                        {loading && (
-                                            <div className='flex items-center gap-2 text-xs text-zinc-400'>
-                                                <Spinner size='small' />
-                                                <span>Applying image…</span>
-                                            </div>
-                                        )}
-                                    </>
-                                ) : (
-                                    <div className='bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 overflow-auto min-h-[2.75rem] flex items-center'>
-                                        <span
-                                            className='text-sm font-mono break-all text-zinc-100'
-                                            style={{
-                                                wordBreak: 'break-all',
-                                                overflowWrap: 'break-word',
-                                                whiteSpace: 'pre-wrap',
-                                            }}
-                                        >
-                                            {Object.keys(data.dockerImages).find(
-                                                (key) => data.dockerImages[key] === variables.dockerImage,
-                                            ) || variables.dockerImage}
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Processed command full-width below the row */}
-                        <div className='space-y-2'>
-                            <div className='flex items-center gap-2'>
-                                <label className='text-xs uppercase tracking-wide text-zinc-400 font-semibold'>
-                                    Processed Command
-                                </label>
-                                <span className='text-[10px] text-zinc-500 uppercase tracking-wide'>Read-only</span>
-                            </div>
-                            <div className='font-mono bg-[#ffffff05] border border-[#ffffff08] rounded-lg px-4 py-3 text-sm overflow-auto'>
-                                <span
-                                    className='break-all text-neutral-300'
-                                    style={{
-                                        wordBreak: 'break-all',
-                                        overflowWrap: 'break-word',
-                                        whiteSpace: 'pre-wrap',
-                                    }}
-                                >
-                                    {liveProcessedCommand || data.invocation}
-                                </span>
+                            <div className='flex flex-col space-y-2'>
+                                <div className='flex items-center gap-2'>
+                                    <label className='text-sm font-semibold text-zinc-100'>Processed Command</label>
+                                    <span className='text-[10px] text-zinc-500 uppercase tracking-wide'>Read-only</span>
+                                </div>
+                                <div className='flex-1 font-mono bg-[#ffffff05] border border-[#ffffff08] rounded-lg px-4 py-3 text-sm overflow-auto min-h-[2.75rem]'>
+                                    <span
+                                        className='break-all text-neutral-300'
+                                        style={{
+                                            wordBreak: 'break-all',
+                                            overflowWrap: 'break-word',
+                                            whiteSpace: 'pre-wrap',
+                                        }}
+                                    >
+                                        {liveProcessedCommand || data.invocation}
+                                    </span>
+                                </div>
                             </div>
                         </div>
                     </div>

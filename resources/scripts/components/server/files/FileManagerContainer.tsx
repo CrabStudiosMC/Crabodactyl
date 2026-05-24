@@ -286,7 +286,7 @@ const FileManagerContainer = () => {
                                         width={18}
                                         height={18}
                                         fill='currentColor'
-                                        className='ml-[19px] mr-4 text-zinc-400 flex-none'
+                                        className='ml-[12px] mr-4 text-zinc-400 flex-none'
                                     />
                                 }
                             />

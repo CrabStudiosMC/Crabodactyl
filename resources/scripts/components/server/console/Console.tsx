@@ -4,9 +4,13 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ITerminalOptions, Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
+import { CloudArrowUpIn } from '@gravity-ui/icons';
+import axios from 'axios';
 import clsx from 'clsx';
+import copy from 'copy-to-clipboard';
 import debounce from 'debounce';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
 import { SocketEvent, SocketRequest } from '@/components/server/events';
@@ -18,6 +22,20 @@ import { usePermissions } from '@/plugins/usePermissions';
 import { usePersistedState } from '@/plugins/usePersistedState';
 
 import styles from './style.module.css';
+
+// mclo.gs keeps the most recent ~25k lines and accepts up to ~10 MiB.
+// Send the tail (most recent output) so we stay within both limits while
+// preserving the lines that actually matter for debugging.
+const MCLOGS_MAX_LINES = 25000;
+const MCLOGS_MAX_BYTES = 10 * 1024 * 1024;
+
+interface MclogsResponse {
+    success: boolean;
+    id?: string;
+    url?: string;
+    raw?: string;
+    error?: string;
+}
 
 const theme = {
     // background: 'rgba(0, 0, 0, 0)',
@@ -76,6 +94,89 @@ const Console = () => {
     const isTransferring = ServerContext.useStoreState((state) => state.server.data!.isTransferring);
     const [history, setHistory] = usePersistedState<string[]>(`${serverId}:command_history`, []);
     const [historyIndex, setHistoryIndex] = useState(-1);
+    const [uploadingLogs, setUploadingLogs] = useState(false);
+
+    // Reads the full visible scrollback out of the xterm buffer as plain text,
+    // capped to the most recent MCLOGS_MAX_LINES rows (and ~10 MiB) so we stay
+    // within mclo.gs's limits while keeping the lines that matter for debugging.
+    const getConsoleText = (): string => {
+        const buffer = terminal.buffer.active;
+        const total = buffer.length;
+        const start = Math.max(0, total - MCLOGS_MAX_LINES);
+        const lines: string[] = [];
+        for (let i = start; i < total; i++) {
+            const line = buffer.getLine(i);
+            if (line === undefined) {
+                continue;
+            }
+            lines.push(line.translateToString(true));
+        }
+        // Drop trailing blank rows that xterm pads the buffer with.
+        while (lines.length > 0 && lines[lines.length - 1] === '') {
+            lines.pop();
+        }
+        let content = lines.join('\n');
+        // Byte-cap as a final safeguard; trim from the front to keep the tail.
+        if (content.length > MCLOGS_MAX_BYTES) {
+            content = content.slice(content.length - MCLOGS_MAX_BYTES);
+        }
+        return content;
+    };
+
+    const handleUploadLogs = async () => {
+        if (uploadingLogs) {
+            return;
+        }
+
+        const content = getConsoleText().trim();
+        if (content.length === 0) {
+            toast.info('No console output to upload.');
+            return;
+        }
+
+        setUploadingLogs(true);
+        const toastId = toast.loading('Uploading logs to mclo.gs…');
+        try {
+            const params = new URLSearchParams();
+            params.append('content', content);
+
+            const { data } = await axios.post<MclogsResponse>('https://api.mclo.gs/1/log', params, {
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            });
+
+            if (!data.success || !data.url) {
+                throw new Error(data.error || 'mclo.gs returned an unexpected response.');
+            }
+
+            const url = data.url;
+            toast.success(
+                <button
+                    type='button'
+                    onClick={() => {
+                        copy(url);
+                        toast.success('Copied to clipboard', { id: toastId });
+                    }}
+                    className='group flex w-full cursor-pointer flex-col items-start gap-0.5 text-left'
+                >
+                    <span>Logs uploaded — click to copy link</span>
+                    <span className='font-mono text-xs text-zinc-400 break-all transition-colors group-hover:text-zinc-200 group-hover:underline'>
+                        {url}
+                    </span>
+                </button>,
+                { id: toastId, duration: 15000 },
+            );
+        } catch (error) {
+            let message = 'Failed to upload logs.';
+            if (axios.isAxiosError<MclogsResponse>(error) && error.response?.data?.error) {
+                message = error.response.data.error;
+            } else if (error instanceof Error && error.message) {
+                message = error.message;
+            }
+            toast.error(message, { id: toastId });
+        } finally {
+            setUploadingLogs(false);
+        }
+    };
 
     const handleConsoleOutput = (line: string, prelude = false) =>
         terminal.writeln((prelude ? TERMINAL_PRELUDE : '') + line.replace(/(?:\r\n|\r|\n)$/im, '') + '\u001b[0m');
@@ -212,6 +313,26 @@ const Console = () => {
 
     return (
         <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 overflow-hidden shadow-sm'>
+            <div className='flex items-center justify-between gap-2 border-b-[1px] border-[#ffffff11] bg-[#0f0f0f] px-3 py-2'>
+                <span className='font-mono text-sm text-zinc-400'>Console</span>
+                <button
+                    type='button'
+                    onClick={handleUploadLogs}
+                    disabled={uploadingLogs}
+                    title='Upload the console output to mclo.gs and get a shareable link'
+                    className='inline-flex items-center gap-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#ffffff14] hover:border-[#ffffff20] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
+                >
+                    {uploadingLogs ? (
+                        <span
+                            aria-hidden
+                            className='w-3.5 h-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                        />
+                    ) : (
+                        <CloudArrowUpIn className='w-3.5 h-3.5 shrink-0' aria-hidden />
+                    )}
+                    {uploadingLogs ? 'Uploading…' : 'Upload logs'}
+                </button>
+            </div>
             <div className='relative'>
                 <SpinnerOverlay visible={!connected} size={'large'} />
                 <div className='bg-[#131313] min-h-[280px] sm:min-h-[380px] p-3 sm:p-4 font-mono overflow-hidden'>

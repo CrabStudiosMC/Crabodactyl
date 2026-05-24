@@ -1,4 +1,6 @@
+// Modified by Crabodactyl.
 import { Bars, ChevronDown, House, LayoutCellsLarge, SlidersVertical } from '@gravity-ui/icons';
+import clsx from 'clsx';
 import { useStoreState } from 'easy-peasy';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -14,7 +16,6 @@ import {
 import PageContentBlock from '@/components/elements/PageContentBlock';
 import Pagination from '@/components/elements/Pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/elements/Tabs';
-import { PageListContainer } from '@/components/elements/pages/PageList';
 
 import getServers from '@/api/getServers';
 import { PaginatedResult } from '@/api/http';
@@ -115,7 +116,10 @@ const DashboardContainer = () => {
                                         <DropdownMenuContent className='flex flex-col gap-1 z-99999' sideOffset={8}>
                                             <DropdownMenuItem
                                                 onSelect={() => setServerViewMode('owner')}
-                                                className={serverViewMode === 'owner' ? 'bg-accent/20' : ''}
+                                                className={clsx(
+                                                    'cursor-pointer',
+                                                    serverViewMode === 'owner' && 'bg-accent/20',
+                                                )}
                                             >
                                                 Your Servers Only
                                             </DropdownMenuItem>
@@ -124,7 +128,10 @@ const DashboardContainer = () => {
                                                 <>
                                                     <DropdownMenuItem
                                                         onSelect={() => setServerViewMode('admin-all')}
-                                                        className={serverViewMode === 'admin-all' ? 'bg-accent/20' : ''}
+                                                        className={clsx(
+                                                            'cursor-pointer',
+                                                            serverViewMode === 'admin-all' && 'bg-accent/20',
+                                                        )}
                                                     >
                                                         All Servers (Admin)
                                                     </DropdownMenuItem>
@@ -132,7 +139,10 @@ const DashboardContainer = () => {
                                             )}
                                             <DropdownMenuItem
                                                 onSelect={() => setServerViewMode('all')}
-                                                className={serverViewMode === 'all' ? 'bg-accent/20' : ''}
+                                                className={clsx(
+                                                    'cursor-pointer',
+                                                    serverViewMode === 'all' && 'bg-accent/20',
+                                                )}
                                             >
                                                 All Servers
                                             </DropdownMenuItem>
@@ -161,7 +171,7 @@ const DashboardContainer = () => {
                                 <Pagination data={servers} onPageSelect={setPage}>
                                     {({ items }) =>
                                         items.length > 0 ? (
-                                            <PageListContainer>
+                                            <div className='flex h-full w-full flex-col gap-3 overflow-hidden rounded-lg'>
                                                 {items.map((server, index) => (
                                                     <div
                                                         key={server.uuid}
@@ -179,7 +189,7 @@ const DashboardContainer = () => {
                                                         />
                                                     </div>
                                                 ))}
-                                            </PageListContainer>
+                                            </div>
                                         ) : (
                                             <div className='flex flex-col items-center justify-center py-12 px-4'>
                                                 <div className='text-center'>
