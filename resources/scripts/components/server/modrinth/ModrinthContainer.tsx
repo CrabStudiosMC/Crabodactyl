@@ -8,15 +8,19 @@ import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 
+import InstalledList from './InstalledList';
 import { ModList } from './ModList';
 import { GlobalStateProvider, ModrinthService, appVersion, useGlobalStateContext } from './config';
 import { useInstallMod } from './useInstallMod';
+
+type ModrinthTab = 'browse' | 'installed';
 
 const formatLoaderName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const ModrinthContainerInner = () => {
     const { updateGameVersions, updateLoaders } = useGlobalStateContext();
     const [isInitialized, setIsInitialized] = useState(false);
+    const [tab, setTab] = useState<ModrinthTab>('browse');
 
     useEffect(() => {
         if (isInitialized) return;
@@ -55,7 +59,34 @@ const ModrinthContainerInner = () => {
                 </p>
             </MainPageHeader>
 
-            <BrowseView />
+            <div className='mb-4 inline-flex rounded-lg border border-[#ffffff15] bg-[#ffffff0d] p-0.5'>
+                <button
+                    type='button'
+                    onClick={() => setTab('browse')}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
+                        tab === 'browse' ? 'bg-[#ffffff14] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                >
+                    Browse
+                </button>
+                <button
+                    type='button'
+                    onClick={() => setTab('installed')}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
+                        tab === 'installed' ? 'bg-[#ffffff14] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                >
+                    Installed
+                </button>
+            </div>
+
+            {tab === 'browse' ? (
+                <BrowseView />
+            ) : (
+                <div className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>
+                    <InstalledList />
+                </div>
+            )}
 
             <p className='mt-3 px-1 text-[11px] text-zinc-500 flex items-center gap-1.5'>
                 <ModrinthLogo width={12} height={12} fill='currentColor' className='opacity-70' />

@@ -3,6 +3,8 @@ import axios, { AxiosError, AxiosRequestConfig } from 'axios';
 import React, { ReactNode, createContext, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import type { ModrinthVersion } from './useInstallMod';
+
 // ==================== TYPES ====================
 export type ModLoader = {
     id: string;
@@ -365,6 +367,75 @@ export const ModrinthService = {
         }
         const response = await this.api.get(`/project/${projectId}/version`, { params });
         return response.data;
+    },
+
+    /**
+     * Resolves a set of file SHA-1 hashes to their Modrinth versions via
+     * POST /version_files. Returns a map keyed by hash; only matched hashes are
+     * present in the response (unknown jars are simply absent). Batched so a
+     * single refresh costs one request (chunked at 500 to stay well under
+     * Modrinth's limits, though a server realistically never has that many).
+     */
+    async getVersionsFromHashes(hashes: string[]): Promise<Record<string, ModrinthVersion>> {
+        const result: Record<string, ModrinthVersion> = {};
+        for (let i = 0; i < hashes.length; i += 500) {
+            const chunk = hashes.slice(i, i + 500);
+            if (chunk.length === 0) continue;
+            const response = await this.api.post('/version_files', {
+                hashes: chunk,
+                algorithm: 'sha1',
+            });
+            Object.assign(result, response.data as Record<string, ModrinthVersion>);
+        }
+        return result;
+    },
+
+    /**
+     * Checks for newer versions of the given file hashes via
+     * POST /version_files/update, constrained to the supplied loaders and game
+     * versions. Returns a map keyed by the ORIGINAL hash -> the latest matching
+     * version (which may be the same version if already up to date).
+     */
+    async checkUpdates(
+        hashes: string[],
+        loaders: string[],
+        gameVersions: string[],
+    ): Promise<Record<string, ModrinthVersion>> {
+        const result: Record<string, ModrinthVersion> = {};
+        for (let i = 0; i < hashes.length; i += 500) {
+            const chunk = hashes.slice(i, i + 500);
+            if (chunk.length === 0) continue;
+            const response = await this.api.post('/version_files/update', {
+                hashes: chunk,
+                algorithm: 'sha1',
+                loaders,
+                game_versions: gameVersions,
+            });
+            Object.assign(result, response.data as Record<string, ModrinthVersion>);
+        }
+        return result;
+    },
+
+    /**
+     * Bulk-resolves Modrinth projects by id via GET /projects?ids=[...]. The
+     * version-file lookups return version objects, which carry neither the
+     * project's display name nor its icon — those live on the project. Returns
+     * a map keyed by project id. Chunked at 250 ids/request.
+     */
+    async getProjects(ids: string[]): Promise<Record<string, { title: string; icon_url: string | null }>> {
+        const result: Record<string, { title: string; icon_url: string | null }> = {};
+        const unique = Array.from(new Set(ids)).filter((id) => id.length > 0);
+        for (let i = 0; i < unique.length; i += 250) {
+            const chunk = unique.slice(i, i + 250);
+            if (chunk.length === 0) continue;
+            const response = await this.api.get('/projects', {
+                params: { ids: JSON.stringify(chunk) },
+            });
+            for (const project of response.data as Array<{ id: string; title: string; icon_url: string | null }>) {
+                result[project.id] = { title: project.title, icon_url: project.icon_url ?? null };
+            }
+        }
+        return result;
     },
 
     async getModDetails(modId: string): Promise<ApiResponse<ModDetail>> {

@@ -9,6 +9,7 @@ import { ServerContext } from '@/state/server';
 
 import { useGlobalStateContext } from './config';
 import { getAvailableLoaders, getLoaderType } from './eggfeatures';
+import { readManifest, upsertEntry, writeManifest } from './pluginManifest';
 
 const filenameStem = (name: string): string => {
     const base = name.replace(/\.jar$/i, '');
@@ -21,10 +22,15 @@ interface ModrinthFile {
     filename: string;
     primary: boolean;
     size?: number;
+    hashes?: {
+        sha1?: string;
+        sha512?: string;
+    };
 }
 
 interface ModrinthVersion {
     id: string;
+    project_id: string;
     name: string;
     version_number: string;
     version_type: 'release' | 'beta' | 'alpha';
@@ -76,11 +82,24 @@ export const useInstallMod = () => {
             opts?: {
                 version?: ModrinthVersion;
                 confirmReplace?: (existing: string[]) => Promise<boolean>;
+                iconUrl?: string | null;
+                autoReplace?: boolean;
+                silent?: boolean;
+                /**
+                 * Explicit list of existing filenames to remove before pulling
+                 * (used by updates, which know the old files by Modrinth project
+                 * id — reliable even when the filename scheme changes between
+                 * versions). When omitted, falls back to a filename-stem guess.
+                 */
+                replaceFiles?: string[];
             },
-        ) => {
-            if (installing[modId]) return;
+        ): Promise<boolean> => {
+            if (installing[modId]) return false;
 
-            const toastId = toast.loading(
+            const silent = opts?.silent ?? false;
+            const toastId = silent
+                ? undefined
+                : toast.loading(
                 <span className='flex items-center gap-2'>
                     <span
                         aria-hidden
@@ -117,59 +136,72 @@ export const useInstallMod = () => {
                     picked = all[0];
                 }
 
+                if (!picked) throw new Error('No version selected to install');
+
                 const file = picked.files.find((f) => f.primary) || picked.files[0];
                 if (!file) throw new Error('Version has no downloadable file');
 
                 const directory = loaderType === 'plugin' ? '/plugins' : '/mods';
 
-                // Find existing .jars with the same stem so we don't end up with
-                // two versions of the same mod side-by-side after install.
+                // Determine which existing jars to remove so we don't end up with
+                // two versions of the same mod side-by-side. Updates pass an
+                // explicit replaceFiles list (resolved by Modrinth project id,
+                // reliable across filename changes); fresh installs fall back to a
+                // filename-stem heuristic.
                 let conflicts: string[] = [];
                 try {
                     const existing = await loadDirectory(uuid, directory);
-                    const newStem = filenameStem(file.filename);
-                    conflicts = existing
-                        .filter(
-                            (f) =>
-                                f.isFile &&
-                                f.name.toLowerCase().endsWith('.jar') &&
-                                f.name !== file.filename &&
-                                filenameStem(f.name) === newStem,
-                        )
-                        .map((f) => f.name);
+                    const existingJars = existing.filter(
+                        (f) => f.isFile && f.name.toLowerCase().endsWith('.jar'),
+                    );
+                    if (opts?.replaceFiles && opts.replaceFiles.length > 0) {
+                        const existingNames = new Set(existingJars.map((f) => f.name));
+                        conflicts = opts.replaceFiles.filter((n) => n !== file.filename && existingNames.has(n));
+                    } else {
+                        const newStem = filenameStem(file.filename);
+                        conflicts = existingJars
+                            .filter((f) => f.name !== file.filename && filenameStem(f.name) === newStem)
+                            .map((f) => f.name);
+                    }
                 } catch {
                     // If listing fails (e.g., directory doesn't exist), just proceed.
                 }
 
                 if (conflicts.length > 0) {
-                    if (!opts?.confirmReplace) {
+                    if (opts?.autoReplace) {
+                        // Caller explicitly intends to replace (e.g. an update).
+                        await deleteFiles(uuid, directory, conflicts);
+                    } else if (opts?.confirmReplace) {
+                        if (toastId !== undefined) toast.dismiss(toastId);
+                        const ok = await opts.confirmReplace(conflicts);
+                        if (!ok) {
+                            setInstalling((m) => {
+                                const next = { ...m };
+                                delete next[modId];
+                                return next;
+                            });
+                            return false;
+                        }
+                        // Re-emit the loading toast for the install proper.
+                        if (toastId !== undefined) {
+                            toast.loading(
+                                <span className='flex items-center gap-2'>
+                                    <span
+                                        aria-hidden
+                                        className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                                    />
+                                    <span>Installing {modTitle}…</span>
+                                </span>,
+                                { id: toastId, icon: <span aria-hidden /> },
+                            );
+                        }
+                        await deleteFiles(uuid, directory, conflicts);
+                    } else {
                         // No confirmation handler — abort to avoid silent dup install.
                         throw new Error(
                             `An older version of this mod may already be installed (${conflicts.join(', ')}). Open the version picker to replace.`,
                         );
                     }
-                    toast.dismiss(toastId);
-                    const ok = await opts.confirmReplace(conflicts);
-                    if (!ok) {
-                        setInstalling((m) => {
-                            const next = { ...m };
-                            delete next[modId];
-                            return next;
-                        });
-                        return;
-                    }
-                    // Re-emit the loading toast for the install proper.
-                    toast.loading(
-                        <span className='flex items-center gap-2'>
-                            <span
-                                aria-hidden
-                                className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                            />
-                            <span>Installing {modTitle}…</span>
-                        </span>,
-                        { id: toastId, icon: <span aria-hidden /> },
-                    );
-                    await deleteFiles(uuid, directory, conflicts);
                 }
 
                 await http.post(`/api/client/servers/elytra/${uuid}/files/pull`, {
@@ -179,13 +211,58 @@ export const useInstallMod = () => {
                     foreground: false,
                 });
 
-                const replacedNote = conflicts.length > 0 ? ` (replaced ${conflicts.length})` : '';
-                toast.success(`Installed ${modTitle} ${picked.version_number} to ${directory}${replacedNote}`, {
-                    id: toastId,
-                });
+                // Record the install in the manifest. The Modrinth file already
+                // carries its sha1, so no hashing is needed here. size/mtime are
+                // left null and filled in later by the Installed view's reconcile
+                // from the real on-disk listing. Failures here must not surface as
+                // an install error — the file was pulled successfully.
+                try {
+                    const sha1 = picked.files.find((f) => f.primary)?.hashes?.sha1 ?? file.hashes?.sha1 ?? null;
+                    if (sha1) {
+                        const preferredLoaders = selectedLoaders.length > 0 ? selectedLoaders : autoLoaders;
+                        const loader =
+                            picked.loaders.find((l) => preferredLoaders.includes(l)) ?? picked.loaders[0] ?? null;
+                        const gameVersion =
+                            (autoVersion && picked.game_versions.includes(autoVersion) ? autoVersion : null) ??
+                            picked.game_versions[0] ??
+                            null;
+
+                        const manifest = await readManifest(uuid);
+                        const next = upsertEntry(manifest, {
+                            projectId: modId,
+                            versionId: picked.id,
+                            filename: file.filename,
+                            directory,
+                            sha1,
+                            size: file.size ?? null,
+                            mtime: null,
+                            loader,
+                            gameVersion,
+                            name: modTitle,
+                            iconUrl: opts?.iconUrl ?? null,
+                            installedAt: new Date().toISOString(),
+                        });
+                        await writeManifest(uuid, next);
+                    }
+                } catch (manifestError) {
+                    console.error('Failed to update plugin manifest:', manifestError);
+                }
+
+                if (!silent) {
+                    const replacedNote = conflicts.length > 0 ? ` (replaced ${conflicts.length})` : '';
+                    toast.success(`Installed ${modTitle} ${picked.version_number} to ${directory}${replacedNote}`, {
+                        id: toastId,
+                    });
+                }
+                return true;
             } catch (error: any) {
-                const msg = error?.message || httpErrorToHuman(error) || 'Install failed';
-                toast.error(msg, { id: toastId });
+                if (silent) {
+                    console.error(`Failed to install ${modTitle}:`, error);
+                } else {
+                    const msg = error?.message || httpErrorToHuman(error) || 'Install failed';
+                    toast.error(msg, { id: toastId });
+                }
+                return false;
             } finally {
                 setInstalling((m) => {
                     const next = { ...m };

@@ -56,6 +56,7 @@ Route::group([
         Route::post('/create-folder', [Elytra\FileController::class, 'create']);
         Route::post('/chmod', [Elytra\FileController::class, 'chmod']);
         Route::post('/pull', [Elytra\FileController::class, 'pull'])->middleware(['throttle:60,1']);
+        Route::post('/hash', [Elytra\FileController::class, 'hash'])->middleware(['throttle:60,1']);
         Route::get('/upload', Elytra\FileUploadController::class);
     });
 

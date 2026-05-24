@@ -22,6 +22,7 @@ use Pterodactyl\Http\Requests\Api\Client\Servers\Files\CreateFolderRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\CompressFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\DecompressFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\GetFileContentsRequest;
+use Pterodactyl\Http\Requests\Api\Client\Servers\Files\HashFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\WriteFileContentRequest;
 
 class FileController extends ClientApiController
@@ -262,5 +263,20 @@ class FileController extends ClientApiController
             ->log();
 
         return new JsonResponse([], Response::HTTP_NO_CONTENT);
+    }
+
+    /**
+     * Requests hashes for the given files from the daemon so that jars and other
+     * artifacts can be identified by their content hash.
+     *
+     * @throws \Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException
+     */
+    public function hash(HashFilesRequest $request, Server $server): JsonResponse
+    {
+        $response = $this->fileRepository
+            ->setServer($server)
+            ->hashFiles($request->input('files'), $request->input('algorithm') ?? 'sha1');
+
+        return new JsonResponse($response, Response::HTTP_OK);
     }
 }

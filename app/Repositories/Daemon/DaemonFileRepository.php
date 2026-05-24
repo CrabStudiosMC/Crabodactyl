@@ -272,6 +272,33 @@ class DaemonFileRepository extends DaemonRepository
     }
 
     /**
+     * Requests hashes for the given files from the daemon, used to identify
+     * jars and other artifacts by their content hash.
+     *
+     * @throws DaemonConnectionException
+     */
+    public function hashFiles(array $files, string $algorithm = 'sha1'): array
+    {
+        Assert::isInstanceOf($this->server, Server::class);
+
+        try {
+            $response = $this->getHttpClient()->post(
+                sprintf('/api/servers/%s/files/hash', $this->server->uuid),
+                [
+                    'json' => [
+                        'files' => $files,
+                        'algorithm' => $algorithm,
+                    ],
+                ]
+            );
+        } catch (TransferException $exception) {
+            throw new DaemonConnectionException($exception);
+        }
+
+        return json_decode($response->getBody(), true);
+    }
+
+    /**
      * Pulls a file from the given URL and saves it to the disk.
      *
      * @throws DaemonConnectionException
