@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import RingGauge from '@/components/elements/RingGauge';
@@ -9,7 +9,9 @@ import { bytesToString, ip, mbToBytes } from '@/lib/formatters';
 import { gaugeColor, gaugeRatio } from '@/lib/gauge';
 
 import { Server } from '@/api/server/getServer';
-import getServerResourceUsage, { ServerPowerState, ServerStats } from '@/api/server/getServerResourceUsage';
+import { ServerPowerState } from '@/api/server/getServerResourceUsage';
+
+import useServerStatsSocket from '@/plugins/useServerStatsSocket';
 
 // === Status presentation =================================================
 
@@ -90,18 +92,11 @@ const RingSkeleton = () => (
 // === Main row ==============================================================
 
 const isAlarm = (current: number, max: number): boolean => max > 0 && current / max >= 0.9;
-type Timer = ReturnType<typeof setInterval>;
 
 const ServerRow = ({ server, className }: { server: Server; className?: string }) => {
-    const interval = useRef<Timer>(null) as React.MutableRefObject<Timer>;
     const [isSuspended, setIsSuspended] = useState(server.status === 'suspended');
     const [isInstalling, setIsInstalling] = useState(server.status === 'installing');
-    const [stats, setStats] = useState<ServerStats | null>(null);
-
-    const getStats = () =>
-        getServerResourceUsage(server.uuid)
-            .then((data) => setStats(data))
-            .catch((error) => console.error(error));
+    const { stats, containerRef } = useServerStatsSocket<HTMLAnchorElement>(server);
 
     useEffect(() => {
         setIsSuspended(stats?.isSuspended || server.status === 'suspended');
@@ -110,16 +105,6 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
     useEffect(() => {
         setIsInstalling(stats?.isInstalling || server.status === 'installing');
     }, [stats?.isInstalling, server.status]);
-
-    useEffect(() => {
-        if (isSuspended) return;
-        getStats().then(() => {
-            interval.current = setInterval(() => getStats(), 30000);
-        });
-        return () => {
-            if (interval.current) clearInterval(interval.current);
-        };
-    }, [isSuspended]);
 
     const memoryLimitBytes = mbToBytes(server.limits.memory);
     const diskLimitBytes = mbToBytes(server.limits.disk);
@@ -149,6 +134,7 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
 
     return (
         <Link
+            ref={containerRef}
             to={`/server/${server.id}`}
             className={`${className ?? ''} group block bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm hover:border-[#ffffff25] hover:from-[#ffffff0c] transition-all duration-150 no-underline`}
         >
