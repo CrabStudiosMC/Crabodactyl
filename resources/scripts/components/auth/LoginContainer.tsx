@@ -104,8 +104,8 @@ function LoginContainer() {
         >
             {({ isSubmitting }) => (
                 <LoginFormContainer className={`w-full flex`}>
-                    <div className='flex h-12 mb-4 items-center w-full'>
-                        <Logo />
+                    <div className='flex h-16 mb-4 items-center w-full'>
+                        <Logo size='lg' />
                     </div>
                     <div aria-hidden className='my-8 bg-[#ffffff33] min-h-[1px]'></div>
                     <h2 className='text-xl font-extrabold mb-2'>Login</h2>
