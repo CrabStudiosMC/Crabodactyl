@@ -32,7 +32,6 @@
         "@radix-ui/react-context-menu": "^2.2.15",
         "@radix-ui/react-dropdown-menu": "^2.1.16",
         "@radix-ui/react-switch": "^1.2.5",
-        "@radix-ui/react-tabs": "^1.1.12",
         "@radix-ui/react-tooltip": "^1.2.7",
         "@replit/codemirror-indentation-markers": "^6.5.3",
         "@tailwindcss/postcss": "^4.1.11",

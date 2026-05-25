@@ -20,9 +20,7 @@ import ActivityLogContainer from '@/components/dashboard/activity/ActivityLogCon
 import AccountSSHContainer from '@/components/dashboard/ssh/AccountSSHContainer';
 import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import ServerActivityLogContainer from '@/components/server/ServerActivityLogContainer';
-import ServerConsoleContainer from '@/components/server/console/ServerConsoleContainer';
 import DatabasesContainer from '@/components/server/databases/DatabasesContainer';
-import FileManagerContainer from '@/components/server/files/FileManagerContainer';
 import NetworkContainer from '@/components/server/network/NetworkContainer';
 import ScheduleContainer from '@/components/server/schedules/ScheduleContainer';
 import SettingsContainer from '@/components/server/settings/SettingsContainer';
@@ -39,6 +37,11 @@ const FileEditContainer = lazy(() => import('@/components/server/files/FileEditC
 const ScheduleEditContainer = lazy(() => import('@/components/server/schedules/ScheduleEditContainer'));
 // Heavier screens that aren't typically visited on first page load — pulling
 // them out of the eager bundle shaves them off the initial JS payload.
+// The console (xterm, ~73 KB gz) and file manager were previously eager,
+// dragging xterm into the shared server chunk for every server route that
+// never opens a terminal; lazy-loading keeps them off the initial payload.
+const ServerConsoleContainer = lazy(() => import('@/components/server/console/ServerConsoleContainer'));
+const FileManagerContainer = lazy(() => import('@/components/server/files/FileManagerContainer'));
 const BackupContainer = lazy(() => import('@/components/server/backups/BackupContainer'));
 const ShellContainer = lazy(() => import('@/components/server/shell/ShellContainer'));
 const StartupContainer = lazy(() => import('@/components/server/startup/StartupContainer'));

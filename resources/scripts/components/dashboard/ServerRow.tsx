@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import RingGauge from '@/components/elements/RingGauge';
 import UptimeDuration from '@/components/server/UptimeDuration';
 
 import { bytesToString, ip, mbToBytes } from '@/lib/formatters';
+import { gaugeColor, gaugeRatio } from '@/lib/gauge';
 
 import { Server } from '@/api/server/getServer';
 import getServerResourceUsage, { ServerPowerState, ServerStats } from '@/api/server/getServerResourceUsage';
@@ -37,22 +39,16 @@ const StatusDot = ({ status }: { status: ServerStatusKey }) => {
 
 // === Stats =================================================================
 
-const fillColor = (ratio: number): string => {
-    if (ratio >= 0.9) return '#ef4444';
-    if (ratio >= 0.7) return '#f59e0b';
-    return '#43C760';
-};
-
 const UsageBar = ({ value, max }: { value: number; max: number }) => {
     if (!max || max <= 0) {
         return <span className='block h-1 rounded-full bg-[#ffffff08]' />;
     }
-    const ratio = Math.min(1, Math.max(0, value / max));
+    const ratio = gaugeRatio(value, max);
     return (
         <span className='block h-1 rounded-full bg-[#ffffff10] overflow-hidden'>
             <span
                 className='block h-full rounded-full transition-all duration-500 ease-out'
-                style={{ width: `${Math.round(ratio * 100)}%`, background: fillColor(ratio) }}
+                style={{ width: `${Math.round(ratio * 100)}%`, background: gaugeColor(ratio) }}
             />
         </span>
     );
@@ -81,6 +77,13 @@ const StatSkeleton = ({ label }: { label: string }) => (
         <span className='text-[10px] uppercase tracking-wider font-semibold text-zinc-600'>{label}</span>
         <span className='inline-block h-3.5 w-14 rounded bg-[#ffffff0a] animate-pulse' />
         <span className='block h-1 rounded-full bg-[#ffffff08]' />
+    </div>
+);
+
+const RingSkeleton = () => (
+    <div className='flex flex-col items-center gap-1.5'>
+        <span className='h-[40px] w-[40px] rounded-full border-[5px] border-[#ffffff10] animate-pulse' />
+        <span className='inline-block h-2 w-8 rounded bg-[#ffffff0a] animate-pulse' />
     </div>
 );
 
@@ -149,7 +152,7 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
             to={`/server/${server.id}`}
             className={`${className ?? ''} group block bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm hover:border-[#ffffff25] hover:from-[#ffffff0c] transition-all duration-150 no-underline`}
         >
-            <div className='flex flex-col lg:flex-row lg:items-center gap-5 px-5 py-4'>
+            <div className='flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5 px-5 py-3'>
                 {/* Identity */}
                 <div className='flex-1 min-w-0'>
                     <div className='flex items-center gap-2.5 min-w-0'>
@@ -186,60 +189,90 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
                                     : 'Unavailable'}
                         </p>
                     ) : !stats ? (
-                        <div className='grid grid-cols-3 gap-6 sm:gap-8'>
-                            <StatSkeleton label='CPU' />
-                            <StatSkeleton label='RAM' />
-                            <StatSkeleton label='Disk' />
-                        </div>
+                        <>
+                            <div className='hidden sm:grid grid-cols-3 sm:gap-8'>
+                                <StatSkeleton label='CPU' />
+                                <StatSkeleton label='RAM' />
+                                <StatSkeleton label='Disk' />
+                            </div>
+                            <div className='grid grid-cols-3 gap-2 sm:hidden'>
+                                <RingSkeleton />
+                                <RingSkeleton />
+                                <RingSkeleton />
+                            </div>
+                        </>
                     ) : (
-                        <div className='grid grid-cols-3 gap-6 sm:gap-8'>
-                            <Stat
-                                label='CPU'
-                                value={`${stats.cpuUsagePercent.toFixed(1)}%`}
-                                bar={
-                                    server.limits.cpu > 0 ? (
-                                        <UsageBar value={stats.cpuUsagePercent} max={server.limits.cpu} />
-                                    ) : (
-                                        <span className='block h-1 rounded-full bg-[#ffffff08]' />
-                                    )
-                                }
-                                alarm={alarms.cpu}
-                            />
-                            <Stat
-                                label='RAM'
-                                value={
-                                    memoryLimitBytes > 0 ? (
-                                        <>
-                                            {bytesToString(stats.memoryUsageInBytes, 0)}
-                                            <span className='text-zinc-500 font-normal ml-1'>
-                                                / {bytesToString(memoryLimitBytes, 0)}
-                                            </span>
-                                        </>
-                                    ) : (
-                                        bytesToString(stats.memoryUsageInBytes, 0)
-                                    )
-                                }
-                                bar={<UsageBar value={stats.memoryUsageInBytes} max={memoryLimitBytes} />}
-                                alarm={alarms.memory}
-                            />
-                            <Stat
-                                label='Disk'
-                                value={
-                                    diskLimitBytes > 0 ? (
-                                        <>
-                                            {bytesToString(stats.diskUsageInBytes, 0)}
-                                            <span className='text-zinc-500 font-normal ml-1'>
-                                                / {bytesToString(diskLimitBytes, 0)}
-                                            </span>
-                                        </>
-                                    ) : (
-                                        bytesToString(stats.diskUsageInBytes, 0)
-                                    )
-                                }
-                                bar={<UsageBar value={stats.diskUsageInBytes} max={diskLimitBytes} />}
-                                alarm={alarms.disk}
-                            />
-                        </div>
+                        <>
+                            <div className='hidden sm:grid grid-cols-3 sm:gap-8'>
+                                <Stat
+                                    label='CPU'
+                                    value={`${stats.cpuUsagePercent.toFixed(1)}%`}
+                                    bar={
+                                        server.limits.cpu > 0 ? (
+                                            <UsageBar value={stats.cpuUsagePercent} max={server.limits.cpu} />
+                                        ) : (
+                                            <span className='block h-1 rounded-full bg-[#ffffff08]' />
+                                        )
+                                    }
+                                    alarm={alarms.cpu}
+                                />
+                                <Stat
+                                    label='RAM'
+                                    value={
+                                        memoryLimitBytes > 0 ? (
+                                            <>
+                                                {bytesToString(stats.memoryUsageInBytes, 0)}
+                                                <span className='text-zinc-500 font-normal ml-1'>
+                                                    / {bytesToString(memoryLimitBytes, 0)}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            bytesToString(stats.memoryUsageInBytes, 0)
+                                        )
+                                    }
+                                    bar={<UsageBar value={stats.memoryUsageInBytes} max={memoryLimitBytes} />}
+                                    alarm={alarms.memory}
+                                />
+                                <Stat
+                                    label='Disk'
+                                    value={
+                                        diskLimitBytes > 0 ? (
+                                            <>
+                                                {bytesToString(stats.diskUsageInBytes, 0)}
+                                                <span className='text-zinc-500 font-normal ml-1'>
+                                                    / {bytesToString(diskLimitBytes, 0)}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            bytesToString(stats.diskUsageInBytes, 0)
+                                        )
+                                    }
+                                    bar={<UsageBar value={stats.diskUsageInBytes} max={diskLimitBytes} />}
+                                    alarm={alarms.disk}
+                                />
+                            </div>
+                            <div className='grid grid-cols-3 gap-2 sm:hidden'>
+                                <RingGauge
+                                    label='CPU'
+                                    value={stats.cpuUsagePercent}
+                                    max={server.limits.cpu > 0 ? server.limits.cpu : 100}
+                                    displayPercent={Math.round(stats.cpuUsagePercent)}
+                                    alarm={alarms.cpu}
+                                />
+                                <RingGauge
+                                    label='RAM'
+                                    value={stats.memoryUsageInBytes}
+                                    max={memoryLimitBytes}
+                                    alarm={alarms.memory}
+                                />
+                                <RingGauge
+                                    label='DISK'
+                                    value={stats.diskUsageInBytes}
+                                    max={diskLimitBytes}
+                                    alarm={alarms.disk}
+                                />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

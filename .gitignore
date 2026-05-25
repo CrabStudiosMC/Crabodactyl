@@ -61,3 +61,6 @@ nix/docker/wings/lib/
 nix/docker/maria/mariadb_data/
 nix/mariadb/
 mariadb_data/
+
+# Superpowers brainstorm scratch
+.superpowers/

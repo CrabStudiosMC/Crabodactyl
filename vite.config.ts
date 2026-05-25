@@ -62,6 +62,18 @@ export default defineConfig({
             input: path.resolve('resources/scripts/index.tsx'),
             output: {
                 manualChunks(id: string) {
+                    // Vite's runtime helpers — the __vitePreload module-preload
+                    // helper and the CommonJS interop shim — are VIRTUAL modules
+                    // that live outside node_modules. Left unassigned, Rollup can
+                    // strand them inside a lazy leaf chunk: it parked
+                    // __vitePreload in vendor-codemirror, so the entry and every
+                    // dynamic-import() site statically imported that ~534 KB-gzip
+                    // CodeMirror chunk just to reach a one-line helper — dragging
+                    // the editor onto first paint (the login page included). Pin
+                    // the helpers to the always-eager vendor chunk so the leaf
+                    // chunks (codemirror/xterm/…) stay genuinely lazy.
+                    if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'vendor';
+
                     if (!id.includes('node_modules')) return undefined;
 
                     // pnpm rewrites node_modules paths to

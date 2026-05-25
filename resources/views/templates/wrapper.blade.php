@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 <!DOCTYPE html>
 <!-- Copyright (c) 2023-2025 Pyro Inc., parent collaborators, and contributors -->
 <html data-pyro-html lang="en" style="background-color: #000000; height: 100%; width: 100%; margin: 0; padding: 0;">
@@ -34,9 +35,12 @@
                 </script>
             @endif
         @show
-        <style>
-            @import url('https://fonts.bunny.net/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap')
-        </style>
+        {{-- Plus Jakarta Sans. A <link> (with preconnect) lets the browser
+             discover and fetch the stylesheet in parallel during head parsing;
+             an `@import` inside an inline <style> blocks render and serializes
+             the request behind the style block. display=swap avoids FOIT. --}}
+        <link rel="preconnect" href="https://fonts.bunny.net" crossorigin />
+        <link rel="stylesheet" href="https://fonts.bunny.net/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" />
 
         @yield('assets')
 
