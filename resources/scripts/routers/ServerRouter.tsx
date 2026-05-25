@@ -1,7 +1,7 @@
 // Modified by Crabodactyl.
 'use client';
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icons';
+import { ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
@@ -351,20 +351,13 @@ const ServerRouter = () => {
                                 )}
                             </button>
                             <div className='flex flex-row items-center h-14 pyro-sidebar-anim-logo'>
-                                <NavLink to={'/'} className='flex shrink-0 h-14 w-fit pyro-sidebar-collapse-hide'>
+                                <NavLink to={'/'} className='pyro-sidebar-logo-link flex shrink-0 h-14 w-fit'>
                                     <Logo uniqueId='server-desktop-sidebar' />
-                                </NavLink>
-                                <NavLink
-                                    to={'/'}
-                                    aria-label='Back to server list'
-                                    className='pyro-sidebar-collapse-show items-center justify-center w-full h-10 rounded-md text-zinc-300 hover:text-brand hover:bg-[#ffffff0d] transition-colors'
-                                >
-                                    <ArrowLeft width={22} height={22} fill='currentColor' />
                                 </NavLink>
                             </div>
                             <div
                                 aria-hidden
-                                className='mt-5 mb-3 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
+                                className='mt-5 mb-5 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
                             ></div>
                             {/* Highlight */}
                             <div

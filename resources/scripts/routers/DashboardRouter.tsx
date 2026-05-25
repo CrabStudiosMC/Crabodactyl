@@ -160,31 +160,31 @@ const DashboardRouter = () => {
                         }}
                     />
                     <div className='relative flex flex-row items-center h-14 pyro-sidebar-anim-logo'>
-                        <NavLink to={'/'} className='flex shrink-0 h-14 w-fit pyro-sidebar-collapse-hide'>
+                        <NavLink to={'/'} className='pyro-sidebar-logo-link flex shrink-0 h-14 w-fit'>
                             <Logo uniqueId='desktop-sidebar' />
                         </NavLink>
                     </div>
                     <div
                         aria-hidden
-                        className='mt-5 mb-3 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
+                        className='mt-5 mb-5 bg-[#ffffff33] min-h-[1px] w-6 pyro-sidebar-collapse-hide'
                     ></div>
                     <ul
                         data-pyro-subnav-routes-wrapper=''
                         className='pyro-subnav-routes-wrapper flex-grow overflow-y-auto'
                     >
-                        <NavLink to={'/'} end className='flex flex-row items-center' ref={NavigationHome}>
+                        <NavLink to={'/'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationHome}>
                             <House width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>Servers</p>
                         </NavLink>
-                        <NavLink to={'/account/api'} end className='flex flex-row items-center' ref={NavigationApi}>
+                        <NavLink to={'/account/api'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationApi}>
                             <Lock width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>API Keys</p>
                         </NavLink>
-                        <NavLink to={'/account/ssh'} end className='flex flex-row items-center' ref={NavigationSSH}>
+                        <NavLink to={'/account/ssh'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationSSH}>
                             <Key width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>SSH Keys</p>
                         </NavLink>
-                        <NavLink to={'/account'} end className='flex flex-row items-center' ref={NavigationSettings}>
+                        <NavLink to={'/account'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationSettings}>
                             <Gear width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>Settings</p>
                         </NavLink>

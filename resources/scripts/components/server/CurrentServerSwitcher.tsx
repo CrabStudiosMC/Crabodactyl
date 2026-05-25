@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Magnifier } from '@gravity-ui/icons';
+import { ChevronDown, Magnifier } from '@gravity-ui/icons';
 import debounce from 'debounce';
 import { forwardRef, useMemo, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
@@ -14,7 +14,6 @@ import {
 } from '@/components/elements/DropdownMenu';
 
 import getServers from '@/api/getServers';
-import type { Server } from '@/api/server/getServer';
 import type { ServerRouteDefinition } from '@/routers/routes';
 
 import { ServerContext } from '@/state/server';
@@ -22,15 +21,17 @@ import type { ServerStatus as LiveServerStatus } from '@/state/server';
 
 // --- Status dot styling --------------------------------------------------
 
-// The current server uses the LIVE power state (s.status.value). Color by
-// running → green, starting/stopping → amber, offline/null → zinc.
+// The pinned current server uses the LIVE power state (status.value): running
+// → green, starting/stopping → amber, offline/null → zinc. No glow — the
+// switcher is intentionally quiet, so a flat dot keeps it clean. The switch
+// list below carries no dots at all (status there was the main visual noise).
 const liveDotClass = (status: LiveServerStatus): string => {
     switch (status) {
         case 'running':
-            return 'bg-green-400 shadow-[0_0_8px_rgba(67,199,96,0.7)]';
+            return 'bg-green-400';
         case 'starting':
         case 'stopping':
-            return 'bg-amber-400 shadow-[0_0_8px_rgba(234,179,8,0.7)]';
+            return 'bg-amber-400';
         default:
             return 'bg-zinc-500';
     }
@@ -48,24 +49,6 @@ const liveStatusLabel = (status: LiveServerStatus): string => {
             return 'Offline';
         default:
             return 'Unknown';
-    }
-};
-
-// For OTHER servers in the list we intentionally do NOT issue N live-stat
-// websocket/HTTP requests. We only tint from the install/suspend status that
-// already ships with the paginated payload (server.data.status), defaulting
-// to a neutral dot otherwise.
-const listDotClass = (status: Server['status']): string => {
-    switch (status) {
-        case 'suspended':
-        case 'install_failed':
-        case 'reinstall_failed':
-            return 'bg-red-400/80';
-        case 'installing':
-        case 'restoring_backup':
-            return 'bg-blue-400/80';
-        default:
-            return 'bg-zinc-500/70';
     }
 };
 
@@ -142,6 +125,9 @@ const CurrentServerSwitcher = forwardRef<HTMLAnchorElement, CurrentServerSwitche
     );
 
     const servers = data?.items ?? [];
+    // The current server is pinned in the header, so it's excluded from the
+    // switch list below (which is purely "jump to a different server").
+    const otherServers = servers.filter((s) => s.id !== currentId);
 
     const switchLabel = currentName
         ? `Switch server (current: ${currentName} — ${liveStatusLabel(liveStatus)})`
@@ -220,13 +206,37 @@ const CurrentServerSwitcher = forwardRef<HTMLAnchorElement, CurrentServerSwitche
                 </DropdownMenuTrigger>
             </div>
             <DropdownMenuContent
-                className='[width:var(--radix-dropdown-menu-trigger-width)] min-w-[240px] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
-                sideOffset={6}
+                // Opens leftward: anchored to the chevron's right edge (align=end)
+                // and grows back over the sidebar, so it sits under the server name
+                // instead of jutting out to the right over the page content.
+                // collisionPadding keeps it on-screen near the left edge.
+                className='min-w-[260px] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
+                sideOffset={8}
+                collisionPadding={12}
                 side='bottom'
-                align='start'
+                align='end'
             >
-                {/* Search input */}
-                <div className='flex items-center gap-2 px-2.5 py-1.5 mb-1 rounded-md bg-[#ffffff0a] border border-[#ffffff10]'>
+                {/* Pinned current server — "where you are", non-navigating. */}
+                <div className='px-2.5 pt-1 pb-2'>
+                    <p className='text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5'>
+                        Currently viewing
+                    </p>
+                    <div className='flex items-center gap-2.5'>
+                        <StatusDot
+                            className={liveDotClass(liveStatus)}
+                            title={liveStatusLabel(liveStatus)}
+                            pulse={liveStatus === 'starting' || liveStatus === 'stopping'}
+                        />
+                        <span className='flex-1 min-w-0 truncate text-sm font-semibold text-zinc-100'>
+                            {currentName ?? 'Server'}
+                        </span>
+                    </div>
+                </div>
+
+                <DropdownMenuSeparator />
+
+                {/* Search */}
+                <div className='flex items-center gap-2 px-2.5 py-1.5 my-1 rounded-md bg-[#ffffff0a] border border-[#ffffff10]'>
                     <Magnifier width={14} height={14} className='text-zinc-500 flex-none' fill='currentColor' />
                     <input
                         autoFocus
@@ -241,60 +251,29 @@ const CurrentServerSwitcher = forwardRef<HTMLAnchorElement, CurrentServerSwitche
                     />
                 </div>
 
+                {/* Switch targets — plain names, no dots (the current server is pinned above). */}
                 {isLoading ? (
                     <div className='flex items-center justify-center py-4'>
                         <Spinner size='small' />
                     </div>
-                ) : servers.length === 0 ? (
-                    <div className='px-3 py-3 text-sm text-zinc-500 text-center'>No servers found</div>
+                ) : otherServers.length === 0 ? (
+                    <div className='px-3 py-3 text-sm text-zinc-500 text-center'>
+                        {query ? 'No servers found' : 'No other servers'}
+                    </div>
                 ) : (
-                    <div className='max-h-[280px] overflow-y-auto'>
-                        {servers.map((server) => {
-                            const isCurrent = server.id === currentId;
-                            const content = (
-                                <>
-                                    <StatusDot
-                                        className={
-                                            isCurrent ? liveDotClass(liveStatus) : listDotClass(server.status)
-                                        }
-                                    />
+                    <div className='max-h-[260px] overflow-y-auto'>
+                        {otherServers.map((server) => (
+                            <DropdownMenuItem
+                                key={server.uuid}
+                                asChild
+                                className={sharedItemClass}
+                                onSelect={() => navigate(`/server/${server.id}`)}
+                            >
+                                <Link to={`/server/${server.id}`}>
                                     <span className='flex-1 min-w-0 truncate'>{server.name}</span>
-                                    {isCurrent && (
-                                        <Check
-                                            width={14}
-                                            height={14}
-                                            className='text-zinc-300 flex-none'
-                                            fill='currentColor'
-                                        />
-                                    )}
-                                </>
-                            );
-
-                            if (isCurrent) {
-                                // Already here — render a non-navigating, highlighted row.
-                                return (
-                                    <DropdownMenuItem
-                                        key={server.uuid}
-                                        className={`${sharedItemClass} bg-[#ffffff0d] text-[#ffffff]`}
-                                        // Keep the menu open; selecting the current server is a no-op.
-                                        onSelect={(e) => e.preventDefault()}
-                                    >
-                                        {content}
-                                    </DropdownMenuItem>
-                                );
-                            }
-
-                            return (
-                                <DropdownMenuItem
-                                    key={server.uuid}
-                                    asChild
-                                    className={sharedItemClass}
-                                    onSelect={() => navigate(`/server/${server.id}`)}
-                                >
-                                    <Link to={`/server/${server.id}`}>{content}</Link>
-                                </DropdownMenuItem>
-                            );
-                        })}
+                                </Link>
+                            </DropdownMenuItem>
+                        ))}
                     </div>
                 )}
 

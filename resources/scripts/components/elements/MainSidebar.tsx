@@ -58,6 +58,13 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
                   & .pyro-sidebar-collapse-show {
                       display: flex;
                   }
+                  & .pyro-sidebar-logo-link {
+                      justify-content: center;
+                      width: 100%;
+                  }
+                  & .pyro-sidebar-logo-img {
+                      height: 40px;
+                  }
                   & > .pyro-subnav-routes-wrapper > a {
                       justify-content: center;
                   }

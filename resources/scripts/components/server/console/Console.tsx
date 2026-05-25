@@ -7,7 +7,6 @@ import '@xterm/xterm/css/xterm.css';
 import { CloudArrowUpIn } from '@gravity-ui/icons';
 import axios from 'axios';
 import clsx from 'clsx';
-import copy from 'copy-to-clipboard';
 import debounce from 'debounce';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -150,19 +149,17 @@ const Console = () => {
 
             const url = data.url;
             toast.success(
-                <button
-                    type='button'
-                    onClick={() => {
-                        copy(url);
-                        toast.success('Copied to clipboard', { id: toastId });
-                    }}
-                    className='group flex w-full cursor-pointer flex-col items-start gap-0.5 text-left'
-                >
-                    <span>Logs uploaded — click to copy link</span>
-                    <span className='font-mono text-xs text-zinc-400 break-all transition-colors group-hover:text-zinc-200 group-hover:underline'>
+                <div className='flex w-full flex-col items-start gap-0.5 text-left'>
+                    <span>Logs uploaded</span>
+                    <a
+                        href={url}
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        className='font-mono text-xs text-zinc-400 break-all underline transition-colors hover:text-zinc-200'
+                    >
                         {url}
-                    </span>
-                </button>,
+                    </a>
+                </div>,
                 { id: toastId, duration: 15000 },
             );
         } catch (error) {

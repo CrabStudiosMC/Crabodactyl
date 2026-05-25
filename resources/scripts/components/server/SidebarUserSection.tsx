@@ -9,15 +9,21 @@ import http from '@/api/http';
 import type { ApplicationStore } from '@/state';
 
 interface SidebarUserSectionProps {
-    /** When true, only the Sign-out option renders. Used on the homepage
-     *  where Profile / Server list / Admin would be redundant or available elsewhere. */
+    /** When true, the redundant "Server list" row is hidden (used on the
+     *  homepage, where you're already on the server list). */
     minimal?: boolean;
     /** When set, the Admin link points to that server's admin page instead of /admin. */
     serverInternalId?: number;
 }
 
-const sharedItemClass =
-    'pyro-sidebar-user-option flex items-center gap-2.5 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden no-underline';
+// Neutral action row (Admin / Server list). Carries pyro-sidebar-user-option so
+// MainSidebar centers it to an icon when the sidebar collapses.
+const rowClass =
+    'pyro-sidebar-user-option flex items-center gap-2.5 w-full text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden no-underline';
+
+// Sign-out row — same shape, but red-tinted.
+const signOutClass =
+    'pyro-sidebar-user-option flex items-center gap-2.5 w-full text-left text-sm text-red-400 hover:text-red-300 hover:bg-red-500/10 focus:bg-red-500/10 focus:text-red-300 rounded-md px-3 py-1.5 cursor-pointer outline-hidden no-underline';
 
 const SidebarUserSection = ({ minimal = false, serverInternalId }: SidebarUserSectionProps) => {
     const username = useStoreState((state: ApplicationStore) => state.user.data?.username);
@@ -40,54 +46,48 @@ const SidebarUserSection = ({ minimal = false, serverInternalId }: SidebarUserSe
                 sidebar's overflow-x: hidden, so it stays edge-to-edge in both states. */}
             <div aria-hidden className='-mx-4 h-px bg-[#ffffff14]' />
 
-            {/* User row — the avatar+name link to /account; the sign-out button is a
-                sibling (NOT nested) so it neither produces invalid nested interactive
-                elements nor navigates to /account when clicked. When collapsed, the
-                MainSidebar rule centers this row and stacks it as an icon column. */}
-            <div className='pyro-sidebar-user-trigger flex items-center gap-3 w-full px-2.5 py-1'>
-                <Link
-                    to='/account'
-                    className='flex-1 min-w-0 flex items-center gap-3 rounded-md outline-hidden no-underline -mx-1 px-1 py-0.5'
-                    title='Profile'
-                    aria-label='Profile'
-                >
-                    <UserAvatar username={username} size={32} shape='rounded' className='flex-none' />
-                    <span className='pyro-sidebar-collapse-hide flex-1 min-w-0 text-base font-semibold text-zinc-100 truncate'>
-                        {username ?? 'Account'}
-                    </span>
-                </Link>
+            {/* Profile header — avatar + name + role, links to /account. No hover
+                background (per design); when collapsed it centers to just the avatar. */}
+            <Link
+                to='/account'
+                className='pyro-sidebar-user-trigger flex items-center gap-3 w-full px-2.5 py-1 rounded-md outline-hidden no-underline'
+                title='Profile'
+                aria-label='Profile'
+            >
+                <UserAvatar username={username} size={32} shape='rounded' className='flex-none' />
+                <div className='pyro-sidebar-collapse-hide flex flex-col min-w-0 leading-tight'>
+                    <span className='text-base font-semibold text-zinc-100 truncate'>{username ?? 'Account'}</span>
+                    <span className='text-xs text-zinc-500 truncate'>{rootAdmin ? 'Administrator' : 'User'}</span>
+                </div>
+            </Link>
+
+            {/* Action rows — each its own full-width row; Sign out is a red row at the bottom. */}
+            <div className='flex flex-col gap-0.5'>
+                {rootAdmin && (
+                    // Plain <a> so middle-click / cmd-click open in a new tab and so the
+                    // admin panel (server-rendered, not part of the SPA) does a full load.
+                    <a href={adminHref} className={rowClass} title='Admin' aria-label='Admin'>
+                        <ShieldCheck width={16} height={16} fill='currentColor' className='flex-none' />
+                        <span className='pyro-sidebar-collapse-hide'>Admin</span>
+                    </a>
+                )}
+                {!minimal && (
+                    <Link to='/' className={rowClass} title='Server list' aria-label='Server list'>
+                        <Server width={16} height={16} fill='currentColor' className='flex-none' />
+                        <span className='pyro-sidebar-collapse-hide'>Server list</span>
+                    </Link>
+                )}
                 <button
                     type='button'
-                    className='flex-none flex items-center justify-center rounded-md p-1.5 text-[#ffffff88] hover:text-red-300 focus:text-red-300 cursor-pointer outline-hidden'
                     onClick={signOut}
+                    className={signOutClass}
                     title='Sign out'
                     aria-label='Sign out'
                 >
                     <ArrowRightFromSquare width={16} height={16} fill='currentColor' className='flex-none' />
+                    <span className='pyro-sidebar-collapse-hide'>Sign out</span>
                 </button>
             </div>
-
-            {/* Options list — inline, always visible (no dropdown). Profile and Sign out
-                now live in the user row above, so only Server list / Admin remain. */}
-            {(!minimal || rootAdmin) && (
-                <div className='flex flex-col gap-0.5'>
-                    {!minimal && (
-                        <Link to='/' className={sharedItemClass} title='Server list' aria-label='Server list'>
-                            <Server width={14} height={14} fill='currentColor' className='flex-none' />
-                            <span className='pyro-sidebar-collapse-hide'>Server list</span>
-                        </Link>
-                    )}
-                    {rootAdmin && (
-                        // Plain <a> so middle-click / cmd-click open in a new tab and so the
-                        // admin panel (server-rendered, not part of the SPA) navigates with a
-                        // full page load.
-                        <a href={adminHref} className={sharedItemClass} title='Admin' aria-label='Admin'>
-                            <ShieldCheck width={14} height={14} fill='currentColor' className='flex-none' />
-                            <span className='pyro-sidebar-collapse-hide'>Admin</span>
-                        </a>
-                    )}
-                </div>
-            )}
         </div>
     );
 };
