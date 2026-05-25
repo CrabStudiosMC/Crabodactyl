@@ -1,0 +1,39 @@
+# Modified by Crabodactyl.
+name: PR Build Check
+
+# Build the Docker image on every pull request WITHOUT pushing it, so changes —
+# especially dependency bumps — are validated end-to-end (bun install +
+# `turbo lint build` in the frontend stage, then the PHP/composer stage) before
+# they can be merged. Mirrors dev-build.yaml's build step, minus the registry push.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Cancel an in-progress build when the PR is updated with a new push.
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
