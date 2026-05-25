@@ -1,25 +1,19 @@
+# Modified by Crabodactyl.
 # TODO: Refactor Docker with stricter permissions & modernized tooling
 
 # Stage 0:
 # Build the frontend (only if not in dev mode)
-FROM --platform=$TARGETOS/$TARGETARCH node:lts-alpine AS frontend
+FROM --platform=$TARGETOS/$TARGETARCH oven/bun:1-alpine AS frontend
 ARG DEV=false
+# oven/bun's published image runs as the non-root `bun` user; the build needs
+# root to apk-add git and to write node_modules into /app.
+USER root
 WORKDIR /app
-RUN if [ "$DEV" = "false" ]; then \
-    apk add --no-cache git \
-    && npm install -g corepack@latest turbo \
-    && corepack enable \
-    && echo "Building frontend"; \
-    fi
-COPY pnpm-lock.yaml package.json ./
-RUN if [ "$DEV" = "false" ]; then \
-    pnpm fetch \
-    && echo "Fetched dependencies"; \
-    fi
 COPY . .
 RUN if [ "$DEV" = "false" ]; then \
-    pnpm install --frozen-lockfile \
-    && pnpm run ship; \
+    apk add --no-cache git \
+    && bun install --frozen-lockfile \
+    && bun run ship; \
     fi
 
 # Stage 1:
