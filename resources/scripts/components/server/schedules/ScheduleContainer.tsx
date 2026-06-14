@@ -13,10 +13,12 @@ import ScheduleRow from '@/components/server/schedules/ScheduleRow';
 
 import { httpErrorToHuman } from '@/api/http';
 import getServerSchedules from '@/api/server/schedules/getServerSchedules';
+import reorderSchedules from '@/api/server/schedules/reorderSchedules';
 
 import { ServerContext } from '@/state/server';
 
 import useFlash from '@/plugins/useFlash';
+import { usePermissions } from '@/plugins/usePermissions';
 
 function ScheduleContainer() {
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
@@ -27,6 +29,32 @@ function ScheduleContainer() {
 
     const schedules = ServerContext.useStoreState((state) => state.schedules.data);
     const setSchedules = ServerContext.useStoreActions((actions) => actions.schedules.setSchedules);
+    const [canReorder] = usePermissions(['schedule.update']);
+
+    const moveSchedule = (index: number, direction: 'up' | 'down') => {
+        const target = direction === 'up' ? index - 1 : index + 1;
+        if (target < 0 || target >= schedules.length) {
+            return;
+        }
+
+        const previous = schedules;
+        const reordered = [...schedules];
+        [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+
+        // Optimistically update the list, then persist the new ordering.
+        clearFlashes('schedules');
+        setSchedules(reordered);
+
+        reorderSchedules(
+            uuid,
+            reordered.map((schedule) => schedule.id),
+        ).catch((error) => {
+            // Revert to the previous ordering if the request fails.
+            setSchedules(previous);
+            addError({ message: httpErrorToHuman(error), key: 'schedules' });
+            console.error(error);
+        });
+    };
 
     useEffect(() => {
         clearFlashes('schedules');
@@ -104,9 +132,16 @@ function ScheduleContainer() {
                         <div className='w-40 pr-4 hidden lg:block text-right'>Next run</div>
                         <div className='w-24 text-right'>Status</div>
                     </div>
-                    {schedules.map((schedule) => (
+                    {schedules.map((schedule, index) => (
                         <NavLink key={schedule.id} to={`${schedule.id}`} end className='block'>
-                            <ScheduleRow schedule={schedule} />
+                            <ScheduleRow
+                                schedule={schedule}
+                                canReorder={canReorder && schedules.length > 1}
+                                isFirst={index === 0}
+                                isLast={index === schedules.length - 1}
+                                onMoveUp={() => moveSchedule(index, 'up')}
+                                onMoveDown={() => moveSchedule(index, 'down')}
+                            />
                         </NavLink>
                     ))}
                 </div>

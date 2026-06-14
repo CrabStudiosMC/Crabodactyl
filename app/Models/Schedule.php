@@ -15,6 +15,7 @@ use Pterodactyl\Contracts\Extensions\HashidsInterface;
  * @property int $id
  * @property int $server_id
  * @property string $name
+ * @property int $sort_order
  * @property string $cron_day_of_week
  * @property string $cron_month
  * @property string $cron_day_of_month
@@ -57,6 +58,7 @@ class Schedule extends Model
     protected $fillable = [
         'server_id',
         'name',
+        'sort_order',
         'cron_day_of_week',
         'cron_month',
         'cron_day_of_month',
@@ -71,6 +73,7 @@ class Schedule extends Model
     protected $casts = [
         'id' => 'integer',
         'server_id' => 'integer',
+        'sort_order' => 'integer',
         'is_active' => 'boolean',
         'only_when_online' => 'boolean',
         'last_run_at' => 'datetime',
@@ -79,6 +82,7 @@ class Schedule extends Model
 
     protected $attributes = [
         'name' => null,
+        'sort_order' => 0,
         'cron_day_of_week' => '*',
         'cron_month' => '*',
         'cron_day_of_month' => '*',
@@ -91,6 +95,7 @@ class Schedule extends Model
     public static array $validationRules = [
         'server_id' => 'required|exists:servers,id',
         'name' => 'required|string|max:191',
+        'sort_order' => 'sometimes|integer|min:0',
         'cron_day_of_week' => 'required|string',
         'cron_month' => 'required|string',
         'cron_day_of_month' => 'required|string',

@@ -30,13 +30,6 @@ function isFileOrDirectory(event: DragEvent): boolean {
     return event.dataTransfer.types.some((value) => value.toLowerCase() === 'files');
 }
 
-// The folder picker is unavailable on some mobile browsers; hide the action there.
-const supportsFolderPicker = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input');
-
-// React's types don't include the non-standard (but universally supported)
-// directory-picker attribute.
-const folderInputProps = { webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>;
-
 interface PendingGesture {
     entries: UploadEntry[];
     emptyDirs: string[];
@@ -45,7 +38,6 @@ interface PendingGesture {
 
 const UploadButton = () => {
     const fileUploadInput = useRef<HTMLInputElement>(null);
-    const folderUploadInput = useRef<HTMLInputElement>(null);
     const [dropOverlayVisible, setDropOverlayVisible] = useState(false);
     const [modalVisible, setModalVisible] = useState(false);
     const [mode, setMode] = useState<'device' | 'url'>('device');
@@ -251,7 +243,7 @@ const UploadButton = () => {
                 </ModalMask>
             </FadeTransition>
 
-            {/* Hidden file/folder inputs — triggered by the device tab in the modal. */}
+            {/* Hidden file input — triggered by the device tab in the modal. */}
             <input
                 type='file'
                 ref={fileUploadInput}
@@ -261,23 +253,6 @@ const UploadButton = () => {
                     if (e.currentTarget.files?.length) {
                         submitUpload(collectFromFileList(e.currentTarget.files));
                         setModalVisible(false);
-                    }
-                    e.currentTarget.value = '';
-                }}
-            />
-            <input
-                type='file'
-                ref={folderUploadInput}
-                className='hidden'
-                {...folderInputProps}
-                onChange={(e) => {
-                    if (e.currentTarget.files?.length) {
-                        submitUpload(collectFromFileList(e.currentTarget.files));
-                        setModalVisible(false);
-                    } else {
-                        // The picker API can't expose empty directories — picking
-                        // one yields no files at all.
-                        toast.info('That folder is empty — nothing to upload.');
                     }
                     e.currentTarget.value = '';
                 }}
@@ -386,18 +361,6 @@ const UploadButton = () => {
                                     <p className='text-xs text-zinc-500 mt-1'>or drag files and folders here</p>
                                 </div>
                             </button>
-                            {supportsFolderPicker && (
-                                <p className='text-center text-sm text-zinc-500'>
-                                    or{' '}
-                                    <button
-                                        type='button'
-                                        onClick={() => folderUploadInput.current && folderUploadInput.current.click()}
-                                        className='font-semibold text-zinc-300 hover:text-zinc-100 underline underline-offset-2 cursor-pointer'
-                                    >
-                                        select a folder
-                                    </button>
-                                </p>
-                            )}
                         </div>
                     ) : (
                         <form className='flex flex-col gap-3 pt-1 min-h-[220px]' onSubmit={onSubmitPull}>

@@ -10,6 +10,7 @@ use Pterodactyl\Models\Schedule;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Models\Permission;
+use Pterodactyl\Exceptions\DisplayException;
 use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Repositories\Eloquent\TaskRepository;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
@@ -19,6 +20,7 @@ use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
 use Pterodactyl\Exceptions\Service\ServiceLimitExceededException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\StoreTaskRequest;
+use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\ReorderTasksRequest;
 
 class ScheduleTaskController extends ClientApiController
 {
@@ -91,6 +93,45 @@ class ScheduleTaskController extends ClientApiController
         return $this->fractal->item($task)
             ->transformWith($this->getTransformer(TaskTransformer::class))
             ->toArray();
+    }
+
+    /**
+     * Reorders the tasks belonging to a schedule. The request supplies the full list of
+     * task IDs in the desired execution order and their sequence IDs are rewritten to match.
+     *
+     * @throws \Throwable
+     */
+    public function reorder(ReorderTasksRequest $request, Server $server, Schedule $schedule): JsonResponse
+    {
+        if ($schedule->server_id !== $server->id) {
+            throw new NotFoundHttpException();
+        }
+
+        $order = array_map('intval', $request->input('order', []));
+
+        $this->connection->transaction(function () use ($schedule, $order) {
+            $taskIds = $schedule->tasks()->pluck('id')->all();
+
+            // Require a complete ordering of this schedule's tasks so a task is never left
+            // stranded outside of the valid sequence range.
+            if (count($order) !== count($taskIds) || array_diff($taskIds, $order)) {
+                throw new DisplayException('The submitted task order must include every task on the schedule.');
+            }
+
+            // Shift every task above the current maximum sequence id first so reassigning the
+            // values below cannot transiently collide with the (schedule_id, sequence_id)
+            // unique index.
+            $offset = (int) $schedule->tasks()->max('sequence_id') + 1;
+            $schedule->tasks()->update(['sequence_id' => $this->connection->raw("sequence_id + $offset")]);
+
+            foreach ($order as $index => $taskId) {
+                $schedule->tasks()->whereKey($taskId)->update(['sequence_id' => $index + 1]);
+            }
+        });
+
+        Activity::event('server:task.reorder')->subject($schedule)->property('name', $schedule->name)->log();
+
+        return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
 
     /**

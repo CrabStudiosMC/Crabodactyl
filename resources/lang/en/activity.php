@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 /**
  * Contains all of the translation strings for different activity log
  * events. These should be keyed by the value in front of the colon (:)
@@ -107,11 +108,13 @@ return [
             'update' => 'Updated the :name schedule',
             'execute' => 'Manually executed the :name schedule',
             'delete' => 'Deleted the :name schedule',
+            'reorder' => 'Reordered the server schedules',
         ],
         'task' => [
             'create' => 'Created a new ":action" task for the :name schedule',
             'update' => 'Updated the ":action" task for the :name schedule',
             'delete' => 'Deleted a task for the :name schedule',
+            'reorder' => 'Reordered the tasks for the :name schedule',
         ],
         'settings' => [
             'rename' => 'Renamed the server from :old to :new',

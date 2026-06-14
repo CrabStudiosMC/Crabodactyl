@@ -63,6 +63,7 @@ Route::group([
     Route::group(['prefix' => '/schedules'], function () {
         Route::get('/', [Elytra\ScheduleController::class, 'index']);
         Route::post('/', [Elytra\ScheduleController::class, 'store']);
+        Route::post('/reorder', [Elytra\ScheduleController::class, 'reorder']);
         Route::get('/{schedule}', [Elytra\ScheduleController::class, 'view']);
         Route::post('/{schedule}', [Elytra\ScheduleController::class, 'update']);
         Route::post('/{schedule}/execute', [Elytra\ScheduleController::class, 'execute']);
@@ -71,6 +72,7 @@ Route::group([
         Route::get('/{schedule}/runs', [Elytra\ScheduleRunController::class, 'index']);
 
         Route::post('/{schedule}/tasks', [Elytra\ScheduleTaskController::class, 'store']);
+        Route::post('/{schedule}/tasks/reorder', [Elytra\ScheduleTaskController::class, 'reorder']);
         Route::post('/{schedule}/tasks/{task}', [Elytra\ScheduleTaskController::class, 'update']);
         Route::delete('/{schedule}/tasks/{task}', [Elytra\ScheduleTaskController::class, 'delete']);
     });

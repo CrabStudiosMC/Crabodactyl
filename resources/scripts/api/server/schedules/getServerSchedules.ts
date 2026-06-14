@@ -18,6 +18,7 @@ export interface LastRun {
 export interface Schedule {
     id: number;
     name: string;
+    sortOrder: number;
     cron: {
         dayOfWeek: string;
         month: string;
@@ -64,6 +65,7 @@ export const rawDataToServerTask = (data: any): Task => ({
 export const rawDataToServerSchedule = (data: any): Schedule => ({
     id: data.id,
     name: data.name,
+    sortOrder: data.sort_order ?? 0,
     cron: {
         dayOfWeek: data.cron.day_of_week,
         month: data.cron.month,

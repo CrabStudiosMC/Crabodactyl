@@ -22,6 +22,7 @@ import TaskDetailsModal from '@/components/server/schedules/TaskDetailsModal';
 
 import getServerSchedule from '@/api/server/schedules/getServerSchedule';
 import { Schedule } from '@/api/server/schedules/getServerSchedules';
+import reorderScheduleTasks from '@/api/server/schedules/reorderScheduleTasks';
 import triggerScheduleExecution from '@/api/server/schedules/triggerScheduleExecution';
 
 import { downloadScheduleJson } from './scheduleExport';
@@ -148,6 +149,38 @@ const ScheduleEditContainer = () => {
         mutate((key) => Array.isArray(key) && key[0] === uuid && key[1] === schedule.id && key[2] === 'runs');
     });
 
+    const moveTask = useCallback(
+        (taskId: number, direction: 'up' | 'down') => {
+            if (!schedule) return;
+
+            const ordered = [...schedule.tasks].sort((a, b) => a.sequenceId - b.sequenceId);
+            const index = ordered.findIndex((t) => t.id === taskId);
+            const target = direction === 'up' ? index - 1 : index + 1;
+            if (index < 0 || target < 0 || target >= ordered.length) return;
+
+            [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+
+            // Re-number the sequence ids (1-based) to match the new ordering.
+            const reordered = ordered.map((t, i) => ({ ...t, sequenceId: i + 1 }));
+            const previous = schedule;
+
+            clearFlashes('schedules');
+            appendSchedule({ ...schedule, tasks: reordered });
+
+            reorderScheduleTasks(
+                uuid,
+                schedule.id,
+                reordered.map((t) => t.id),
+            ).catch((error) => {
+                console.error(error);
+                // Revert the optimistic update on failure.
+                appendSchedule(previous);
+                clearAndAddHttpError({ error, key: 'schedules' });
+            });
+        },
+        [schedule, uuid, appendSchedule, clearFlashes, clearAndAddHttpError],
+    );
+
     const toggleEditModal = useCallback(() => setShowEditModal((s) => !s), []);
 
     return (
@@ -269,15 +302,20 @@ const ScheduleEditContainer = () => {
                                         {/* spacer matching the row's action buttons — ml-auto keeps it pinned right */}
                                         <div className='w-[148px] ml-auto' aria-hidden />
                                     </div>
-                                    {schedule.tasks
+                                    {[...schedule.tasks]
                                         .sort((a, b) =>
                                             a.sequenceId === b.sequenceId ? 0 : a.sequenceId > b.sequenceId ? 1 : -1,
                                         )
-                                        .map((task) => (
+                                        .map((task, index, arr) => (
                                             <ScheduleTaskRow
                                                 key={`${schedule.id}_${task.id}`}
                                                 task={task}
                                                 schedule={schedule}
+                                                canReorder={arr.length > 1}
+                                                isFirst={index === 0}
+                                                isLast={index === arr.length - 1}
+                                                onMoveUp={() => moveTask(task.id, 'up')}
+                                                onMoveDown={() => moveTask(task.id, 'down')}
                                             />
                                         ))}
                                 </div>

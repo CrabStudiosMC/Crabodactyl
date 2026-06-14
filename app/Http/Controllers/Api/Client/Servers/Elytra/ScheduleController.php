@@ -11,6 +11,7 @@ use Pterodactyl\Models\Schedule;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Helpers\Utilities;
+use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Exceptions\DisplayException;
 use Pterodactyl\Repositories\Eloquent\ScheduleRepository;
 use Pterodactyl\Services\Schedules\ProcessScheduleService;
@@ -21,6 +22,7 @@ use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\ViewScheduleRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\StoreScheduleRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\DeleteScheduleRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\UpdateScheduleRequest;
+use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\ReorderSchedulesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Schedules\TriggerScheduleRequest;
 
 class ScheduleController extends ClientApiController
@@ -28,8 +30,11 @@ class ScheduleController extends ClientApiController
     /**
      * ScheduleController constructor.
      */
-    public function __construct(private ScheduleRepository $repository, private ProcessScheduleService $service)
-    {
+    public function __construct(
+        private ConnectionInterface $connection,
+        private ScheduleRepository $repository,
+        private ProcessScheduleService $service,
+    ) {
         parent::__construct();
     }
 
@@ -38,7 +43,7 @@ class ScheduleController extends ClientApiController
      */
     public function index(ViewScheduleRequest $request, Server $server): array
     {
-        $schedules = $server->schedules()->with('tasks')->get();
+        $schedules = $server->schedules()->with('tasks')->orderBy('sort_order')->orderBy('id')->get();
 
         return $this->fractal->collection($schedules)
             ->transformWith($this->getTransformer(ScheduleTransformer::class))
@@ -57,6 +62,8 @@ class ScheduleController extends ClientApiController
         $model = $this->repository->create([
             'server_id' => $server->id,
             'name' => $request->input('name'),
+            // Place new schedules at the end of the list so the existing order is preserved.
+            'sort_order' => ((int) $server->schedules()->max('sort_order')) + 1,
             'cron_day_of_week' => $request->input('day_of_week'),
             'cron_month' => $request->input('month'),
             'cron_day_of_month' => $request->input('day_of_month'),
@@ -91,6 +98,29 @@ class ScheduleController extends ClientApiController
         return $this->fractal->item($schedule)
             ->transformWith($this->getTransformer(ScheduleTransformer::class))
             ->toArray();
+    }
+
+    /**
+     * Persists a new ordering for the schedules belonging to a server. The request
+     * provides the full list of schedule IDs in the desired display order.
+     */
+    public function reorder(ReorderSchedulesRequest $request, Server $server): JsonResponse
+    {
+        $order = $request->input('order', []);
+
+        $this->connection->transaction(function () use ($server, $order) {
+            foreach ($order as $index => $scheduleId) {
+                // Scope the update to this server so a schedule belonging to another
+                // server cannot be touched even if its ID is supplied.
+                $server->schedules()
+                    ->whereKey($scheduleId)
+                    ->update(['sort_order' => $index]);
+            }
+        });
+
+        Activity::event('server:schedule.reorder')->log();
+
+        return new JsonResponse([], Response::HTTP_NO_CONTENT);
     }
 
     /**

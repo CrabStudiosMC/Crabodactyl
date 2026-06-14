@@ -1,5 +1,14 @@
 // Modified by Crabodactyl.
-import { CircleQuestion, CloudArrowUpIn, PencilToLine, Power, Terminal, TrashBin } from '@gravity-ui/icons';
+import {
+    ChevronDown,
+    ChevronUp,
+    CircleQuestion,
+    CloudArrowUpIn,
+    PencilToLine,
+    Power,
+    Terminal,
+    TrashBin,
+} from '@gravity-ui/icons';
 import { useState } from 'react';
 
 import ActionButton from '@/components/elements/ActionButton';
@@ -19,6 +28,11 @@ import useFlash from '@/plugins/useFlash';
 interface Props {
     schedule: Schedule;
     task: Task;
+    canReorder?: boolean;
+    isFirst?: boolean;
+    isLast?: boolean;
+    onMoveUp?: () => void;
+    onMoveDown?: () => void;
 }
 
 const getActionDetails = (action: string): [string, any] => {
@@ -46,7 +60,15 @@ const delayTooltip = (task: Task): string =>
         ? 'Delay applied after the schedule triggers (cron runs only — manual “Run Now” ignores this)'
         : 'Delay applied after the previous task in the chain';
 
-const ScheduleTaskRow = ({ schedule, task }: Props) => {
+const ScheduleTaskRow = ({
+    schedule,
+    task,
+    canReorder = false,
+    isFirst = false,
+    isLast = false,
+    onMoveUp,
+    onMoveDown,
+}: Props) => {
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const { clearFlashes, addError } = useFlash();
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -95,6 +117,32 @@ const ScheduleTaskRow = ({ schedule, task }: Props) => {
 
             {/* Action (icon + label) */}
             <div className='w-52 pr-4 flex items-center gap-3 shrink-0'>
+                {canReorder && (
+                    <Can action='schedule.update'>
+                        <div className='shrink-0 flex flex-col justify-center -my-1'>
+                            <button
+                                type='button'
+                                aria-label='Move task up'
+                                title='Move up'
+                                disabled={isFirst}
+                                onClick={onMoveUp}
+                                className='p-0.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-25 disabled:hover:text-zinc-500 transition-colors cursor-pointer disabled:cursor-default'
+                            >
+                                <ChevronUp width={14} height={14} fill='currentColor' />
+                            </button>
+                            <button
+                                type='button'
+                                aria-label='Move task down'
+                                title='Move down'
+                                disabled={isLast}
+                                onClick={onMoveDown}
+                                className='p-0.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-25 disabled:hover:text-zinc-500 transition-colors cursor-pointer disabled:cursor-default'
+                            >
+                                <ChevronDown width={14} height={14} fill='currentColor' />
+                            </button>
+                        </div>
+                    </Can>
+                )}
                 <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
                     <Icon width={14} height={14} fill='currentColor' className='text-zinc-300' />
                 </div>
