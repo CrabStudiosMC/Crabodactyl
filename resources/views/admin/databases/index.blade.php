@@ -190,9 +190,11 @@
                 data: formData,
                 success: function(response) {
                     if (response.success) {
-                        resultDiv.html('<strong>Success:</strong> ' + response.message).addClass('alert alert-success').show();
+                        // Append the server-provided message as a text node rather than HTML so a
+                        // hostile connection-error string can't inject markup/script. (GHSA-mgr9-6c2j-jxrq)
+                        resultDiv.html('<strong>Success:</strong> ').append(document.createTextNode(response.message)).addClass('alert alert-success').show();
                     } else {
-                        resultDiv.html('<strong>Error:</strong> ' + response.message).addClass('alert alert-danger').show();
+                        resultDiv.html('<strong>Error:</strong> ').append(document.createTextNode(response.message)).addClass('alert alert-danger').show();
                     }
                 },
                 error: function(xhr) {
@@ -202,7 +204,7 @@
                     } else if (xhr.statusText) {
                         message = xhr.statusText;
                     }
-                    resultDiv.html('<strong>Error:</strong> ' + message).addClass('alert alert-danger').show();
+                    resultDiv.html('<strong>Error:</strong> ').append(document.createTextNode(message)).addClass('alert alert-danger').show();
                 },
                 complete: function() {
                     button.prop('disabled', false).text(originalText);

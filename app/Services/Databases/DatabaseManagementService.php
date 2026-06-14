@@ -72,18 +72,6 @@ class DatabaseManagementService
             throw new DatabaseClientFeatureNotEnabledException();
         }
 
-        if ($this->validateDatabaseLimit) {
-            if (!$server->allowsDatabases()) {
-                throw new TooManyDatabasesException();
-            }
-
-            // If the server has a limit assigned and we've already reached that limit, throw back
-            // an exception and kill the process.
-            if ($server->hasDatabaseLimit() && $server->databases()->count() >= $server->database_limit) {
-                throw new TooManyDatabasesException();
-            }
-        }
-
         // Protect against developer mistakes...
         if (empty($data['database']) || !preg_match(self::MATCH_NAME_REGEX, $data['database'])) {
             throw new \InvalidArgumentException('The database name passed to DatabaseManagementService::handle MUST be prefixed with "s{server_id}_".');
@@ -100,7 +88,25 @@ class DatabaseManagementService
         $database = null;
 
         try {
-            return $this->connection->transaction(function () use ($data, &$database) {
+            return $this->connection->transaction(function () use ($server, $data, &$database) {
+                if ($this->validateDatabaseLimit) {
+                    // Take a row-level lock on the server before counting existing databases so
+                    // concurrent create requests serialize here instead of all passing the limit
+                    // check before any of them commit. Previously the count() ran outside any
+                    // transaction with no lock, so a burst of simultaneous requests each saw
+                    // "under the limit" and all created a database, bypassing the per-server
+                    // limit. (GHSA-fgmm-w5cx-vrfw / GHSA-jw2v-cq5x-q68g)
+                    Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+                    if (!$server->allowsDatabases()) {
+                        throw new TooManyDatabasesException();
+                    }
+
+                    if ($server->hasDatabaseLimit() && $server->databases()->count() >= $server->database_limit) {
+                        throw new TooManyDatabasesException();
+                    }
+                }
+
                 $database = $this->createModel($data);
                 $driver = $this->drivers->forHost($database->host);
 

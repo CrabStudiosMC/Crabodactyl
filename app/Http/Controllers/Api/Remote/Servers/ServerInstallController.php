@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Remote\Servers;
 
 use Carbon\CarbonImmutable;
@@ -8,6 +9,7 @@ use Illuminate\Http\Response;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Http\Controllers\Controller;
+use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Pterodactyl\Repositories\Eloquent\ServerRepository;
 use Pterodactyl\Events\Server\Installed as ServerInstalled;
 use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
@@ -30,6 +32,7 @@ class ServerInstallController extends Controller
     public function index(Request $request, string $uuid): JsonResponse
     {
         $server = $this->repository->getByUuid($uuid);
+        $this->assertNodeOwnsServer($request, $server);
         $egg = $server->egg;
 
         return new JsonResponse([
@@ -48,6 +51,7 @@ class ServerInstallController extends Controller
     public function store(InstallationDataRequest $request, string $uuid): JsonResponse
     {
         $server = $this->repository->getByUuid($uuid);
+        $this->assertNodeOwnsServer($request, $server);
         $status = null;
 
         // Make sure the type of failure is accurate
@@ -76,5 +80,20 @@ class ServerInstallController extends Controller
         }
 
         return new JsonResponse([], Response::HTTP_NO_CONTENT);
+    }
+
+    /**
+     * Ensures the node making the request actually owns the targeted server. Without this
+     * check any node with a valid daemon token could read another node's install script
+     * (which may contain deployment secrets) or manipulate its install state.
+     * (GHSA-g7vw-f8p5-c728)
+     */
+    private function assertNodeOwnsServer(Request $request, Server $server): void
+    {
+        /** @var \Pterodactyl\Models\Node $node */
+        $node = $request->attributes->get('node');
+        if ($server->node_id !== $node->id) {
+            throw new HttpForbiddenException('You do not have permission to access this server.');
+        }
     }
 }

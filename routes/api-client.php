@@ -38,7 +38,10 @@ Route::prefix('/account')->middleware(AccountSubject::class)->group(function () 
         Route::post('/two-factor/disable', [Client\TwoFactorController::class, 'delete']);
     });
 
-    Route::put('/email', [Client\AccountController::class, 'updateEmail'])->name('api:client.account.update-email');
+    // Tight rate limit so the email-change endpoint can't be used to enumerate which
+    // addresses are registered on the panel (the "email already in use" validation error
+    // is an existence oracle). (GHSA-j7f5-gfqm-pcx3)
+    Route::put('/email', [Client\AccountController::class, 'updateEmail'])->middleware('throttle:5,1')->name('api:client.account.update-email');
     Route::put('/password', [Client\AccountController::class, 'updatePassword'])->name('api:client.account.update-password');
 
     Route::get('/activity', Client\ActivityLogController::class)->name('api:client.account.activity');

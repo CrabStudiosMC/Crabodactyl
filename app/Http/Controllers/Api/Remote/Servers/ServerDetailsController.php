@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Http\Controllers\Controller;
+use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Pterodactyl\Services\Eggs\EggConfigurationService;
 use Pterodactyl\Repositories\Eloquent\ServerRepository;
 use Pterodactyl\Http\Resources\Daemon\ServerConfigurationCollection;
@@ -36,6 +37,15 @@ class ServerDetailsController extends Controller
     public function __invoke(Request $request, string $uuid): JsonResponse
     {
         $server = $this->repository->getByUuid($uuid);
+
+        // Ensure the requesting node actually owns this server. Without this check any node
+        // holding a valid daemon token could read configuration (including secrets) for every
+        // server on the panel, regardless of which node it lives on. (GHSA-g7vw-f8p5-c728)
+        /** @var \Pterodactyl\Models\Node $node */
+        $node = $request->attributes->get('node');
+        if ($server->node_id !== $node->id) {
+            throw new HttpForbiddenException('You do not have permission to access this server.');
+        }
 
         return new JsonResponse([
             'settings' => $this->configurationStructureService->handle($server),
