@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Carbon\CarbonImmutable;
@@ -43,6 +44,7 @@ class FileUploadController extends ClientApiController
             ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
             ->setUser($user)
             ->setClaims(['server_uuid' => $server->uuid])
+            ->setScope(NodeJWTService::SCOPE_FILE_UPLOAD)
             ->handle($server->node, $user->id . $server->uuid);
 
         return sprintf(

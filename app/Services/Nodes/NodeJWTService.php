@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Nodes;
 
 use Carbon\CarbonImmutable;
@@ -14,6 +15,16 @@ use Pterodactyl\Extensions\Lcobucci\JWT\Encoding\TimestampDates;
 
 class NodeJWTService
 {
+    public const SCOPE_FILE_DOWNLOAD = 'file-download';
+
+    public const SCOPE_FILE_UPLOAD = 'file-upload';
+
+    public const SCOPE_BACKUP_DOWNLOAD = 'backup-download';
+
+    public const SCOPE_TRANSFER = 'transfer';
+
+    public const SCOPE_WEBSOCKET = 'websocket';
+
     private array $claims = [];
 
     private ?User $user = null;
@@ -53,6 +64,18 @@ class NodeJWTService
     public function setSubject(string $subject): self
     {
         $this->subject = $subject;
+
+        return $this;
+    }
+
+    /**
+     * Sets the "scope" claim on the JWT. The daemon uses this to authorize the
+     * token for a specific operation (e.g. "file-download"). Use the SCOPE_*
+     * constants on this class to avoid mistyping the literal value.
+     */
+    public function setScope(string $scope): self
+    {
+        $this->claims['scope'] = $scope;
 
         return $this;
     }

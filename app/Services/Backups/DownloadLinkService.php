@@ -38,6 +38,7 @@ class DownloadLinkService
                 'repository_type' => $backup->getRepositoryType(),
                 'snapshot_id' => $backup->snapshot_id,
             ])
+            ->setScope(NodeJWTService::SCOPE_BACKUP_DOWNLOAD)
             ->handle($backup->server->node, $user->id . $backup->server->uuid);
 
         return sprintf('%s/download/backup?token=%s', $backup->server->node->getConnectionAddress(), $token->toString());
