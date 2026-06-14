@@ -407,6 +407,29 @@ class Server extends Model
         return is_null($this->backup_limit) || $this->backup_limit > 0;
     }
 
+    /**
+     * Count of completed (successful) backups. A successful backup is what
+     * occupies a "slot" against the server's backup limit — failed or orphaned
+     * rows do not count toward the quota.
+     */
+    public function successfulBackupsCount(): int
+    {
+        return $this->backups()->where('is_successful', true)->count();
+    }
+
+    /**
+     * Count of successful backups that are not locked. These are the only
+     * backups the automatic rotation is allowed to delete to make room for new
+     * ones; locked backups are preserved indefinitely.
+     */
+    public function deletableBackupsCount(): int
+    {
+        return $this->backups()
+            ->where('is_successful', true)
+            ->where('is_locked', false)
+            ->count();
+    }
+
     public function hasDatabaseLimit(): bool
     {
         return !is_null($this->database_limit) && $this->database_limit > 0;

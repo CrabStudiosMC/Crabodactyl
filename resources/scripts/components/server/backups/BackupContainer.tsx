@@ -155,6 +155,24 @@ const BackupContainer = () => {
     // Check if any backup operation is in progress
     const hasActiveOperation = Object.values(liveProgress).some((op) => !op.completed);
 
+    // Backup creation gating. Manual backups are never auto-rotated, so the "New
+    // Backup" button is shown disabled (with an explanatory tooltip) rather than
+    // hidden when the server is at its backup count limit, over its storage limit,
+    // while another operation is running, or when backups are disabled entirely.
+    const backupsDisabled = backupLimit === 0;
+    const atCountLimit = backupLimit !== null && backupLimit !== 0 && backupCount >= backupLimit;
+    const overStorageLimit = Boolean(backupStorageLimit) && Boolean(storage?.is_over_limit);
+    const createDisabled = backupsDisabled || atCountLimit || overStorageLimit || hasActiveOperation;
+    const createDisabledReason = backupsDisabled
+        ? 'Backups are disabled for this server.'
+        : atCountLimit
+          ? "You've reached this server's backup limit. Unlock or delete a backup to free up space."
+          : overStorageLimit
+            ? "You've reached this server's backup storage limit. Delete a backup to free up space."
+            : hasActiveOperation
+              ? 'Please wait for the current backup operation to finish.'
+              : '';
+
     const submitBackup = async (values: BackupValues, { setSubmitting }: FormikHelpers<BackupValues>) => {
         try {
             await createBackup(values.name, values.ignored, values.isLocked);
@@ -330,16 +348,18 @@ const BackupContainer = () => {
                                 isPruning={isPruning}
                                 onPrune={handlePrune}
                             />
-                            {(backupLimit === null || backupLimit > backupCount) &&
-                                (!backupStorageLimit || !storage?.is_over_limit) && (
-                                    <ActionButton
-                                        variant='primary'
-                                        onClick={() => setCreateModalVisible(true)}
-                                        disabled={hasActiveOperation}
-                                    >
-                                        New Backup
-                                    </ActionButton>
-                                )}
+                            <div
+                                title={createDisabled ? createDisabledReason : undefined}
+                                className={createDisabled ? 'cursor-not-allowed' : undefined}
+                            >
+                                <ActionButton
+                                    variant='primary'
+                                    onClick={() => setCreateModalVisible(true)}
+                                    disabled={createDisabled}
+                                >
+                                    New Backup
+                                </ActionButton>
+                            </div>
                         </div>
                     </Can>
                 }

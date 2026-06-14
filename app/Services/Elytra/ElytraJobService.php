@@ -4,12 +4,14 @@
 namespace Pterodactyl\Services\Elytra;
 
 use Carbon\CarbonImmutable;
+use Pterodactyl\Models\Node;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\ElytraJob;
 use Illuminate\Support\Facades\Log;
 use Pterodactyl\Contracts\Elytra\Job;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
+use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 
 class ElytraJobService
 {
@@ -192,7 +194,7 @@ class ElytraJobService
         })->toArray();
     }
 
-    public function updateJobStatus(string $elytraJobId, array $statusData): void
+    public function updateJobStatus(string $elytraJobId, array $statusData, Node $node): void
     {
         $job = ElytraJob::where('elytra_job_id', $elytraJobId)->first();
 
@@ -201,6 +203,14 @@ class ElytraJobService
                 'elytra_job_id' => $elytraJobId,
             ]);
             return;
+        }
+
+        // Only the node that actually hosts this job's server may report on it. Without this
+        // check any node holding a valid daemon token could drive another node's in-flight job
+        // to completion and trigger destructive backup handlers against a server it does not own.
+        // (GHSA-g7vw-f8p5-c728)
+        if ($job->server->node_id !== $node->id) {
+            throw new HttpForbiddenException('You do not have permission to access that job.');
         }
 
         $server = $job->server;

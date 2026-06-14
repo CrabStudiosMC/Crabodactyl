@@ -14,6 +14,7 @@ use Pterodactyl\Contracts\Elytra\Job;
 use Pterodactyl\Models\ScheduleRun;
 use Pterodactyl\Services\Schedules\ScheduleRunService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
+use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Services\Backups\ServerStateService;
 use Pterodactyl\Services\Backups\DownloadLinkService;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
@@ -34,10 +35,18 @@ class BackupJob implements Job
     public function getRequiredPermissions(string $operation): array
     {
         return match ($operation) {
+            // Abstract verbs used by the read/cancel job endpoints.
             'index' => [Permission::ACTION_BACKUP_READ],
-            'create' => [Permission::ACTION_BACKUP_CREATE],
             'show' => [Permission::ACTION_BACKUP_READ],
             'cancel' => [Permission::ACTION_BACKUP_DELETE],
+            // Concrete operations submitted via job_data.operation. Each destructive operation
+            // requires its own permission — holding backup.create must NOT grant delete/restore,
+            // which the panel gates separately everywhere else.
+            'create' => [Permission::ACTION_BACKUP_CREATE],
+            'delete', 'bulk_delete', 'delete_all', 'prune' => [Permission::ACTION_BACKUP_DELETE],
+            'restore' => [Permission::ACTION_BACKUP_RESTORE],
+            'download' => [Permission::ACTION_BACKUP_DOWNLOAD],
+            // Unknown/missing operation maps to no permission, so the caller fails closed.
             default => [],
         };
     }
@@ -125,8 +134,12 @@ class BackupJob implements Job
     public function processStatusUpdate(ElytraJob $job, array $statusData): void
     {
         $successful = $statusData['successful'] ?? false;
-        $jobType = $statusData['job_type'] ?? '';
-        $operation = $this->getOperationFromJobType($jobType);
+        // Derive the operation from the job's own stored data, never from the daemon-supplied
+        // status body. Trusting the request `job_type` previously let a caller choose which
+        // destructive completion handler ran (e.g. force `delete_all`) regardless of what the
+        // job actually was.
+        $jobType = $job->job_type;
+        $operation = $job->job_data['operation'] ?? $this->getOperationFromJobType($jobType);
 
         Log::debug("processStatusUpdate called", [
             'job_id' => $job->id,
@@ -364,7 +377,15 @@ class BackupJob implements Job
             }
 
             if ($backup->is_automatic) {
-                $this->pruneOldAutomaticBackups($server);
+                // A server with an explicit per-server limit rotates against the
+                // *total* backup count (deleting the oldest unlocked backups,
+                // automatic or manual). Otherwise fall back to the global,
+                // automatic-only safety cap.
+                if ($server->hasBackupCountLimit()) {
+                    $this->pruneBackupsForServerLimit($server, $backup);
+                } else {
+                    $this->pruneOldAutomaticBackups($server, $backup);
+                }
             }
         } else {
             Log::error("Backup job failed", [
@@ -595,13 +616,69 @@ class BackupJob implements Job
     }
 
     /**
+     * Prune backups for a server that has an explicit per-server backup limit.
+     *
+     * Unlike the global automatic-only cap, this keeps the *total* number of
+     * successful backups within the server's configured limit. Locked backups are
+     * never deleted; only the oldest unlocked backups (automatic or manual) are
+     * rotated out to make room. This is what enforces the limit an admin sets on
+     * the server while still honouring a lock as a "keep forever" signal.
+     *
+     * The backup that just triggered this rotation is never itself a deletion
+     * candidate, guarding against a lock/unlock race leaving it as the only
+     * unlocked backup and getting deleted moments after it was created.
+     */
+    private function pruneBackupsForServerLimit(Server $server, Backup $justCreated): void
+    {
+        if (!$server->hasBackupCountLimit()) {
+            return;
+        }
+
+        $limit = $server->backup_limit;
+        $successfulCount = $server->backups()->where('is_successful', true)->count();
+
+        if ($successfulCount <= $limit) {
+            return;
+        }
+
+        $excessCount = $successfulCount - $limit;
+
+        $oldBackups = $server->backups()
+            ->where('is_successful', true)
+            ->where('is_locked', false)
+            ->where('id', '!=', $justCreated->id)
+            ->orderBy('created_at', 'asc')
+            ->limit($excessCount)
+            ->get();
+
+        if ($oldBackups->isEmpty()) {
+            return;
+        }
+
+        $queuedDeletions = $this->queueBackupDeletions($server, $oldBackups);
+
+        Log::info('Per-server backup limit pruning completed', [
+            'server_id' => $server->id,
+            'backup_limit' => $limit,
+            'successful_count' => $successfulCount,
+            'excess_count' => $excessCount,
+            'queued_deletions' => $queuedDeletions,
+        ]);
+    }
+
+    /**
      * Prune old automatic backups for a server if the count exceeds the configured limit.
      * Only unlocked automatic backups count toward the limit. Locked backups are preserved indefinitely.
      * This ensures users don't accumulate hundreds of automatic backups without manual intervention.
+     *
+     * Used as the fallback for servers that do not have an explicit per-server backup limit.
+     *
+     * The backup that just triggered this rotation is excluded from the deletion
+     * candidates so it can never be pruned immediately after being created.
      */
-    private function pruneOldAutomaticBackups(Server $server): void
+    private function pruneOldAutomaticBackups(Server $server, Backup $justCreated): void
     {
-        $limit = config('backups.automatic_backup_limit', 32); // todo: make this configurable in the panel (maybe?) - ellie
+        $limit = config('backups.automatic_backup_limit', 32);
 
         if ($limit <= 0) {
             return;
@@ -623,6 +700,7 @@ class BackupJob implements Job
             ->where('is_automatic', true)
             ->where('is_successful', true)
             ->where('is_locked', false)
+            ->where('id', '!=', $justCreated->id)
             ->orderBy('created_at', 'asc')
             ->limit($excessCount)
             ->get();
@@ -631,33 +709,7 @@ class BackupJob implements Job
             return;
         }
 
-        $elytraRepository = app(\Pterodactyl\Repositories\Elytra\ElytraRepository::class);
-        $deletedCount = 0;
-
-        foreach ($oldBackups as $backup) {
-            try {
-                $elytraRepository->setServer($server)->createJob('backup_delete', [
-                    'server_id' => $server->uuid,
-                    'backup_uuid' => $backup->uuid,
-                    'snapshot_id' => $backup->snapshot_id,
-                    'adapter_type' => $backup->getElytraAdapterType(),
-                ]);
-
-                $deletedCount++;
-
-                Log::info("Queued automatic backup for deletion due to limit", [
-                    'server_id' => $server->id,
-                    'backup_uuid' => $backup->uuid,
-                    'backup_name' => $backup->name,
-                ]);
-            } catch (\Exception $e) {
-                Log::error("Failed to queue automatic backup deletion", [
-                    'server_id' => $server->id,
-                    'backup_uuid' => $backup->uuid,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
+        $deletedCount = $this->queueBackupDeletions($server, $oldBackups);
 
         $lockedCount = $server->backups()
             ->where('is_automatic', true)
@@ -672,6 +724,62 @@ class BackupJob implements Job
             'limit' => $limit,
             'queued_deletions' => $deletedCount,
         ]);
+    }
+
+    /**
+     * Queue Elytra deletion jobs for the given backups. Returns the number of
+     * deletions that were successfully queued. Failures are logged and skipped so
+     * one bad backup does not abort the rest of the rotation.
+     *
+     * Deletions are submitted through the ElytraJobService (exactly like a manual
+     * delete) rather than via the raw ElytraRepository. This creates a tracked
+     * ElytraJob whose elytra_job_id the daemon's completion callback is matched
+     * against — that callback is what runs handleDeleteCompletion() and actually
+     * removes the backup row from the panel. Calling the repository directly would
+     * delete the snapshot on the daemon but leave an orphaned panel row behind
+     * (the backup would reappear on refresh).
+     */
+    private function queueBackupDeletions(Server $server, \Illuminate\Support\Collection $backups): int
+    {
+        // Resolved lazily to avoid a constructor circular dependency: ElytraJobService
+        // discovers this handler during its own construction.
+        $jobService = app(ElytraJobService::class);
+
+        // Automatic rotation has no authenticated actor, so attribute it to the
+        // server owner for the tracked ElytraJob record.
+        $user = $server->user;
+        $queued = 0;
+
+        foreach ($backups as $backup) {
+            try {
+                $jobService->submitJob(
+                    $server,
+                    'backup_delete',
+                    [
+                        'operation' => 'delete',
+                        'backup_uuid' => $backup->uuid,
+                        'snapshot_id' => $backup->snapshot_id,
+                    ],
+                    $user,
+                );
+
+                $queued++;
+
+                Log::info("Queued backup for automatic deletion due to limit", [
+                    'server_id' => $server->id,
+                    'backup_uuid' => $backup->uuid,
+                    'backup_name' => $backup->name,
+                ]);
+            } catch (\Exception $e) {
+                Log::error("Failed to queue automatic backup deletion", [
+                    'server_id' => $server->id,
+                    'backup_uuid' => $backup->uuid,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $queued;
     }
 
     /**

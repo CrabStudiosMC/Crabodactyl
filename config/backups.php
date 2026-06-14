@@ -23,10 +23,12 @@ return [
     // to 6 hours.  To disable this feature, set the value to `0`.
     'prune_age' => env('BACKUP_PRUNE_AGE', 360),
 
-    // The maximum number of unlocked automatic backups to keep per server. When this limit is
-    // exceeded, the oldest unlocked automatic backups will be automatically deleted. Locked
-    // automatic backups do not count toward this limit and are preserved indefinitely.
-    // Set to 0 to disable automatic pruning. Defaults to 32.
+    // Fallback limit for the number of unlocked automatic backups to keep per server. This is
+    // only used for servers that do NOT have an explicit per-server backup limit configured;
+    // when a server has its own backup limit set, that limit takes precedence and governs the
+    // total backup count instead. When the limit is exceeded, the oldest unlocked automatic
+    // backups will be automatically deleted. Locked backups do not count toward this limit and
+    // are preserved indefinitely. Set to 0 to disable automatic pruning. Defaults to 32.
     'automatic_backup_limit' => env('BACKUP_AUTOMATIC_LIMIT', 32),
 
     'disks' => [

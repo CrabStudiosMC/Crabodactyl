@@ -15,6 +15,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\DownloadLinkService;
+use Pterodactyl\Exceptions\Service\Backup\TooManyBackupsException;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -78,10 +79,10 @@ class BackupsController extends ClientApiController
                     'is_over_limit' => false,
                 ],
                 'limits' => [
-                    'count_limit' => null,
-                    'has_count_limit' => false,
-                    'storage_limit_mb' => null,
-                    'has_storage_limit' => false,
+                    'count_limit' => $server->hasBackupCountLimit() ? $server->backup_limit : null,
+                    'has_count_limit' => $server->hasBackupCountLimit(),
+                    'storage_limit_mb' => $server->hasBackupStorageLimit() ? $server->backup_storage_limit : null,
+                    'has_storage_limit' => $server->hasBackupStorageLimit(),
                 ],
             ])
             ->toArray();
@@ -91,6 +92,19 @@ class BackupsController extends ClientApiController
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_CREATE, $server)) {
             throw new AuthorizationException();
+        }
+
+        // Backups can be disabled entirely for a server by setting the limit to 0.
+        if (!$server->allowsBackups()) {
+            throw new TooManyBackupsException(0, 'Backups are disabled for this server.');
+        }
+
+        // Manual backups are never auto-rotated (only scheduled/automatic backups
+        // delete the oldest unlocked backup to make room). Reject the request when
+        // the server is already at its backup limit so the user must free space by
+        // unlocking or deleting a backup first.
+        if ($server->hasBackupCountLimit() && $server->successfulBackupsCount() >= $server->backup_limit) {
+            throw new TooManyBackupsException($server->backup_limit);
         }
 
         $result = $this->elytraJobService->submitJob(

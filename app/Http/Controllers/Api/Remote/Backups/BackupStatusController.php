@@ -80,6 +80,16 @@ class BackupStatusController extends Controller
         /** @var Backup $model */
         $model = Backup::query()->where('uuid', $backup)->firstOrFail();
 
+        // Check that the backup is "owned" by the node making the request, mirroring index().
+        // Without this any node holding a valid daemon token could clear the status of (and
+        // forge restore audit-log entries against) a server that lives on a different node.
+        // (GHSA-g7vw-f8p5-c728)
+        /** @var \Pterodactyl\Models\Node $node */
+        $node = $request->attributes->get('node');
+        if ($model->server->node_id !== $node->id) {
+            throw new HttpForbiddenException('You do not have permission to access that backup.');
+        }
+
         $model->server->update(['status' => null]);
 
         Activity::event($request->boolean('successful') ? 'server:backup.restore-complete' : 'server.backup.restore-failed')

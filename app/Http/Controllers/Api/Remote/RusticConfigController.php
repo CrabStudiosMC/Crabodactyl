@@ -9,6 +9,7 @@ use Pterodactyl\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Crypt;
+use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 
 class RusticConfigController extends Controller
 {
@@ -19,6 +20,17 @@ class RusticConfigController extends Controller
     public function show(Request $request, string $uuid): JsonResponse
     {
         $server = Server::where('uuid', $uuid)->firstOrFail();
+
+        // Ensure the requesting node actually owns this server. Without this check any node
+        // holding a valid daemon token could read the deterministic rustic repository password
+        // (and the global S3 credentials) for every server on the panel, regardless of which
+        // node it lives on — breaking the per-server backup-encryption boundary cross-node.
+        // (same class as GHSA-g7vw-f8p5-c728)
+        /** @var \Pterodactyl\Models\Node $node */
+        $node = $request->attributes->get('node');
+        if ($server->node_id !== $node->id) {
+            throw new HttpForbiddenException('You do not have permission to access this server.');
+        }
 
         $type = $request->query('type', 'local');
 

@@ -75,20 +75,32 @@ class RunTaskJob extends Job implements ShouldQueue
                     $commandRepository->setServer($server)->send($this->task->payload);
                     break;
                 case Task::ACTION_BACKUP:
-                    // A pre-check stage has been added because transactions are sent directly to Elytra without verification.
-                    // This can be considered a temporary solution for now. In future processes, offering Elytra with better integration will play a role in removing this pre-check stage, and such transactions will be better controlled before they go to the server.
-                    if ($server->hasBackupCountLimit() && $server->backup_limit < ($server->backups_count + 1)) {
-                        Log::warning('Scheduled backup blocked due to backup limit', [
-                            'task_id' => $this->task->id,
-                            'schedule_id' => $this->task->schedule_id,
-                            'server_id' => $server->id
-                        ]);
+                    // Pre-check stage: scheduled backups are submitted straight to Elytra, so
+                    // the per-server backup limit is guarded here before the job is dispatched.
+                    //
+                    // When the server is at its limit we still allow the run *if* the automatic
+                    // rotation will be able to free a slot afterwards — i.e. there are enough
+                    // unlocked backups to delete. Locked backups are never touched, so a server
+                    // whose limit is full of locked backups cannot take a new automatic backup
+                    // until the user unlocks or deletes one.
+                    if ($server->hasBackupCountLimit()) {
+                        $needToFree = ($server->successfulBackupsCount() + 1) - $server->backup_limit;
 
-                        // TooManyBackupsException is currently scoped to daemon-level backup services,
-                        // therefore BackupFailedException is used here to properly fail the scheduled task.
-                        throw new BackupFailedException(
-                            'The permitted backup limit has been exceeded.'
-                        );
+                        if ($needToFree > 0 && $server->deletableBackupsCount() < $needToFree) {
+                            Log::warning('Scheduled backup blocked: backup limit reached with no unlocked backups to free space', [
+                                'task_id' => $this->task->id,
+                                'schedule_id' => $this->task->schedule_id,
+                                'server_id' => $server->id,
+                                'backup_limit' => $server->backup_limit,
+                            ]);
+
+                            // TooManyBackupsException is currently scoped to daemon-level backup
+                            // services, therefore BackupFailedException is used here to properly
+                            // fail the scheduled task.
+                            throw new BackupFailedException(
+                                'The backup limit has been reached and there are no unlocked backups available to free up space. Unlock or delete a backup to allow automatic backups to continue.'
+                            );
+                        }
                     }
 
                     $affectedRows = Task::where('id', $this->task->id)
