@@ -1,15 +1,19 @@
 // Modified by Crabodactyl.
 import { CloudArrowUpIn, Globe } from '@gravity-ui/icons';
-import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import ActionButton from '@/components/elements/ActionButton';
 import Modal, { ModalMask } from '@/components/elements/Modal';
+import { Dialog } from '@/components/elements/dialog';
 import FadeTransition from '@/components/elements/transitions/FadeTransition';
 
+import { bytesToString } from '@/lib/formatters';
+import executeUpload from '@/lib/uploadExecutor';
+import type { UploadEntry } from '@/lib/uploads';
+import { GUARDRAIL_MAX_BYTES, GUARDRAIL_MAX_FILES, collectFromDataTransfer, collectFromFileList } from '@/lib/uploads';
+
 import { httpErrorToHuman } from '@/api/http';
-import getFileUploadUrl from '@/api/server/files/getFileUploadUrl';
 import pullFileFromUrl from '@/api/server/files/pullFileFromUrl';
 
 import { ServerContext } from '@/state/server';
@@ -26,9 +30,22 @@ function isFileOrDirectory(event: DragEvent): boolean {
     return event.dataTransfer.types.some((value) => value.toLowerCase() === 'files');
 }
 
+// The folder picker is unavailable on some mobile browsers; hide the action there.
+const supportsFolderPicker = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input');
+
+// React's types don't include the non-standard (but universally supported)
+// directory-picker attribute.
+const folderInputProps = { webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>;
+
+interface PendingGesture {
+    entries: UploadEntry[];
+    emptyDirs: string[];
+    totalBytes: number;
+}
+
 const UploadButton = () => {
     const fileUploadInput = useRef<HTMLInputElement>(null);
-    const [timeouts, _] = useState<NodeJS.Timeout[]>([]);
+    const folderUploadInput = useRef<HTMLInputElement>(null);
     const [dropOverlayVisible, setDropOverlayVisible] = useState(false);
     const [modalVisible, setModalVisible] = useState(false);
     const [mode, setMode] = useState<'device' | 'url'>('device');
@@ -36,6 +53,7 @@ const UploadButton = () => {
     const [pullFilename, setPullFilename] = useState('');
     const [pulling, setPulling] = useState(false);
     const [dropzoneActive, setDropzoneActive] = useState(false);
+    const [pendingGesture, setPendingGesture] = useState<PendingGesture | null>(null);
     const { mutate } = useFileManagerSwr();
     const { addError, clearAndAddHttpError } = useFlashKey('files');
 
@@ -101,7 +119,7 @@ const UploadButton = () => {
     const name = ServerContext.useStoreState((state) => state.server.data!.name);
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const directory = ServerContext.useStoreState((state) => state.files.directory);
-    const { clearFileUploads, removeFileUpload, pushFileUpload } = ServerContext.useStoreActions(
+    const { pushUploadOperation, patchUploadOperation, removeUploadOperation } = ServerContext.useStoreActions(
         (actions) => actions.files,
     );
 
@@ -123,10 +141,6 @@ const UploadButton = () => {
         if (dropOverlayVisible) setDropOverlayVisible(false);
     });
 
-    useEffect(() => {
-        return () => timeouts.forEach(clearTimeout);
-    }, []);
-
     // Reset the URL form whenever the modal is closed so a stale URL doesn't
     // linger between sessions.
     useEffect(() => {
@@ -137,42 +151,49 @@ const UploadButton = () => {
         }
     }, [modalVisible]);
 
-    const onFileSubmission = (files: FileList) => {
+    const startUpload = (entries: UploadEntry[], emptyDirs: string[]) => {
         clearAndAddHttpError();
-        const list = Array.from(files);
-        if (list.some((file) => !file.size || (!file.type && file.size === 4096))) {
-            return addError('Folder uploads are not supported at this time.', 'Error');
+        void executeUpload({
+            uuid,
+            baseDir: directory,
+            entries,
+            emptyDirs,
+            bridge: {
+                push: pushUploadOperation,
+                patch: (id, patch) => patchUploadOperation({ id, patch }),
+                remove: removeUploadOperation,
+            },
+            refreshListing: () => mutate(),
+        });
+    };
+
+    const submitUpload = (entries: UploadEntry[], emptyDirs: string[] = []) => {
+        if (entries.length === 0 && emptyDirs.length === 0) {
+            toast.info('Nothing to upload — the selection was empty.');
+            return;
         }
 
-        const uploads = list.map((file) => {
-            const controller = new AbortController();
-            pushFileUpload({
-                name: file.name,
-                data: { abort: controller, loaded: 0, total: file.size },
-            });
+        const totalBytes = entries.reduce((sum, entry) => sum + entry.file.size, 0);
+        if (entries.length > GUARDRAIL_MAX_FILES || totalBytes > GUARDRAIL_MAX_BYTES) {
+            setPendingGesture({ entries, emptyDirs, totalBytes });
+            return;
+        }
 
-            return () =>
-                getFileUploadUrl(uuid).then((url) =>
-                    axios
-                        .post(
-                            url,
-                            { files: file },
-                            {
-                                signal: controller.signal,
-                                headers: { 'Content-Type': 'multipart/form-data' },
-                                params: { directory },
-                            },
-                        )
-                        .then(() => timeouts.push(setTimeout(() => removeFileUpload(file.name), 500))),
-                );
-        });
+        startUpload(entries, emptyDirs);
+    };
 
-        Promise.all(uploads.map((fn) => fn()))
-            .then(() => mutate())
-            .catch((error) => {
-                clearFileUploads();
-                clearAndAddHttpError(error);
-            });
+    const onDropGesture = (transfer: DataTransfer | null) => {
+        if (!transfer) return;
+
+        if (transfer.items.length > 0) {
+            // collectFromDataTransfer snapshots the (live) item list before its
+            // first await, so this call must stay synchronous in the handler.
+            collectFromDataTransfer(transfer.items)
+                .then(({ entries, emptyDirs }) => submitUpload(entries, emptyDirs))
+                .catch(() => addError('Could not read the dropped files.', 'Error'));
+        } else if (transfer.files.length > 0) {
+            submitUpload(collectFromFileList(transfer.files));
+        }
     };
 
     const onSubmitPull = (e: React.FormEvent) => {
@@ -215,9 +236,7 @@ const UploadButton = () => {
                         e.stopPropagation();
 
                         setDropOverlayVisible(false);
-                        if (!e.dataTransfer?.files.length) return;
-
-                        onFileSubmission(e.dataTransfer.files);
+                        onDropGesture(e.dataTransfer);
                     }}
                 >
                     <div className='w-full flex items-center justify-center pointer-events-none'>
@@ -232,19 +251,54 @@ const UploadButton = () => {
                 </ModalMask>
             </FadeTransition>
 
-            {/* Hidden file input — triggered by the device tab in the modal. */}
+            {/* Hidden file/folder inputs — triggered by the device tab in the modal. */}
             <input
                 type='file'
                 ref={fileUploadInput}
                 className='hidden'
                 multiple
                 onChange={(e) => {
-                    if (!e.currentTarget.files) return;
-                    onFileSubmission(e.currentTarget.files);
-                    if (fileUploadInput.current) fileUploadInput.current.files = null;
-                    setModalVisible(false);
+                    if (e.currentTarget.files?.length) {
+                        submitUpload(collectFromFileList(e.currentTarget.files));
+                        setModalVisible(false);
+                    }
+                    e.currentTarget.value = '';
                 }}
             />
+            <input
+                type='file'
+                ref={folderUploadInput}
+                className='hidden'
+                {...folderInputProps}
+                onChange={(e) => {
+                    if (e.currentTarget.files?.length) {
+                        submitUpload(collectFromFileList(e.currentTarget.files));
+                        setModalVisible(false);
+                    } else {
+                        // The picker API can't expose empty directories — picking
+                        // one yields no files at all.
+                        toast.info('That folder is empty — nothing to upload.');
+                    }
+                    e.currentTarget.value = '';
+                }}
+            />
+
+            {/* Guardrail for accidental huge gestures (e.g. a node_modules drop). */}
+            <Dialog.Confirm
+                open={pendingGesture !== null}
+                onClose={() => setPendingGesture(null)}
+                title='Large upload'
+                confirm='Upload anyway'
+                onConfirmed={() => {
+                    if (pendingGesture) {
+                        startUpload(pendingGesture.entries, pendingGesture.emptyDirs);
+                    }
+                    setPendingGesture(null);
+                }}
+            >
+                This will upload {(pendingGesture?.entries.length ?? 0).toLocaleString()} files (
+                {bytesToString(pendingGesture?.totalBytes ?? 0)}) to the server. Continue?
+            </Dialog.Confirm>
 
             {/* The actual modal with both options. */}
             <Modal
@@ -307,8 +361,7 @@ const UploadButton = () => {
                                     e.stopPropagation();
                                     setDropzoneActive(false);
                                     setDropOverlayVisible(false);
-                                    if (!e.dataTransfer?.files.length) return;
-                                    onFileSubmission(e.dataTransfer.files);
+                                    onDropGesture(e.dataTransfer);
                                     setModalVisible(false);
                                 }}
                                 className={`group relative flex flex-col items-center justify-center gap-3 w-full px-6 py-10 rounded-lg border-2 border-dashed transition-colors cursor-pointer ${
@@ -330,9 +383,21 @@ const UploadButton = () => {
                                     <p className='text-sm font-semibold text-zinc-100'>
                                         {dropzoneActive ? 'Drop to upload' : 'Click to choose files'}
                                     </p>
-                                    <p className='text-xs text-zinc-500 mt-1'>or drag and drop here</p>
+                                    <p className='text-xs text-zinc-500 mt-1'>or drag files and folders here</p>
                                 </div>
                             </button>
+                            {supportsFolderPicker && (
+                                <p className='text-center text-sm text-zinc-500'>
+                                    or{' '}
+                                    <button
+                                        type='button'
+                                        onClick={() => folderUploadInput.current && folderUploadInput.current.click()}
+                                        className='font-semibold text-zinc-300 hover:text-zinc-100 underline underline-offset-2 cursor-pointer'
+                                    >
+                                        select a folder
+                                    </button>
+                                </p>
+                            )}
                         </div>
                     ) : (
                         <form className='flex flex-col gap-3 pt-1 min-h-[220px]' onSubmit={onSubmitPull}>

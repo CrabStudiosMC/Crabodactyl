@@ -1,4 +1,5 @@
-import { Xmark } from '@gravity-ui/icons';
+// Modified by Crabodactyl.
+import { TriangleExclamation, Xmark } from '@gravity-ui/icons';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { useContext, useEffect, useState } from 'react';
 
@@ -8,13 +9,15 @@ import { Dialog, DialogWrapperContext } from '@/components/elements/dialog';
 
 import asDialog from '@/hoc/asDialog';
 
+import type { UploadOperation } from '@/lib/uploads';
+
 import { ServerContext } from '@/state/server';
 
-// TODO: Make it more pretty
+// million-ignore
 const CircleProgress = ({ progress, className }: { progress: number; className?: string }) => {
     const radius = 12;
     const circumference = 2 * Math.PI * radius;
-    const offset = circumference - (progress / 100) * circumference;
+    const offset = circumference - (Math.min(100, Math.max(0, progress)) / 100) * circumference;
 
     return (
         <svg className={className} viewBox='0 0 32 32'>
@@ -44,63 +47,132 @@ const CircleProgress = ({ progress, className }: { progress: number; className?:
     );
 };
 
+const operationProgress = (operation: UploadOperation): number => {
+    if (operation.status === 'complete') {
+        return 100;
+    }
+    if (operation.totalBytes === 0) {
+        return operation.status === 'uploading' ? 0 : 100;
+    }
+
+    return (operation.loadedBytes / operation.totalBytes) * 100;
+};
+
+const operationDetail = (operation: UploadOperation): string => {
+    if (operation.status === 'cancelled') {
+        return 'Cancelled';
+    }
+    if (operation.totalFiles === 0) {
+        return operation.status === 'uploading' ? 'Creating folders…' : 'Folders created';
+    }
+
+    return `${operation.completedFiles.toLocaleString()} of ${operation.totalFiles.toLocaleString()} files`;
+};
+
+const UploadOperationRow = ({ operation }: { operation: UploadOperation }) => {
+    const [expanded, setExpanded] = useState(false);
+    const cancelUploadOperation = ServerContext.useStoreActions((actions) => actions.files.cancelUploadOperation);
+    const removeUploadOperation = ServerContext.useStoreActions((actions) => actions.files.removeUploadOperation);
+
+    const failed = operation.failures.length;
+
+    return (
+        <div className='bg-zinc-700 p-3 rounded-sm'>
+            <div className='flex items-center space-x-3'>
+                <Tooltip.Root delayDuration={200}>
+                    <Tooltip.Trigger asChild>
+                        <div className='shrink-0'>
+                            {operation.status === 'partial' ? (
+                                <TriangleExclamation width={22} height={22} className='text-red-400' />
+                            ) : (
+                                <CircleProgress progress={operationProgress(operation)} className='w-6 h-6' />
+                            )}
+                        </div>
+                    </Tooltip.Trigger>
+                    <Tooltip.Portal>
+                        <Tooltip.Content
+                            side='left'
+                            className='px-2 py-1 text-sm bg-gray-800 text-gray-100 rounded shadow-lg z-9999'
+                            sideOffset={5}
+                        >
+                            {`${Math.floor(operationProgress(operation))}%`}
+                            <Tooltip.Arrow className='fill-gray-800' />
+                        </Tooltip.Content>
+                    </Tooltip.Portal>
+                </Tooltip.Root>
+                <div className='flex-1 min-w-0'>
+                    <Code className='block truncate'>{operation.label}</Code>
+                    <p className='text-xs text-zinc-400 mt-1'>
+                        {operationDetail(operation)}
+                        {failed > 0 && <span className='text-red-400'> — {failed.toLocaleString()} failed</span>}
+                    </p>
+                </div>
+                {operation.status === 'uploading' ? (
+                    <Tooltip.Root delayDuration={200}>
+                        <Tooltip.Trigger asChild>
+                            <ActionButton
+                                variant='secondary'
+                                size='sm'
+                                onClick={() => cancelUploadOperation(operation.id)}
+                                className='hover:!text-red-400'
+                            >
+                                <Xmark />
+                            </ActionButton>
+                        </Tooltip.Trigger>
+                        <Tooltip.Portal>
+                            <Tooltip.Content
+                                side='right'
+                                className='px-2 py-1 text-sm bg-gray-800 text-red-400 rounded shadow-lg z-9999'
+                                sideOffset={5}
+                            >
+                                Cancel
+                                <Tooltip.Arrow className='fill-gray-800' />
+                            </Tooltip.Content>
+                        </Tooltip.Portal>
+                    </Tooltip.Root>
+                ) : operation.status === 'partial' ? (
+                    <>
+                        <ActionButton variant='secondary' size='sm' onClick={() => setExpanded((value) => !value)}>
+                            {expanded ? 'Hide' : 'View'}
+                        </ActionButton>
+                        <ActionButton
+                            variant='secondary'
+                            size='sm'
+                            onClick={() => removeUploadOperation(operation.id)}
+                            className='hover:!text-red-400'
+                        >
+                            <Xmark />
+                        </ActionButton>
+                    </>
+                ) : null}
+            </div>
+            {expanded && failed > 0 && (
+                <div className='mt-3 space-y-1 max-h-48 overflow-y-auto'>
+                    {operation.failures.map((failure, index) => (
+                        <div key={`${failure.path}-${index}`} className='text-xs bg-zinc-800 rounded-sm px-2 py-1.5'>
+                            <Code className='block truncate'>{failure.path}</Code>
+                            <p className='text-red-400 mt-0.5'>{failure.message}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const FileUploadList = () => {
     const { close } = useContext(DialogWrapperContext);
-    const cancelFileUpload = ServerContext.useStoreActions((actions) => actions.files.cancelFileUpload);
-    const clearFileUploads = ServerContext.useStoreActions((actions) => actions.files.clearFileUploads);
-    const uploads = ServerContext.useStoreState((state) =>
-        Object.entries(state.files.uploads).sort(([a], [b]) => a.localeCompare(b)),
-    );
+    const clearUploadOperations = ServerContext.useStoreActions((actions) => actions.files.clearUploadOperations);
+    const operations = ServerContext.useStoreState((state) => Object.values(state.files.uploadOperations));
 
     return (
         <Tooltip.Provider>
             <div className={'space-y-2 mt-6'}>
-                {uploads.map(([name, file]) => (
-                    <div key={name} className={'flex items-center space-x-3 bg-zinc-700 p-3 rounded-sm'}>
-                        <Tooltip.Root delayDuration={200}>
-                            <Tooltip.Trigger asChild>
-                                <div className={'shrink-0'}>
-                                    <CircleProgress progress={(file.loaded / file.total) * 100} className={'w-6 h-6'} />
-                                </div>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                                <Tooltip.Content
-                                    side='left'
-                                    className='px-2 py-1 text-sm bg-gray-800 text-gray-100 rounded shadow-lg z-9999'
-                                    sideOffset={5}
-                                >
-                                    {`${Math.floor((file.loaded / file.total) * 100)}%`}
-                                    <Tooltip.Arrow className='fill-gray-800' />
-                                </Tooltip.Content>
-                            </Tooltip.Portal>
-                        </Tooltip.Root>
-                        <Code className={'flex-1 truncate'}>{name}</Code>
-                        <Tooltip.Root delayDuration={200}>
-                            <Tooltip.Trigger asChild>
-                                <ActionButton
-                                    variant='secondary'
-                                    size='sm'
-                                    onClick={cancelFileUpload.bind(this, name)}
-                                    className='hover:!text-red-400'
-                                >
-                                    <Xmark />
-                                </ActionButton>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                                <Tooltip.Content
-                                    side='right'
-                                    className='px-2 py-1 text-sm bg-gray-800 text-red-400 rounded shadow-lg z-9999'
-                                    sideOffset={5}
-                                >
-                                    Cancel
-                                    <Tooltip.Arrow className='fill-gray-800' />
-                                </Tooltip.Content>
-                            </Tooltip.Portal>
-                        </Tooltip.Root>
-                    </div>
+                {operations.map((operation) => (
+                    <UploadOperationRow key={operation.id} operation={operation} />
                 ))}
                 <Dialog.Footer>
-                    <ActionButton variant='danger' onClick={() => clearFileUploads()}>
+                    <ActionButton variant='danger' onClick={() => clearUploadOperations()}>
                         Cancel Uploads
                     </ActionButton>
                     <ActionButton variant='secondary' onClick={close}>
@@ -113,25 +185,33 @@ const FileUploadList = () => {
 };
 
 const FileUploadListDialog = asDialog({
-    title: 'File Uploads',
-    description: 'The following files are being uploaded to your server.',
+    title: 'Uploads',
+    description: 'Track active uploads and review any failures.',
 })(FileUploadList);
 
+// million-ignore
 const FileManagerStatus = () => {
     const [open, setOpen] = useState(false);
 
-    const count = ServerContext.useStoreState((state) => Object.keys(state.files.uploads).length);
+    const counts = ServerContext.useStoreState((state) => {
+        const operations = Object.values(state.files.uploadOperations);
+
+        return {
+            total: operations.length,
+            uploading: operations.filter((operation) => operation.status === 'uploading').length,
+        };
+    });
 
     useEffect(() => {
-        if (count === 0) {
+        if (counts.total === 0) {
             setOpen(false);
         }
-    }, [count]);
+    }, [counts.total]);
 
     return (
         <>
             <Tooltip.Provider>
-                {count > 0 && (
+                {counts.total > 0 && (
                     <Tooltip.Root delayDuration={200}>
                         <Tooltip.Trigger asChild>
                             <ActionButton
@@ -142,26 +222,30 @@ const FileManagerStatus = () => {
                                     setOpen(true);
                                 }}
                             >
-                                <svg
-                                    className='animate-spin h-5 w-5 text-white'
-                                    xmlns='http://www.w3.org/2000/svg'
-                                    fill='none'
-                                    viewBox='0 0 24 24'
-                                >
-                                    <circle
-                                        className='opacity-25'
-                                        cx='12'
-                                        cy='12'
-                                        r='10'
-                                        stroke='currentColor'
-                                        strokeWidth='4'
-                                    ></circle>
-                                    <path
-                                        className='opacity-75'
-                                        fill='currentColor'
-                                        d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-                                    ></path>
-                                </svg>
+                                {counts.uploading > 0 ? (
+                                    <svg
+                                        className='animate-spin h-5 w-5 text-white'
+                                        xmlns='http://www.w3.org/2000/svg'
+                                        fill='none'
+                                        viewBox='0 0 24 24'
+                                    >
+                                        <circle
+                                            className='opacity-25'
+                                            cx='12'
+                                            cy='12'
+                                            r='10'
+                                            stroke='currentColor'
+                                            strokeWidth='4'
+                                        ></circle>
+                                        <path
+                                            className='opacity-75'
+                                            fill='currentColor'
+                                            d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
+                                        ></path>
+                                    </svg>
+                                ) : (
+                                    <TriangleExclamation width={20} height={20} className='text-red-400' />
+                                )}
                             </ActionButton>
                         </Tooltip.Trigger>
                         <Tooltip.Portal>
@@ -170,7 +254,9 @@ const FileManagerStatus = () => {
                                 className='px-2 py-1 text-sm bg-gray-800 text-gray-100 rounded shadow-lg'
                                 sideOffset={5}
                             >
-                                {`${count} files are uploading, click to view`}
+                                {counts.uploading > 0
+                                    ? `${counts.uploading} upload${counts.uploading === 1 ? '' : 's'} in progress, click to view`
+                                    : 'Some uploads had failures, click to view'}
                             </Tooltip.Content>
                         </Tooltip.Portal>
                     </Tooltip.Root>

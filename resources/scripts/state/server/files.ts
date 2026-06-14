@@ -1,34 +1,33 @@
+// Modified by Crabodactyl.
 import { cleanDirectoryPath } from '@/helpers';
 import type { Action } from 'easy-peasy';
 import { action } from 'easy-peasy';
 
-interface FileUploadData {
-    loaded: number;
-    readonly abort: AbortController;
-    readonly total: number;
-}
+import type { UploadOperation } from '@/lib/uploads';
+
+type UploadOperationPatch = Partial<Omit<UploadOperation, 'id' | 'abort'>>;
 
 interface ServerFileStore {
     directory: string;
     selectedFiles: string[];
-    uploads: Record<string, FileUploadData>;
+    uploadOperations: Record<string, UploadOperation>;
 
     setDirectory: Action<ServerFileStore, string>;
     setSelectedFiles: Action<ServerFileStore, string[]>;
     appendSelectedFile: Action<ServerFileStore, string>;
     removeSelectedFile: Action<ServerFileStore, string>;
 
-    pushFileUpload: Action<ServerFileStore, { name: string; data: FileUploadData }>;
-    setUploadProgress: Action<ServerFileStore, { name: string; loaded: number }>;
-    clearFileUploads: Action<ServerFileStore>;
-    removeFileUpload: Action<ServerFileStore, string>;
-    cancelFileUpload: Action<ServerFileStore, string>;
+    pushUploadOperation: Action<ServerFileStore, UploadOperation>;
+    patchUploadOperation: Action<ServerFileStore, { id: string; patch: UploadOperationPatch }>;
+    removeUploadOperation: Action<ServerFileStore, string>;
+    cancelUploadOperation: Action<ServerFileStore, string>;
+    clearUploadOperations: Action<ServerFileStore>;
 }
 
 const files: ServerFileStore = {
     directory: '/',
     selectedFiles: [],
-    uploads: {},
+    uploadOperations: {},
 
     setDirectory: action((state, payload) => {
         state.directory = cleanDirectoryPath(payload);
@@ -46,47 +45,45 @@ const files: ServerFileStore = {
         state.selectedFiles = state.selectedFiles.filter((f) => f !== payload);
     }),
 
-    clearFileUploads: action((state) => {
-        Object.values(state.uploads).forEach((upload) => upload.abort.abort());
-
-        state.uploads = {};
+    pushUploadOperation: action((state, payload) => {
+        state.uploadOperations[payload.id] = payload;
     }),
 
-    pushFileUpload: action((state, payload) => {
-        state.uploads[payload.name] = payload.data;
-    }),
-
-    setUploadProgress: action((state, { name, loaded }) => {
-        const upload = state.uploads[name];
-        if (upload === undefined) {
+    patchUploadOperation: action((state, { id, patch }) => {
+        const operation = state.uploadOperations[id];
+        if (operation === undefined) {
             return;
         }
 
-        upload.loaded = loaded;
+        Object.assign(operation, patch);
     }),
 
-    removeFileUpload: action((state, payload) => {
-        const upload = state.uploads[payload];
-        if (upload === undefined) {
+    removeUploadOperation: action((state, payload) => {
+        if (state.uploadOperations[payload] === undefined) {
             return;
         }
 
-        delete state.uploads[payload];
+        delete state.uploadOperations[payload];
     }),
 
-    cancelFileUpload: action((state, payload) => {
-        const upload = state.uploads[payload];
-        if (upload === undefined) {
+    cancelUploadOperation: action((state, payload) => {
+        const operation = state.uploadOperations[payload];
+        if (operation === undefined) {
             return;
         }
 
-        // Abort the request if it is still in flight. If it already completed this is
-        // a no-op.
-        upload.abort.abort();
+        // Aborting stops in-flight batches and prevents new ones from being
+        // scheduled; the executor finalizes and removes the row shortly after.
+        operation.abort.abort();
+        operation.status = 'cancelled';
+    }),
 
-        delete state.uploads[payload];
+    clearUploadOperations: action((state) => {
+        Object.values(state.uploadOperations).forEach((operation) => operation.abort.abort());
+
+        state.uploadOperations = {};
     }),
 };
 
-export type { FileUploadData, ServerFileStore };
+export type { ServerFileStore, UploadOperationPatch };
 export default files;
