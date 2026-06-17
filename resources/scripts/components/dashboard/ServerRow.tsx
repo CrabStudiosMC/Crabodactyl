@@ -15,7 +15,7 @@ import useServerStatsSocket from '@/plugins/useServerStatsSocket';
 
 // === Status presentation =================================================
 
-type ServerStatusKey = ServerPowerState | 'suspended' | 'unknown';
+type ServerStatusKey = ServerPowerState | 'suspended' | 'maintenance' | 'unknown';
 
 // Just the dot styling — no chip / label. Hover the dot to read the status.
 const STATUS_DOT: Record<ServerStatusKey, { label: string; dotClass: string; pulse: boolean }> = {
@@ -25,6 +25,7 @@ const STATUS_DOT: Record<ServerStatusKey, { label: string; dotClass: string; pul
     offline: { label: 'Offline', dotClass: 'bg-red-400 shadow-[0_0_8px_rgba(199,67,67,0.7)]', pulse: false },
     installing: { label: 'Installing', dotClass: 'bg-blue-400 shadow-[0_0_8px_rgba(67,129,199,0.7)]', pulse: true },
     suspended: { label: 'Suspended', dotClass: 'bg-red-400 shadow-[0_0_8px_rgba(199,67,67,0.7)]', pulse: false },
+    maintenance: { label: 'Node under maintenance', dotClass: 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.7)]', pulse: true },
     unknown: { label: 'Unknown', dotClass: 'bg-zinc-500', pulse: false },
 };
 
@@ -116,17 +117,19 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
     };
 
     // Choose the status to display in the pill. Server-level flags (suspended,
-    // transferring, restoring) override the daemon stats; otherwise use the
-    // live status from stats; fall back to unknown while loading.
+    // maintenance, transferring, restoring) override the daemon stats; otherwise
+    // use the live status from stats; fall back to unknown while loading.
     const displayStatus: ServerStatusKey = isSuspended
         ? 'suspended'
-        : server.isTransferring
-          ? 'unknown'
-          : server.status === 'restoring_backup'
+        : server.isNodeUnderMaintenance
+          ? 'maintenance'
+          : server.isTransferring
             ? 'unknown'
-            : isInstalling
-              ? 'installing'
-              : stats?.status ?? 'unknown';
+            : server.status === 'restoring_backup'
+              ? 'unknown'
+              : isInstalling
+                ? 'installing'
+                : stats?.status ?? 'unknown';
 
     const isRunning = stats?.status === 'running';
     const primary = server.allocations.find((alloc) => alloc.isDefault);
@@ -164,6 +167,8 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
                         <p className='text-sm text-red-300'>
                             {server.status === 'suspended' ? 'This server is suspended.' : 'Connection error.'}
                         </p>
+                    ) : server.isNodeUnderMaintenance ? (
+                        <p className='text-sm text-amber-300'>This server&apos;s node is under maintenance.</p>
                     ) : isInstalling || server.isTransferring || server.status === 'restoring_backup' ? (
                         <p className='text-sm text-zinc-400'>
                             {server.isTransferring
