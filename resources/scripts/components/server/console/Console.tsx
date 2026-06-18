@@ -1,14 +1,14 @@
 // Modified by Crabodactyl.
 import { FitAddon } from '@xterm/addon-fit';
-import { SearchAddon } from '@xterm/addon-search';
+import { ISearchOptions, SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ITerminalOptions, Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { CloudArrowUpIn } from '@gravity-ui/icons';
+import { ChevronDown, ChevronUp, CloudArrowUpIn, Magnifier, Xmark } from '@gravity-ui/icons';
 import axios from 'axios';
 import clsx from 'clsx';
 import debounce from 'debounce';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
@@ -19,8 +19,6 @@ import { ServerContext } from '@/state/server';
 import useEventListener from '@/plugins/useEventListener';
 import { usePermissions } from '@/plugins/usePermissions';
 import { usePersistedState } from '@/plugins/usePersistedState';
-
-import styles from './style.module.css';
 
 // mclo.gs keeps the most recent ~25k lines and accepts up to ~10 MiB.
 // Send the tail (most recent output) so we stay within both limits while
@@ -69,6 +67,18 @@ const terminalProps: ITerminalOptions = {
     theme: theme,
 };
 
+// Highlight styling for in-console search matches. Tuned to read clearly against
+// the #131313 terminal background without washing out the log text underneath:
+// every match gets a soft amber outline, the active one is filled a touch more.
+const SEARCH_DECORATIONS: ISearchOptions['decorations'] = {
+    matchBackground: '#3a3a1f',
+    matchBorder: '#8f7a1a',
+    matchOverviewRuler: '#FAED70',
+    activeMatchBackground: '#5c531a',
+    activeMatchBorder: '#FFCB6B',
+    activeMatchColorOverviewRuler: '#FFCB6B',
+};
+
 const Console = () => {
     const TERMINAL_PRELUDE = '\u001b[1m\u001b[33mcontainer@pyrodactyl~ \u001b[0m';
     const ref = useRef<HTMLDivElement>(null);
@@ -94,6 +104,90 @@ const Console = () => {
     const [history, setHistory] = usePersistedState<string[]>(`${serverId}:command_history`, []);
     const [historyIndex, setHistoryIndex] = useState(-1);
     const [uploadingLogs, setUploadingLogs] = useState(false);
+
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [searchResults, setSearchResults] = useState({ resultIndex: -1, resultCount: 0 });
+
+    const findNextMatch = useCallback(
+        (term: string, incremental = false) => {
+            if (!term) {
+                searchAddon.clearDecorations();
+                setSearchResults({ resultIndex: -1, resultCount: 0 });
+                return;
+            }
+            searchAddon.findNext(term, { incremental, decorations: SEARCH_DECORATIONS });
+        },
+        [searchAddon],
+    );
+
+    const findPreviousMatch = useCallback(
+        (term: string) => {
+            if (term) searchAddon.findPrevious(term, { decorations: SEARCH_DECORATIONS });
+        },
+        [searchAddon],
+    );
+
+    // Debounce the as-you-type search so huge scrollback buffers stay responsive.
+    const debouncedSearch = useMemo(
+        () => debounce((term: string) => findNextMatch(term, true), 120),
+        [findNextMatch],
+    );
+
+    const openSearch = useCallback(() => setSearchOpen(true), []);
+
+    const closeSearch = useCallback(() => {
+        setSearchOpen(false);
+        setSearchTerm('');
+        searchAddon.clearDecorations();
+        setSearchResults({ resultIndex: -1, resultCount: 0 });
+        terminal.focus();
+    }, [searchAddon, terminal]);
+
+    const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const value = e.currentTarget.value;
+        setSearchTerm(value);
+        debouncedSearch(value);
+    };
+
+    const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (e.shiftKey) findPreviousMatch(searchTerm);
+            else findNextMatch(searchTerm);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeSearch();
+        } else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+            // Re-trigger of the shortcut while already open: keep our bar, not the browser's.
+            e.preventDefault();
+            e.currentTarget.select();
+        }
+    };
+
+    // Open search on Ctrl/Cmd+F from anywhere inside the console card (e.g. the
+    // command input). The terminal itself is handled by its custom key handler.
+    const handleConsoleKeyDown = (e: React.KeyboardEvent) => {
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+            e.preventDefault();
+            setSearchOpen(true);
+        }
+    };
+
+    // Keep the "n of m" counter in sync as matches are found/cleared.
+    useEffect(() => {
+        const disposable = searchAddon.onDidChangeResults((results) => setSearchResults(results));
+        return () => disposable.dispose();
+    }, [searchAddon]);
+
+    // Focus the field as soon as the bar opens.
+    useEffect(() => {
+        if (searchOpen) {
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+        }
+    }, [searchOpen]);
 
     // Reads the full visible scrollback out of the xterm buffer as plain text,
     // capped to the most recent MCLOGS_MAX_LINES rows (and ~10 MiB) so we stay
@@ -239,13 +333,12 @@ const Console = () => {
                     document.execCommand('copy');
                     return false;
                 }
-                // } else if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-                //     e.preventDefault();
-                //     searchBar.show();
-                //     return false;
-                // } else if (e.key === 'Escape') {
-                //     searchBar.hidden();
-                // }
+                if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+                    // Open our in-console search instead of the browser's find bar.
+                    e.preventDefault();
+                    setSearchOpen(true);
+                    return false;
+                }
                 return true;
             });
         }
@@ -309,29 +402,109 @@ const Console = () => {
     }, [connected, instance]);
 
     return (
-        <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 overflow-hidden shadow-sm'>
+        <div
+            className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 overflow-hidden shadow-sm'
+            onKeyDown={handleConsoleKeyDown}
+        >
             <div className='flex items-center justify-between gap-2 border-b-[1px] border-[#ffffff11] bg-[#0f0f0f] px-3 py-2'>
                 <span className='font-mono text-sm text-zinc-400'>Console</span>
-                <button
-                    type='button'
-                    onClick={handleUploadLogs}
-                    disabled={uploadingLogs}
-                    title='Upload the console output to mclo.gs and get a shareable link'
-                    className='inline-flex items-center gap-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#ffffff14] hover:border-[#ffffff20] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
-                >
-                    {uploadingLogs ? (
-                        <span
-                            aria-hidden
-                            className='w-3.5 h-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                        />
-                    ) : (
-                        <CloudArrowUpIn className='w-3.5 h-3.5 shrink-0' aria-hidden />
-                    )}
-                    {uploadingLogs ? 'Uploading…' : 'Upload logs'}
-                </button>
+                <div className='flex items-center gap-2'>
+                    <button
+                        type='button'
+                        onClick={() => (searchOpen ? closeSearch() : openSearch())}
+                        aria-label='Search console output'
+                        title='Search output (Ctrl+F)'
+                        className={clsx(
+                            'inline-flex items-center justify-center rounded-lg border px-2 py-1.5 transition-colors cursor-pointer',
+                            searchOpen
+                                ? 'border-[#ffffff20] bg-[#ffffff14] text-zinc-100'
+                                : 'border-[#ffffff15] bg-[#ffffff0d] text-zinc-300 hover:bg-[#ffffff14] hover:border-[#ffffff20] hover:text-zinc-100',
+                        )}
+                    >
+                        <Magnifier className='w-3.5 h-3.5 shrink-0' aria-hidden />
+                    </button>
+                    <button
+                        type='button'
+                        onClick={handleUploadLogs}
+                        disabled={uploadingLogs}
+                        title='Upload the console output to mclo.gs and get a shareable link'
+                        className='inline-flex items-center gap-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#ffffff14] hover:border-[#ffffff20] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
+                    >
+                        {uploadingLogs ? (
+                            <span
+                                aria-hidden
+                                className='w-3.5 h-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
+                            />
+                        ) : (
+                            <CloudArrowUpIn className='w-3.5 h-3.5 shrink-0' aria-hidden />
+                        )}
+                        {uploadingLogs ? 'Uploading…' : 'Upload logs'}
+                    </button>
+                </div>
             </div>
             <div className='relative'>
                 <SpinnerOverlay visible={!connected} size={'large'} />
+                {searchOpen && (
+                    <div className='absolute top-2 right-2 z-20 flex items-center gap-1 rounded-lg border border-[#ffffff14] bg-[#1c1c1c]/95 px-1.5 py-1 shadow-lg shadow-black/40 backdrop-blur-sm'>
+                        <Magnifier className='ml-1 w-3.5 h-3.5 shrink-0 text-zinc-500' aria-hidden />
+                        <input
+                            ref={searchInputRef}
+                            type='text'
+                            value={searchTerm}
+                            onChange={handleSearchChange}
+                            onKeyDown={handleSearchKeyDown}
+                            placeholder='Search output...'
+                            aria-label='Search console output'
+                            autoCorrect='off'
+                            autoCapitalize='none'
+                            spellCheck={false}
+                            className='w-28 sm:w-44 border-0 bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:ring-0'
+                        />
+                        {searchTerm.length > 0 && (
+                            <span
+                                className={clsx(
+                                    'min-w-[2.75rem] select-none text-center text-[11px] tabular-nums',
+                                    searchResults.resultCount === 0 ? 'text-red-400/80' : 'text-zinc-500',
+                                )}
+                            >
+                                {searchResults.resultCount > 0
+                                    ? `${searchResults.resultIndex >= 0 ? searchResults.resultIndex + 1 : '–'}/${searchResults.resultCount}`
+                                    : '0/0'}
+                            </span>
+                        )}
+                        <div className='flex items-center gap-0.5'>
+                            <button
+                                type='button'
+                                onClick={() => findPreviousMatch(searchTerm)}
+                                disabled={searchResults.resultCount === 0}
+                                aria-label='Previous match'
+                                title='Previous match (Shift+Enter)'
+                                className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
+                            >
+                                <ChevronUp className='w-3.5 h-3.5' aria-hidden />
+                            </button>
+                            <button
+                                type='button'
+                                onClick={() => findNextMatch(searchTerm)}
+                                disabled={searchResults.resultCount === 0}
+                                aria-label='Next match'
+                                title='Next match (Enter)'
+                                className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
+                            >
+                                <ChevronDown className='w-3.5 h-3.5' aria-hidden />
+                            </button>
+                            <button
+                                type='button'
+                                onClick={closeSearch}
+                                aria-label='Close search'
+                                title='Close (Esc)'
+                                className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer'
+                            >
+                                <Xmark className='w-3.5 h-3.5' aria-hidden />
+                            </button>
+                        </div>
+                    </div>
+                )}
                 <div className='bg-[#131313] min-h-[280px] sm:min-h-[380px] p-3 sm:p-4 font-mono overflow-hidden'>
                     <div className='h-full w-full'>
                         <div ref={ref} className='h-full w-full' />
