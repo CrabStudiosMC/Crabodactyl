@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 <!DOCTYPE html>
 <html>
 
@@ -12,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicons/favicon.svg" />
   <link rel="shortcut icon" href="/favicons/favicon.ico" />
   <link rel="apple-touch-icon" sizes="180x180" href="/favicons/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="Pyrodactyl" />
+  <meta name="apple-mobile-web-app-title" content="Crabodactyl" />
   <link rel="manifest" href="/favicons/site.webmanifest" />
 
   <meta name="theme-color" content="#000000">

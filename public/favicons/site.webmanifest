@@ -1,18 +1,19 @@
 {
-  "name": "Pyrodactyl",
-  "short_name": "Pyrodactyl",
+  "_comment": "Modified by Crabodactyl.",
+  "name": "Crabodactyl",
+  "short_name": "Crabodactyl",
   "icons": [
     {
       "src": "/favicons/web-app-manifest-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any"
     },
     {
       "src": "/favicons/web-app-manifest-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any"
     }
   ],
   "theme_color": "#ffffff",

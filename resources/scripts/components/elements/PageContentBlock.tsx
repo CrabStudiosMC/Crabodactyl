@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { useEffect } from 'react';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
@@ -13,7 +14,7 @@ export interface PageContentBlockProps {
 const PageContentBlock: React.FC<PageContentBlockProps> = ({ title, showFlashKey, className, children }) => {
     useEffect(() => {
         if (title) {
-            document.title = title + ' | Pyrodactyl';
+            document.title = title + ' | Crabodactyl';
         }
     }, [title]);
 

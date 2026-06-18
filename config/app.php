@@ -25,7 +25,7 @@ return [
   |
   */
 
-  'name' => env('APP_NAME', 'Pyrodactyl'),
+  'name' => env('APP_NAME', 'Crabodactyl'),
 
   /*
   |--------------------------------------------------------------------------
