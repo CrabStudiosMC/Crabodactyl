@@ -16,7 +16,7 @@ import {
 import { differenceInHours, format, formatDistanceToNow } from 'date-fns';
 import { join } from 'pathe';
 import * as React from 'react';
-import { ReactNode, SVGProps, memo, useRef } from 'react';
+import { ReactNode, SVGProps, memo, useCallback, useRef, useState } from 'react';
 import isEqual from 'react-fast-compare';
 import { NavLink } from 'react-router-dom';
 
@@ -34,6 +34,8 @@ import { ServerContext } from '@/state/server';
 import { usePermissions } from '@/plugins/usePermissions';
 
 import FileDropdownMenu from './FileDropdownMenu';
+import FilePreviewModal from './FilePreviewModal';
+import { getFilePreviewType } from './previewType';
 import styles from './style.module.css';
 import { ColumnVisibility } from './useColumnVisibility';
 
@@ -147,18 +149,62 @@ const getFileIcon = (file: FileObject): IconComponent => {
     return File;
 };
 
-function Clickable({ file, children }: { file: FileObject; children: ReactNode }) {
+// million-ignore — Million's block compiler rewrites this component's DOM,
+// rendering `.details` through a block portal rather than as a literal child of
+// `.file_row`. That broke the row's column layout. Opt out so it renders as
+// plain React with the authored DOM.
+function Clickable({ file, onPreview, children }: { file: FileObject; onPreview?: () => void; children: ReactNode }) {
     const [canRead] = usePermissions(['file.read']);
     const [canReadContents] = usePermissions(['file.read-content']);
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
     const directory = ServerContext.useStoreState((state) => state.files.directory);
 
-    return (file.isFile && (!file.isEditable() || !canReadContents)) || (!file.isFile && !canRead) ? (
-        <div className={styles.details}>{children}</div>
-    ) : (
+    if (file.isFile) {
+        // Previewable media (image/video/audio) opens an inline viewer instead
+        // of the code editor. `onPreview` is only supplied by the parent when
+        // the file is previewable and the user may read its contents.
+        if (onPreview) {
+            return (
+                <div
+                    role='button'
+                    tabIndex={0}
+                    onClick={onPreview}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onPreview();
+                        }
+                    }}
+                    className={styles.details}
+                    style={{ cursor: 'pointer' }}
+                >
+                    {children}
+                </div>
+            );
+        }
+
+        if (file.isEditable() && canReadContents) {
+            return (
+                <NavLink
+                    className={styles.details}
+                    to={`/server/${id}/files/edit${encodePathSegments(join(directory, file.name))}`}
+                >
+                    {children}
+                </NavLink>
+            );
+        }
+
+        return <div className={styles.details}>{children}</div>;
+    }
+
+    if (!canRead) {
+        return <div className={styles.details}>{children}</div>;
+    }
+
+    return (
         <NavLink
             className={styles.details}
-            to={`/server/${id}/files${file.isFile ? '/edit' : '#'}${encodePathSegments(join(directory, file.name))}`}
+            to={`/server/${id}/files#${encodePathSegments(join(directory, file.name))}`}
         >
             {children}
         </NavLink>
@@ -167,6 +213,9 @@ function Clickable({ file, children }: { file: FileObject; children: ReactNode }
 
 const MemoizedClickable = memo(Clickable, isEqual);
 
+// million-ignore — keep the whole row (the `.file_row` element and its direct
+// `.details` child) as plain React so the block compiler can't restructure the
+// row/column DOM.
 const FileObjectRow = ({
     file,
     isFirst = false,
@@ -183,6 +232,16 @@ const FileObjectRow = ({
 
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const directory = ServerContext.useStoreState((state) => state.files.directory);
+
+    const [canReadContents] = usePermissions(['file.read-content']);
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const openPreview = useCallback(() => setPreviewOpen(true), []);
+
+    // Image/video/audio files open an inline preview rather than the editor.
+    // Gated on read-content so users who can only list files don't trigger a
+    // content fetch.
+    const previewType = getFilePreviewType(file);
+    const canPreview = previewType !== null && canReadContents;
 
     // Debounced hover prefetch — when the cursor lingers on a folder for ~100ms
     // we ask SWR to fetch that folder's listing into its cache. A subsequent
@@ -230,83 +289,93 @@ const FileObjectRow = ({
     const FileIcon = getFileIcon(file);
 
     return (
-        <ContextMenu>
-            <ContextMenuTrigger asChild>
-                <div
-                    ref={rowRef}
-                    className={`${styles.file_row} ${cornerClass}`}
-                    key={file.name}
-                    onMouseEnter={onRowEnter}
-                    onMouseLeave={onRowLeave}
-                >
-                    <SelectFileCheckbox name={file.name} />
-                    <MemoizedClickable file={file}>
-                        <div className={`flex-none text-zinc-400 mr-4 text-lg pl-3 mb-0.5`}>
-                            {file.isFile ? (
-                                <div>
-                                    <FileIcon width={22} height={22} />
-                                </div>
-                            ) : (
-                                <div>
-                                    <FolderOpenFill width={22} height={22} />
-                                </div>
-                            )}
-                        </div>
-                        <div className='flex-1 min-w-0 flex items-center gap-2'>
-                            <span className='truncate font-bold text-sm'>{file.name}</span>
-                            {file.isSymlink && (
-                                <span className='flex-none px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide font-semibold text-zinc-400 bg-[#ffffff12]'>
-                                    Symlink
-                                </span>
-                            )}
-                        </div>
-                        {visibleColumns.type && (
-                            <div
-                                className='w-28 text-right mr-8 hidden md:block text-xs text-zinc-400 truncate'
-                                title={typeLabel(file)}
-                            >
-                                {typeLabel(file)}
-                            </div>
-                        )}
-                        {visibleColumns.permissions && (
-                            <div className='w-28 text-right mr-8 hidden md:block text-xs text-zinc-400 font-mono truncate'>
-                                {file.mode}
-                            </div>
-                        )}
-                        {visibleColumns.size && (
-                            <div className='w-24 text-right mr-8 hidden sm:block text-xs'>
-                                {file.isFile ? bytesToString(file.size) : ''}
-                            </div>
-                        )}
-                        {visibleColumns.created && (
-                            <div
-                                className='w-40 text-right mr-8 hidden md:block text-xs'
-                                title={file.createdAt.toString()}
-                            >
-                                {formatDate(file.createdAt)}
-                            </div>
-                        )}
-                        {visibleColumns.modified && (
-                            <div
-                                className='w-40 text-right mr-8 hidden md:block text-xs'
-                                title={file.modifiedAt.toString()}
-                            >
-                                {formatDate(file.modifiedAt)}
-                            </div>
-                        )}
-                    </MemoizedClickable>
-                    <button
-                        type='button'
-                        onClick={openMenuFromButton}
-                        aria-label='File options'
-                        className='flex-none mr-2 ml-1 p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-[#ffffff15] transition-colors cursor-pointer'
+        <>
+            <ContextMenu>
+                <ContextMenuTrigger asChild>
+                    <div
+                        ref={rowRef}
+                        className={`${styles.file_row} ${cornerClass}`}
+                        key={file.name}
+                        onMouseEnter={onRowEnter}
+                        onMouseLeave={onRowLeave}
                     >
-                        <EllipsisVertical width={16} height={16} />
-                    </button>
-                </div>
-            </ContextMenuTrigger>
-            <FileDropdownMenu file={file} />
-        </ContextMenu>
+                        <SelectFileCheckbox name={file.name} />
+                        <MemoizedClickable file={file} onPreview={canPreview ? openPreview : undefined}>
+                            <div className={`flex-none text-zinc-400 mr-4 text-lg pl-3 mb-0.5`}>
+                                {file.isFile ? (
+                                    <div>
+                                        <FileIcon width={22} height={22} />
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <FolderOpenFill width={22} height={22} />
+                                    </div>
+                                )}
+                            </div>
+                            <div className='flex-1 min-w-0 flex items-center gap-2'>
+                                <span className='truncate font-bold text-sm'>{file.name}</span>
+                                {file.isSymlink && (
+                                    <span className='flex-none px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide font-semibold text-zinc-400 bg-[#ffffff12]'>
+                                        Symlink
+                                    </span>
+                                )}
+                            </div>
+                            {visibleColumns.type && (
+                                <div
+                                    className='w-28 text-right mr-8 hidden md:block text-xs text-zinc-400 truncate'
+                                    title={typeLabel(file)}
+                                >
+                                    {typeLabel(file)}
+                                </div>
+                            )}
+                            {visibleColumns.permissions && (
+                                <div className='w-28 text-right mr-8 hidden md:block text-xs text-zinc-400 font-mono truncate'>
+                                    {file.mode}
+                                </div>
+                            )}
+                            {visibleColumns.size && (
+                                <div className='w-24 text-right mr-8 hidden sm:block text-xs'>
+                                    {file.isFile ? bytesToString(file.size) : ''}
+                                </div>
+                            )}
+                            {visibleColumns.created && (
+                                <div
+                                    className='w-40 text-right mr-8 hidden md:block text-xs'
+                                    title={file.createdAt.toString()}
+                                >
+                                    {formatDate(file.createdAt)}
+                                </div>
+                            )}
+                            {visibleColumns.modified && (
+                                <div
+                                    className='w-40 text-right mr-8 hidden md:block text-xs'
+                                    title={file.modifiedAt.toString()}
+                                >
+                                    {formatDate(file.modifiedAt)}
+                                </div>
+                            )}
+                        </MemoizedClickable>
+                        <button
+                            type='button'
+                            onClick={openMenuFromButton}
+                            aria-label='File options'
+                            className='flex-none mr-2 ml-1 p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-[#ffffff15] transition-colors cursor-pointer'
+                        >
+                            <EllipsisVertical width={16} height={16} />
+                        </button>
+                    </div>
+                </ContextMenuTrigger>
+                <FileDropdownMenu file={file} onPreview={canPreview ? openPreview : undefined} />
+            </ContextMenu>
+            {canPreview && previewType && (
+                <FilePreviewModal
+                    file={file}
+                    type={previewType}
+                    visible={previewOpen}
+                    onDismissed={() => setPreviewOpen(false)}
+                />
+            )}
+        </>
     );
 };
 

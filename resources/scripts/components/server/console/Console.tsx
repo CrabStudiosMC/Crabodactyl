@@ -62,6 +62,11 @@ const terminalProps: ITerminalOptions = {
     cursorStyle: 'underline',
     cursorInactiveStyle: 'none',
     allowTransparency: true,
+    // The search addon highlights matches via terminal.registerDecoration(), which is
+    // still a "proposed" API in xterm 5.5. Without this flag, findNext() throws as soon
+    // as it tries to decorate a match, the error is swallowed by the debounced handler,
+    // and the search bar is left stuck on "0/0" with no highlights.
+    allowProposedApi: true,
     fontSize: window.innerWidth < 640 ? 11 : 12,
     fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", Menlo, monospace',
     theme: theme,

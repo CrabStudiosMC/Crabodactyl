@@ -1,5 +1,14 @@
 // Modified by Crabodactyl.
-import { BarsPlay, Copy, FileArrowDown, FileZipper, PencilToLine, Shield, TrashBin } from '@gravity-ui/icons';
+import {
+    BarsPlay,
+    Copy,
+    FileArrowDown,
+    FileZipper,
+    Magnifier,
+    PencilToLine,
+    Shield,
+    TrashBin,
+} from '@gravity-ui/icons';
 import { join } from 'pathe';
 import { memo, useState } from 'react';
 import isEqual from 'react-fast-compare';
@@ -26,7 +35,7 @@ import useFlash from '@/plugins/useFlash';
 
 type ModalType = 'rename' | 'move' | 'chmod';
 
-const FileDropdownMenu = ({ file }: { file: FileObject }) => {
+const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: () => void }) => {
     const [modal, setModal] = useState<ModalType | null>(null);
     const [showConfirmation, setShowConfirmation] = useState(false);
 
@@ -163,6 +172,12 @@ const FileDropdownMenu = ({ file }: { file: FileObject }) => {
                 )
             ) : null}
             <ContextMenuContent className='flex flex-col gap-1'>
+                {onPreview && (
+                    <ContextMenuItem className='flex gap-2' onSelect={onPreview}>
+                        <Magnifier className='h-4! w-4!' fill='currentColor' />
+                        <span>Preview</span>
+                    </ContextMenuItem>
+                )}
                 <Can action={'file.update'}>
                     <ContextMenuItem className='flex gap-2' onSelect={() => setModal('rename')}>
                         <PencilToLine className='h-4! w-4!' fill='currentColor' />

@@ -21,7 +21,9 @@
     @apply flex h-full items-center border-[1px] border-[#ffffff07] bg-[#ffffff08] p-1 text-sm no-underline transition;
     @apply hover:bg-[#ffffff12] hover:duration-0;
 
-    & > .details {
+    /* Descendant (not direct-child) so the column layout survives any wrapper a
+       compiler/optimizer might insert between the row and the details cell. */
+    & .details {
         @apply flex flex-1 items-center truncate overflow-hidden px-4 py-2 text-zinc-300 no-underline;
 
         &:not(a) {
