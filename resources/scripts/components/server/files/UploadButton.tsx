@@ -11,7 +11,13 @@ import FadeTransition from '@/components/elements/transitions/FadeTransition';
 import { bytesToString } from '@/lib/formatters';
 import executeUpload from '@/lib/uploadExecutor';
 import type { UploadEntry } from '@/lib/uploads';
-import { GUARDRAIL_MAX_BYTES, GUARDRAIL_MAX_FILES, collectFromDataTransfer, collectFromFileList } from '@/lib/uploads';
+import {
+    GUARDRAIL_MAX_BYTES,
+    GUARDRAIL_MAX_FILES,
+    collectFromClipboard,
+    collectFromDataTransfer,
+    collectFromFileList,
+} from '@/lib/uploads';
 
 import { httpErrorToHuman } from '@/api/http';
 import pullFileFromUrl from '@/api/server/files/pullFileFromUrl';
@@ -30,9 +36,24 @@ function isFileOrDirectory(event: DragEvent): boolean {
     return event.dataTransfer.types.some((value) => value.toLowerCase() === 'files');
 }
 
+/** A paste landing in a text field should paste normally, not trigger an upload. */
+function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) {
+        return false;
+    }
+
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+}
+
 interface PendingGesture {
     entries: UploadEntry[];
     emptyDirs: string[];
+    totalBytes: number;
+}
+
+interface PasteConfirmation {
+    entries: UploadEntry[];
     totalBytes: number;
 }
 
@@ -46,6 +67,7 @@ const UploadButton = () => {
     const [pulling, setPulling] = useState(false);
     const [dropzoneActive, setDropzoneActive] = useState(false);
     const [pendingGesture, setPendingGesture] = useState<PendingGesture | null>(null);
+    const [pasteConfirmation, setPasteConfirmation] = useState<PasteConfirmation | null>(null);
     const { mutate } = useFileManagerSwr();
     const { addError, clearAndAddHttpError } = useFlashKey('files');
 
@@ -131,6 +153,31 @@ const UploadButton = () => {
 
     useEventListener('keydown', () => {
         if (dropOverlayVisible) setDropOverlayVisible(false);
+    });
+
+    // Ctrl/Cmd+V into the file manager uploads clipboard files/images. A paste's
+    // clipboardData is a DataTransfer, so this reuses the drop pipeline. Pastes
+    // landing in a text field (search, rename) fall through to normal behavior,
+    // and a text/HTML-only clipboard is ignored.
+    useEventListener('paste', (e: ClipboardEvent) => {
+        if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
+            return;
+        }
+
+        const transfer = e.clipboardData;
+        if (!transfer) return;
+
+        const hasFiles =
+            transfer.files.length > 0 || Array.from(transfer.items ?? []).some((item) => item.kind === 'file');
+        if (!hasFiles) return;
+
+        e.preventDefault();
+
+        const { entries } = collectFromClipboard(transfer);
+        if (entries.length === 0) return;
+
+        const totalBytes = entries.reduce((sum, entry) => sum + entry.file.size, 0);
+        setPasteConfirmation({ entries, totalBytes });
     });
 
     // Reset the URL form whenever the modal is closed so a stale URL doesn't
@@ -231,13 +278,18 @@ const UploadButton = () => {
                         onDropGesture(e.dataTransfer);
                     }}
                 >
-                    <div className='w-full flex items-center justify-center pointer-events-none'>
-                        <div className='relative flex flex-col items-center gap-4 bg-brand w-full rounded-2xl py-12 px-4 mx-10 max-w-sm'>
-                            <div className='absolute inset-4 border-dashed border-[#ffffff88] border-2 rounded-xl' />
-                            <CloudArrowUpIn width={32} height={32} fill='currentColor' />
-                            <h1 className='flex-1 text-lg font-bold tracking-tight text-center truncate w-full relative px-4'>
-                                Upload to {name}
-                            </h1>
+                    <div className='w-full flex items-center justify-center pointer-events-none p-6'>
+                        <div className='relative flex w-full max-w-md flex-col items-center gap-4 overflow-hidden rounded-2xl border border-brand/40 bg-[#121212]/90 px-6 py-10 text-center shadow-[0_22px_70px_-24px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/10 backdrop-blur-xl'>
+                            <div className='absolute inset-3 rounded-xl border border-dashed border-brand/60 bg-brand/10' />
+                            <div className='relative flex h-14 w-14 items-center justify-center rounded-full border border-brand/40 bg-brand/15 text-brand shadow-[0_0_34px_-12px_rgba(255,255,255,0.45)]'>
+                                <CloudArrowUpIn width={26} height={26} fill='currentColor' />
+                            </div>
+                            <div className='relative w-full min-w-0 px-3'>
+                                <h1 className='truncate text-lg font-semibold tracking-tight text-white'>
+                                    Drop files to upload
+                                </h1>
+                                <p className='mt-1 truncate text-sm text-zinc-400'>to {name}</p>
+                            </div>
                         </div>
                     </div>
                 </ModalMask>
@@ -273,6 +325,32 @@ const UploadButton = () => {
             >
                 This will upload {(pendingGesture?.entries.length ?? 0).toLocaleString()} files (
                 {bytesToString(pendingGesture?.totalBytes ?? 0)}) to the server. Continue?
+            </Dialog.Confirm>
+
+            {/* Confirm a Ctrl/Cmd+V paste before it lands, in case it was accidental. */}
+            <Dialog.Confirm
+                open={pasteConfirmation !== null}
+                onClose={() => setPasteConfirmation(null)}
+                title='Paste upload'
+                confirm='Upload'
+                onConfirmed={() => {
+                    if (pasteConfirmation) {
+                        submitUpload(pasteConfirmation.entries);
+                    }
+                    setPasteConfirmation(null);
+                }}
+            >
+                {pasteConfirmation?.entries.length === 1 ? (
+                    <>
+                        Upload <span className='font-semibold'>{pasteConfirmation.entries[0]!.file.name}</span> (
+                        {bytesToString(pasteConfirmation.totalBytes)}) to <code>{directory || '/'}</code>?
+                    </>
+                ) : (
+                    <>
+                        Upload {(pasteConfirmation?.entries.length ?? 0).toLocaleString()} files (
+                        {bytesToString(pasteConfirmation?.totalBytes ?? 0)}) to <code>{directory || '/'}</code>?
+                    </>
+                )}
             </Dialog.Confirm>
 
             {/* The actual modal with both options. */}

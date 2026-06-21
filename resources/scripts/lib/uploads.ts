@@ -160,6 +160,85 @@ async function collectFromDataTransfer(
     return out;
 }
 
+/** Browsers name raw clipboard image data generically (e.g. 'image.png'). */
+const CLIPBOARD_IMAGE_NAME = /^image\.\w+$/i;
+
+const MIME_EXTENSIONS: Record<string, string> = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/gif': 'gif',
+    'image/webp': 'webp',
+    'image/svg+xml': 'svg',
+    'image/bmp': 'bmp',
+    'image/avif': 'avif',
+};
+
+function extensionForMime(mimeType: string): string {
+    return MIME_EXTENSIONS[mimeType.toLowerCase()] ?? 'bin';
+}
+
+/** 'YYYYMMDD-HHMMSS', used to de-collide generated clipboard-image names. */
+function clipboardTimestamp(date: Date = new Date()): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return (
+        `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+        `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+    );
+}
+
+/**
+ * Files copied as files (a JAR, a saved screenshot) keep their real name. Raw
+ * clipboard image data has no real file — the browser hands us a generic
+ * 'image.png' — so we rebuild it with a unique 'pasted-image-<ts>.ext' name to
+ * avoid silently overwriting a previous paste. `index` disambiguates multiple
+ * generated images pasted in the same gesture (same-second timestamps).
+ */
+function ensureClipboardFilename(file: File, mimeType: string, index = 0): File {
+    const name = file.name?.trim();
+    if (name && !CLIPBOARD_IMAGE_NAME.test(name)) {
+        return file;
+    }
+
+    const ext = extensionForMime(mimeType || file.type);
+    const suffix = index > 0 ? `-${index + 1}` : '';
+    const generated = `pasted-image-${clipboardTimestamp()}${suffix}.${ext}`;
+    return new File([file], generated, { type: file.type });
+}
+
+/**
+ * Collects entries from a paste gesture's clipboard. Pasted content is always
+ * flat (files/images, never a directory tree), so this stays fully synchronous —
+ * which also sidesteps the "DataTransfer is neutered after the handler yields"
+ * constraint that forces collectFromDataTransfer to snapshot before its first
+ * await. Prefers `items` (covers OS file copies and raw image data); falls back
+ * to `files` where items are unavailable.
+ */
+function collectFromClipboard(transfer: DataTransfer): { entries: UploadEntry[] } {
+    const entries: UploadEntry[] = [];
+    let generated = 0;
+
+    const pushFile = (file: File | null, mimeType: string) => {
+        if (!file) return;
+        const named = ensureClipboardFilename(file, mimeType, generated);
+        if (named !== file) generated += 1;
+        entries.push({ file: named, relativeDir: '' });
+    };
+
+    const fileItems = Array.from(transfer.items ?? []).filter((item) => item.kind === 'file');
+    if (fileItems.length > 0) {
+        for (const item of fileItems) {
+            pushFile(item.getAsFile(), item.type);
+        }
+    } else {
+        for (const file of Array.from(transfer.files)) {
+            pushFile(file, file.type);
+        }
+    }
+
+    return { entries };
+}
+
 /**
  * Groups entries by destination directory and chunks each group by the file and
  * byte caps. A file larger than the byte cap still ships — alone — and the
@@ -225,9 +304,11 @@ export {
     DEFAULT_BATCH_CAPS,
     GUARDRAIL_MAX_BYTES,
     GUARDRAIL_MAX_FILES,
+    collectFromClipboard,
     collectFromDataTransfer,
     collectFromFileList,
     deriveOperationLabel,
+    ensureClipboardFilename,
     newOperationId,
     planBatches,
 };
