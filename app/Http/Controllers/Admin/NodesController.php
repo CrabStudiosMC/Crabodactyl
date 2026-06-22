@@ -111,6 +111,11 @@ class NodesController extends Controller
      */
     public function allocationRemoveMultiple(Request $request, int $node): Response
     {
+        $request->validate([
+            'allocations' => 'required|array',
+            'allocations.*.id' => 'required|integer',
+        ]);
+
         $allocations = $request->input('allocations');
         foreach ($allocations as $rawAllocation) {
             $allocation = new Allocation();

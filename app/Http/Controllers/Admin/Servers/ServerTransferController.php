@@ -5,6 +5,7 @@ namespace Pterodactyl\Http\Controllers\Admin\Servers;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\RedirectResponse;
 use Prologue\Alerts\AlertsMessageBag;
@@ -41,7 +42,8 @@ class ServerTransferController extends Controller
         $validatedData = $request->validate([
             'node_id' => 'required|exists:nodes,id',
             'allocation_id' => 'required|bail|unique:servers|exists:allocations,id',
-            'allocation_additional' => 'nullable',
+            'allocation_additional' => 'nullable|array',
+            'allocation_additional.*' => 'integer|exists:allocations,id',
         ]);
 
         $node_id = $validatedData['node_id'];
@@ -76,11 +78,20 @@ class ServerTransferController extends Controller
             $this->assignAllocationsToServer($server, $node_id, $allocation_id, $additional_allocations);
 
             // Generate a token for the destination node that the source node can use to authenticate with.
+            //
+            // The daemon enforces one-time use of transfer tokens via their "jti", which
+            // NodeJWTService derives as hash($algo, $identifiedBy). Using a stable value
+            // (such as the server UUID) would produce an identical jti for every transfer
+            // of the same server, causing the daemon to reject re-transfers as token
+            // replays. Incorporate a per-transfer unique value so each transfer request
+            // mints a distinct jti while keeping the subject (server UUID) and scope intact.
+            $identifiedBy = $server->uuid . '.' . $transfer->id . '.' . Str::random(16);
+
             $token = $this->nodeJWTService
                 ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
                 ->setSubject($server->uuid)
                 ->setScope(NodeJWTService::SCOPE_TRANSFER)
-                ->handle($transfer->newNode, $server->uuid, 'sha256');
+                ->handle($transfer->newNode, $identifiedBy, 'sha256');
 
             // Notify the source node of the pending outgoing transfer.
             $this->daemonTransferRepository->setServer($server)->notify($transfer->newNode, $token);

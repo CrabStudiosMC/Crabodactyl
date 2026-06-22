@@ -141,6 +141,9 @@ export interface EditorProps {
 
     // Events
     onContentSaved?: () => void;
+    /** Fires on every document edit with the editor's full current content.
+     *  Used to persist an unsaved draft so it survives a page refresh. */
+    onContentChanged?: (content: string) => void;
     onLanguageChanged?: (language: LanguageDescription | undefined) => void;
 }
 
@@ -157,6 +160,10 @@ export default function Editor(props: EditorProps) {
     // the document/history intact instead of recreating the editor.
     const [wordWrapConfig] = useState(new Compartment());
 
+    // Compartment holding the optional doc-change listener so we can swap the
+    // callback without recreating the editor state.
+    const [changeListener] = useState(new Compartment());
+
     const [languageSupport, setLanguageSupport] = useState<LanguageSupport>();
 
     const createEditorState = () =>
@@ -167,6 +174,7 @@ export default function Editor(props: EditorProps) {
                 props.extensions === undefined ? [] : props.extensions,
                 languageConfig.of(languageSupport ?? []),
                 wordWrapConfig.of(props.wordWrap ? EditorView.lineWrapping : []),
+                changeListener.of([]),
                 keybindings.of([]),
             ],
         });
@@ -291,6 +299,23 @@ export default function Editor(props: EditorProps) {
             });
         });
     }, [view, props.bindSetContent]);
+
+    useEffect(() => {
+        if (view === undefined) return;
+
+        const { onContentChanged } = props;
+        view.dispatch({
+            effects: changeListener.reconfigure(
+                onContentChanged === undefined
+                    ? []
+                    : EditorView.updateListener.of((update) => {
+                          if (update.docChanged) {
+                              onContentChanged(update.state.doc.toJSON().join('\n'));
+                          }
+                      }),
+            ),
+        });
+    }, [view, props.onContentChanged]);
 
     return <div ref={ref} className={props.className} style={props.style} />;
 }

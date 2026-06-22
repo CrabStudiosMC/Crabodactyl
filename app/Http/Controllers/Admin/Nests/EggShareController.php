@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin\Nests;
 
 use Pterodactyl\Models\Egg;
@@ -12,7 +13,7 @@ use Pterodactyl\Services\Eggs\Sharing\EggImporterService;
 use Pterodactyl\Http\Requests\Admin\Egg\EggImportFormRequest;
 use Pterodactyl\Http\Requests\Admin\Egg\EggImportUrlFormRequest;
 use Pterodactyl\Services\Eggs\Sharing\EggUpdateImporterService;
-use Pterodactyl\Exceptions\Model\InvalidFileUploadException;
+use Pterodactyl\Exceptions\Service\InvalidFileUploadException;
 use Exception;
 
 class EggShareController extends Controller

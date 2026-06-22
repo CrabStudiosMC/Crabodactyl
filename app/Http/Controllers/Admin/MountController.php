@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin;
 
 use Ramsey\Uuid\Uuid;
@@ -113,7 +114,8 @@ class MountController extends Controller
     public function addEggs(Request $request, Mount $mount): RedirectResponse
     {
         $validatedData = $request->validate([
-            'eggs' => 'required|exists:eggs,id',
+            'eggs' => 'required|array',
+            'eggs.*' => 'exists:eggs,id',
         ]);
 
         $eggs = $validatedData['eggs'] ?? [];
@@ -131,7 +133,10 @@ class MountController extends Controller
      */
     public function addNodes(Request $request, Mount $mount): RedirectResponse
     {
-        $data = $request->validate(['nodes' => 'required|exists:nodes,id']);
+        $data = $request->validate([
+            'nodes' => 'required|array',
+            'nodes.*' => 'exists:nodes,id',
+        ]);
 
         $nodes = $data['nodes'] ?? [];
         if (count($nodes) > 0) {

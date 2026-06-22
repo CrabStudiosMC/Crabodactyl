@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Files;
 
 use Pterodactyl\Models\Permission;
@@ -19,7 +20,7 @@ class ChmodFilesRequest extends ClientApiRequest implements ClientPermissionsReq
             'root' => 'required|nullable|string',
             'files' => 'required|array',
             'files.*.file' => 'required|string',
-            'files.*.mode' => 'required|numeric',
+            'files.*.mode' => ['required', 'string', 'regex:/^[0-7]{3,4}$/'],
         ];
     }
 }

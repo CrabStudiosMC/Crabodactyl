@@ -415,13 +415,37 @@ const FilterChip = ({ label, icon, onRemove }: { label: string; icon?: string; o
     </span>
 );
 
-const LoaderIcon = ({ svg, className }: { svg: string; className?: string }) => (
-    <span
-        aria-hidden
-        className={`inline-flex items-center justify-center text-zinc-300 [&_svg]:w-full [&_svg]:h-full ${className || ''}`}
-        dangerouslySetInnerHTML={{ __html: svg }}
-    />
-);
+// Lightweight, dependency-free allowlist-style sanitizer for SVG markup coming
+// from a semi-trusted third-party source (Modrinth) served over HTTPS. We render
+// the loader icons inline (dangerouslySetInnerHTML) so that `fill="currentColor"`
+// and CSS sizing inherit from the parent; sanitizing here is defense-in-depth in
+// case a compromised or MITM'd response tries to smuggle in script-execution
+// vectors. This is intentionally narrow (not a full HTML sanitizer): it strips
+// <script>/<foreignObject> blocks, inline on*= event handlers, and javascript:
+// URIs in href/xlink:href.
+const sanitizeSvg = (svg: string): string =>
+    svg
+        // Remove <script>...</script> blocks and any stray opening/closing/self-closing script tags.
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+        .replace(/<\/?script\b[^>]*>/gi, '')
+        // Remove <foreignObject>...</foreignObject> blocks (can embed arbitrary HTML).
+        .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject\s*>/gi, '')
+        .replace(/<\/?foreignObject\b[^>]*>/gi, '')
+        // Strip inline event handler attributes (onload=, onclick=, ...).
+        .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        // Neutralize javascript: URIs in href / xlink:href attributes.
+        .replace(/((?:xlink:)?href)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*'|\s*javascript:[^\s>]+)/gi, '$1=""');
+
+const LoaderIcon = ({ svg, className }: { svg: string; className?: string }) => {
+    if (!svg) return null;
+    return (
+        <span
+            aria-hidden
+            className={`inline-flex items-center justify-center text-zinc-300 [&_svg]:w-full [&_svg]:h-full ${className || ''}`}
+            dangerouslySetInnerHTML={{ __html: sanitizeSvg(svg) }}
+        />
+    );
+};
 
 const ModrinthContainer = () => (
     <GlobalStateProvider>

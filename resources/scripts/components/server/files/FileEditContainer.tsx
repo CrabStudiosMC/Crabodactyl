@@ -6,7 +6,7 @@ import { FolderOpenFill, Gear } from '@gravity-ui/icons';
 import { For } from 'million/react';
 import { dirname } from 'pathe';
 import { lazy } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { toast } from 'sonner';
@@ -104,6 +104,20 @@ const FileEditContainer = () => {
     const setDirectory = ServerContext.useStoreActions((actions) => actions.files.setDirectory);
     const { addError, clearFlashes } = useFlash();
 
+    // Persist unsaved content for new (unnamed) files so it survives a page
+    // refresh before the user has had a chance to save. Keyed per-server only,
+    // since a new file has no path yet and the directory state resets on reload.
+    const draftKey = action === 'new' ? `pyro:editor:draft:${uuid}` : null;
+
+    const handleContentChanged = useCallback(
+        (value: string) => {
+            if (draftKey) {
+                sessionStorage.setItem(draftKey, value);
+            }
+        },
+        [draftKey],
+    );
+
     let fetchFileContent: null | (() => Promise<string>) = null;
     const setEditorContentRef = useRef<((content: string) => void) | null>(null);
 
@@ -127,6 +141,16 @@ const FileEditContainer = () => {
             })
             .then(() => setLoading(false));
     }, [action, uuid, filename]);
+
+    // Restore a previously-typed draft for a brand new file (e.g. after an
+    // accidental refresh). Runs once the server uuid is known.
+    useEffect(() => {
+        if (!draftKey) return;
+        const saved = sessionStorage.getItem(draftKey);
+        if (saved) {
+            setContent(saved);
+        }
+    }, [draftKey]);
 
     const save = (name?: string) => {
         if (savingRef.current) return Promise.resolve();
@@ -158,6 +182,11 @@ const FileEditContainer = () => {
 
                         toast.success(`Saved ${name ?? filename}`);
                         if (name) {
+                            // The new file now lives on disk; drop its draft so a
+                            // later new-file session starts clean.
+                            if (draftKey) {
+                                sessionStorage.removeItem(draftKey);
+                            }
                             navigate(`/server/${id}/files/edit/${encodePathSegments(name)}`);
                         }
                         resolve();
@@ -394,6 +423,7 @@ const FileEditContainer = () => {
                         fetchContent={(value) => {
                             fetchFileContent = value;
                         }}
+                        onContentChanged={action === 'new' ? handleContentChanged : undefined}
                         bindSetContent={(setter) => {
                             setEditorContentRef.current = setter;
                         }}

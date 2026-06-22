@@ -4,11 +4,14 @@
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Exception;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Pterodactyl\Models\Server;
+use Pterodactyl\Models\Permission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Pterodactyl\Facades\Activity;
+use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Repositories\Eloquent\ServerRepository;
 use Pterodactyl\Services\Servers\ReinstallServerService;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
@@ -122,8 +125,8 @@ class SettingsController extends ClientApiController
 
     public function changeEgg(SetEggRequest $request, Server $server): JsonResponse
     {
-        $eggId = $request->input('egg_id');
-        $nestId = $request->input('nest_id');
+        $eggId = (int) $request->input('egg_id');
+        $nestId = (int) $request->input('nest_id');
         $originalEggId = $server->egg_id;
         $originalNestId = $server->nest_id;
 
@@ -221,14 +224,22 @@ class SettingsController extends ClientApiController
         }
     }
 
-    public function getOperationStatus(Server $server, string $operationId): JsonResponse
+    public function getOperationStatus(Request $request, Server $server, string $operationId): JsonResponse
     {
+        if (!$request->user()->can(Permission::ACTION_STARTUP_SOFTWARE, $server)) {
+            throw new AuthorizationException();
+        }
+
         $operation = $this->operationService->getOperation($server, $operationId);
         return new JsonResponse($this->operationService->formatOperationResponse($operation));
     }
 
-    public function getServerOperations(Server $server): JsonResponse
+    public function getServerOperations(Request $request, Server $server): JsonResponse
     {
+        if (!$request->user()->can(Permission::ACTION_STARTUP_SOFTWARE, $server)) {
+            throw new AuthorizationException();
+        }
+
         $operations = $this->operationService->getServerOperations($server);
         return new JsonResponse(['operations' => $operations]);
     }
