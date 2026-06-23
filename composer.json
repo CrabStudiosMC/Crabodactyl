@@ -27,7 +27,7 @@
         "ext-posix": "*",
         "ext-zip": "*",
         "aws/aws-sdk-php": "^3.372.0",
-        "guzzlehttp/guzzle": "~7.9.2",
+        "guzzlehttp/guzzle": "^7.12.1",
         "hashids/hashids": "~5.0.2",
         "laracasts/utilities": "^3.2",
         "laravel/framework": "^12.0",
@@ -51,7 +51,7 @@
         "symfony/http-client": "~7.1.5",
         "symfony/mailgun-mailer": "~7.1.3",
         "symfony/postmark-mailer": "~7.1.1",
-        "symfony/yaml": "~7.1.5",
+        "symfony/yaml": "^7.4.12",
         "webmozart/assert": "~1.11.0"
     },
     "require-dev": {
