@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client;
 
 use Carbon\Carbon;
@@ -101,7 +102,9 @@ class TwoFactorControllerTest extends ClientApiIntegrationTestCase
 
         $tokens = RecoveryToken::query()->where('user_id', $user->id)->get();
         $this->assertCount(10, $tokens);
-        $this->assertStringStartsWith('$2y$10$', $tokens[0]->token);
+        // PASSWORD_DEFAULT is bcrypt; the cost factor varies by PHP version (10 prior
+        // to PHP 8.4, 12 from PHP 8.4 onwards), so only assert the bcrypt algorithm prefix.
+        $this->assertStringStartsWith('$2y$', $tokens[0]->token);
         // Ensure the recovery tokens that were created include a "created_at" timestamp
         // value on them.
         //

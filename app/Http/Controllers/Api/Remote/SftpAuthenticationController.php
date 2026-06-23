@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Remote;
 
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ use phpseclib3\Exception\NoKeyLoadedException;
 use Illuminate\Foundation\Auth\ThrottlesLogins;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Pterodactyl\Services\Servers\GetUserPermissionsService;
+use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Pterodactyl\Http\Requests\Api\Remote\SftpAuthenticationFormRequest;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -148,6 +150,14 @@ class SftpAuthenticationController extends Controller
 
                 throw new HttpForbiddenException('You do not have permission to access SFTP for this server.');
             }
+        }
+
+        // SFTP access must be blocked while the server is still installing (or its install
+        // failed). The shared validateCurrentState() intentionally no longer enforces the
+        // install state for the client panel views, but the remote SFTP path still needs to
+        // reject connections to a server that is not yet installed.
+        if (!$server->isInstalled()) {
+            throw new ServerStateConflictException($server);
         }
 
         $server->validateCurrentState();

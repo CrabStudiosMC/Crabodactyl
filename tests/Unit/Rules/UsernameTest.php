@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Unit\Rules;
 
 use Pterodactyl\Rules\Username;
@@ -46,6 +47,12 @@ class UsernameTest extends TestCase
             ['123username123'],
             ['123-user.name'],
             ['123456'],
+            // Boundary underscores are intentionally allowed (e.g. Minecraft
+            // usernames such as "_Notch" or "Notch_"); see Username rule.
+            ['_username'],
+            ['username_'],
+            ['_username_'],
+            ['1234_'],
         ];
     }
 
@@ -55,9 +62,6 @@ class UsernameTest extends TestCase
     public static function invalidUsernameDataProvider(): array
     {
         return [
-            ['_username'],
-            ['username_'],
-            ['_username_'],
             ['-username'],
             ['.username'],
             ['username-'],
@@ -66,7 +70,6 @@ class UsernameTest extends TestCase
             ['user^name'],
             ['user#name'],
             ['user+name'],
-            ['1234_'],
         ];
     }
 }

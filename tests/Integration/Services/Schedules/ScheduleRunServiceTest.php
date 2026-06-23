@@ -105,7 +105,7 @@ class ScheduleRunServiceTest extends IntegrationTestCase
 
         \Pterodactyl\Models\ElytraJob::create([
             'server_id' => $schedule->server_id,
-            'user_id' => $schedule->server->user_id ?? 1,
+            'user_id' => $schedule->server->owner_id,
             'job_type' => 'backup_create',
             'job_data' => ['schedule_run_id' => $run->id],
             'status' => \Pterodactyl\Models\ElytraJob::STATUS_SUBMITTED,

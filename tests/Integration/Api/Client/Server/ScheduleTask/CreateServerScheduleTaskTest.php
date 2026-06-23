@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\ScheduleTask;
 
 use Pterodactyl\Models\Task;
@@ -92,6 +93,9 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
     public function testBackupsCanNotBeTaskedIfLimit0()
     {
         [$user, $server] = $this->generateTestAccount();
+        // A null backup_limit means "unlimited"; backups are only disabled when the
+        // limit is explicitly set to 0.
+        $server->update(['backup_limit' => 0]);
 
         /** @var Schedule $schedule */
         $schedule = Schedule::factory()->create(['server_id' => $server->id]);
@@ -101,7 +105,7 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
             'time_offset' => 0,
         ])
             ->assertStatus(Response::HTTP_FORBIDDEN)
-            ->assertJsonPath('errors.0.detail', 'A backup task cannot be created when the server\'s backup limit is set to 0.');
+            ->assertJsonPath('errors.0.detail', 'A backup task cannot be created when backups are disabled for this server.');
 
         $this->actingAs($user)->postJson($this->link($schedule, '/tasks'), [
             'action' => 'backup',
@@ -109,7 +113,7 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
             'time_offset' => 0,
         ])
             ->assertStatus(Response::HTTP_FORBIDDEN)
-            ->assertJsonPath('errors.0.detail', 'A backup task cannot be created when the server\'s backup limit is set to 0.');
+            ->assertJsonPath('errors.0.detail', 'A backup task cannot be created when backups are disabled for this server.');
     }
 
     /**
@@ -124,7 +128,10 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
 
         /** @var Schedule $schedule */
         $schedule = Schedule::factory()->create(['server_id' => $server->id]);
-        Task::factory()->times(2)->create(['schedule_id' => $schedule->id]);
+        // Explicit, distinct sequence ids avoid colliding on the (schedule_id, sequence_id)
+        // unique index that the factory's random sequence_id can otherwise violate.
+        Task::factory()->create(['schedule_id' => $schedule->id, 'sequence_id' => 1]);
+        Task::factory()->create(['schedule_id' => $schedule->id, 'sequence_id' => 2]);
 
         $this->actingAs($user)->postJson($this->link($schedule, '/tasks'), [
             'action' => 'command',
@@ -149,7 +156,7 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
         $schedule = Schedule::factory()->create(['server_id' => $server2->id]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/$server->uuid/schedules/$schedule->id/tasks")
+            ->postJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id/tasks")
             ->assertNotFound();
     }
 

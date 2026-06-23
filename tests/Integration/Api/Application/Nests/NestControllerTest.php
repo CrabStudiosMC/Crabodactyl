@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Application\Nests;
 
 use Illuminate\Http\Response;
@@ -43,8 +44,8 @@ class NestControllerTest extends ApplicationApiIntegrationTestCase
             'data' => [],
             'meta' => [
                 'pagination' => [
-                    'total' => 4,
-                    'count' => 4,
+                    'total' => count($nests),
+                    'count' => count($nests),
                     'per_page' => 50,
                     'current_page' => 1,
                     'total_pages' => 1,

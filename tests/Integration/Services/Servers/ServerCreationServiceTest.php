@@ -146,9 +146,11 @@ class ServerCreationServiceTest extends IntegrationTestCase
 
         $this->assertFalse($response->isSuspended());
         $this->assertTrue($response->oom_disabled);
-        $this->assertSame(0, $response->database_limit);
-        $this->assertSame(0, $response->allocation_limit);
-        $this->assertSame(0, $response->backup_limit);
+        // Server limit columns are now nullable with no default; when not supplied
+        // they remain null (meaning "unlimited") instead of defaulting to 0.
+        $this->assertNull($response->database_limit);
+        $this->assertNull($response->allocation_limit);
+        $this->assertNull($response->backup_limit);
     }
 
     /**

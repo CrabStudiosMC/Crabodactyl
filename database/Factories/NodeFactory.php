@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Database\Factories;
 
 use Ramsey\Uuid\Uuid;
@@ -40,7 +41,7 @@ class NodeFactory extends Factory
             'daemonListen' => 8080,
             'daemonSFTP' => 2022,
             'daemonBase' => '/var/lib/pterodactyl/volumes',
-            'backupDisk' => 'local',
+            'backupDisk' => 'rustic_local',
         ];
     }
 }

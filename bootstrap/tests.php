@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Str;
 use NunoMaduro\Collision\Provider;
 use Illuminate\Contracts\Console\Kernel;
@@ -42,4 +43,14 @@ if (!env('SKIP_MIGRATIONS')) {
     $kernel->call('db:seed');
 } else {
     $output->writeln(PHP_EOL . '<comment>Skipping database migrations...</comment>' . PHP_EOL);
+}
+
+// $kernel->bootstrap() (HandleExceptions) and Collision install global error/
+// exception handlers that live for the whole process. PHPUnit 11 then reports
+// every test as "risky — removed error handlers" when Laravel's per-test app
+// teardown pops them. Drain the stack now so PHPUnit starts from a clean baseline
+// and each test restores its own handlers symmetrically.
+for ($i = 0; $i < 16; $i++) {
+    restore_error_handler();
+    restore_exception_handler();
 }

@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { Calendar, ChevronDown, ChevronUp } from '@gravity-ui/icons';
+import { Calendar } from '@gravity-ui/icons';
 import cronstrue from 'cronstrue';
 import { format } from 'date-fns';
 
@@ -16,14 +16,9 @@ const statusLabel = (schedule: Schedule) =>
 
 interface Props {
     schedule: Schedule;
-    canReorder?: boolean;
-    isFirst?: boolean;
-    isLast?: boolean;
-    onMoveUp?: () => void;
-    onMoveDown?: () => void;
 }
 
-const ScheduleRow = ({ schedule, canReorder = false, isFirst = false, isLast = false, onMoveUp, onMoveDown }: Props) => {
+const ScheduleRow = ({ schedule }: Props) => {
     const rawCron = `${schedule.cron.minute} ${schedule.cron.hour} ${schedule.cron.dayOfMonth} ${schedule.cron.month} ${schedule.cron.dayOfWeek}`;
     let cronHuman = rawCron;
     try {
@@ -43,38 +38,6 @@ const ScheduleRow = ({ schedule, canReorder = false, isFirst = false, isLast = f
         <div className='flex flex-col md:flex-row md:items-center px-4 py-3 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-2 md:gap-0'>
             {/* Name + icon */}
             <div className='flex-1 min-w-0 pr-4 flex items-center gap-3'>
-                {canReorder && (
-                    <div className='shrink-0 flex flex-col justify-center -my-1'>
-                        <button
-                            type='button'
-                            aria-label='Move schedule up'
-                            title='Move up'
-                            disabled={isFirst}
-                            onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                onMoveUp?.();
-                            }}
-                            className='p-0.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-25 disabled:hover:text-zinc-500 transition-colors cursor-pointer disabled:cursor-default'
-                        >
-                            <ChevronUp width={14} height={14} fill='currentColor' />
-                        </button>
-                        <button
-                            type='button'
-                            aria-label='Move schedule down'
-                            title='Move down'
-                            disabled={isLast}
-                            onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                onMoveDown?.();
-                            }}
-                            className='p-0.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-25 disabled:hover:text-zinc-500 transition-colors cursor-pointer disabled:cursor-default'
-                        >
-                            <ChevronDown width={14} height={14} fill='currentColor' />
-                        </button>
-                    </div>
-                )}
                 <div className='shrink-0 w-7 h-7 rounded-md bg-[#ffffff09] flex items-center justify-center'>
                     <Calendar width={14} height={14} fill='currentColor' className='text-zinc-400' />
                 </div>

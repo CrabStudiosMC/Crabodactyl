@@ -36,7 +36,7 @@ class ReorderScheduleTasksTest extends ClientApiIntegrationTestCase
         $third = Task::factory()->create(['schedule_id' => $schedule->id, 'sequence_id' => 3]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/$server->uuid/schedules/$schedule->id/tasks/reorder", [
+            ->postJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id/tasks/reorder", [
                 'order' => [$third->id, $first->id, $second->id],
             ])
             ->assertStatus(Response::HTTP_NO_CONTENT);
@@ -59,7 +59,7 @@ class ReorderScheduleTasksTest extends ClientApiIntegrationTestCase
         $second = Task::factory()->create(['schedule_id' => $schedule->id, 'sequence_id' => 2]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/$server->uuid/schedules/$schedule->id/tasks/reorder", [
+            ->postJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id/tasks/reorder", [
                 'order' => [$second->id],
             ])
             ->assertStatus(Response::HTTP_BAD_REQUEST);
@@ -78,7 +78,7 @@ class ReorderScheduleTasksTest extends ClientApiIntegrationTestCase
         $schedule = Schedule::factory()->create(['server_id' => $server->id]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/$server->uuid/schedules/$schedule->id/tasks/reorder", [])
+            ->postJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id/tasks/reorder", [])
             ->assertStatus(Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
@@ -94,7 +94,7 @@ class ReorderScheduleTasksTest extends ClientApiIntegrationTestCase
         $task = Task::factory()->create(['schedule_id' => $schedule->id, 'sequence_id' => 1]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/$server->uuid/schedules/$schedule->id/tasks/reorder", [
+            ->postJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id/tasks/reorder", [
                 'order' => [$task->id],
             ])
             ->assertStatus(Response::HTTP_NOT_FOUND);
@@ -111,7 +111,7 @@ class ReorderScheduleTasksTest extends ClientApiIntegrationTestCase
         $task = Task::factory()->create(['schedule_id' => $schedule->id, 'sequence_id' => 1]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/$server->uuid/schedules/$schedule->id/tasks/reorder", [
+            ->postJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id/tasks/reorder", [
                 'order' => [$task->id],
             ])
             ->assertStatus(Response::HTTP_FORBIDDEN);

@@ -72,19 +72,6 @@ class DatabaseManagementService
             throw new DatabaseClientFeatureNotEnabledException();
         }
 
-        // Protect against developer mistakes...
-        if (empty($data['database']) || !preg_match(self::MATCH_NAME_REGEX, $data['database'])) {
-            throw new \InvalidArgumentException('The database name passed to DatabaseManagementService::handle MUST be prefixed with "s{server_id}_".');
-        }
-
-        $data = array_merge($data, [
-            'server_id' => $server->id,
-            'username' => sprintf('u%d_%s', $server->id, str_random(10)),
-            'password' => $this->encrypter->encrypt(
-                Utilities::randomStringWithSpecialCharacters(24)
-            ),
-        ]);
-
         $database = null;
 
         try {
@@ -106,6 +93,21 @@ class DatabaseManagementService
                         throw new TooManyDatabasesException();
                     }
                 }
+
+                // Protect against developer mistakes... This is intentionally checked after the
+                // database limit so that a server which has reached its limit reports that error
+                // first, regardless of the name that was supplied.
+                if (empty($data['database']) || !preg_match(self::MATCH_NAME_REGEX, $data['database'])) {
+                    throw new \InvalidArgumentException('The database name passed to DatabaseManagementService::handle MUST be prefixed with "s{server_id}_".');
+                }
+
+                $data = array_merge($data, [
+                    'server_id' => $server->id,
+                    'username' => sprintf('u%d_%s', $server->id, str_random(10)),
+                    'password' => $this->encrypter->encrypt(
+                        Utilities::randomStringWithSpecialCharacters(24)
+                    ),
+                ]);
 
                 $database = $this->createModel($data);
                 $driver = $this->drivers->forHost($database->host);

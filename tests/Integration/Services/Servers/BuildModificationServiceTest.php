@@ -79,10 +79,11 @@ class BuildModificationServiceTest extends IntegrationTestCase
     }
 
     /**
-     * Test that an exception is thrown if removing the default allocation without also assigning
-     * new allocations to the server.
+     * Test that removing the default allocation without assigning a fallback simply clears the
+     * server's default allocation. Servers are now allowed to have a null allocation_id (see the
+     * make_servers_allocation_id_nullable migration), so this no longer throws an exception.
      */
-    public function testExceptionIsThrownIfRemovingTheDefaultAllocation()
+    public function testDefaultAllocationIsClearedWhenRemovedWithoutFallback()
     {
         $server = $this->createServerModel();
         /** @var \Pterodactyl\Models\Allocation[] $allocations */
@@ -90,13 +91,19 @@ class BuildModificationServiceTest extends IntegrationTestCase
 
         $allocations[0]->update(['server_id' => $server->id]);
 
-        $this->expectException(DisplayException::class);
-        $this->expectExceptionMessage('You are attempting to delete the default allocation for this server but there is no fallback allocation to use.');
+        $initialAllocationId = $server->allocation_id;
 
-        $this->getService()->handle($server, [
+        $this->daemonServerRepository->expects('setServer->sync')->andReturnUndefined();
+
+        $response = $this->getService()->handle($server, [
             'add_allocations' => [],
             'remove_allocations' => [$server->allocation_id, $allocations[0]->id],
         ]);
+
+        $this->assertInstanceOf(Server::class, $response);
+        $this->assertNull($response->allocation_id);
+        $this->assertDatabaseHas('allocations', ['id' => $initialAllocationId, 'server_id' => null]);
+        $this->assertDatabaseHas('allocations', ['id' => $allocations[0]->id, 'server_id' => null]);
     }
 
     /**
@@ -134,7 +141,8 @@ class BuildModificationServiceTest extends IntegrationTestCase
         $this->assertSame(150, $response->cpu);
         $this->assertSame('1,2', $response->threads);
         $this->assertSame(1024, $response->disk);
-        $this->assertSame(0, $response->backup_limit);
+        // backup_limit is now nullable; passing null leaves it null rather than coercing to 0.
+        $this->assertNull($response->backup_limit);
         $this->assertSame(10, $response->database_limit);
         $this->assertSame(20, $response->allocation_limit);
     }

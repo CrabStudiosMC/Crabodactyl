@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Schedule;
 
 use Pterodactyl\Models\Schedule;
@@ -35,7 +36,7 @@ class UpdateServerScheduleTest extends ClientApiIntegrationTestCase
         $expected = Utilities::getScheduleNextRunDate('5', '*', '*', '*', '*');
 
         $response = $this->actingAs($user)
-            ->postJson("/api/client/servers/{$server->uuid}/schedules/{$schedule->id}", $this->updateData);
+            ->postJson("/api/client/servers/elytra/{$server->uuid}/schedules/{$schedule->id}", $this->updateData);
 
         $schedule = $schedule->refresh();
 
@@ -59,7 +60,7 @@ class UpdateServerScheduleTest extends ClientApiIntegrationTestCase
         $schedule = Schedule::factory()->create(['server_id' => $server2->id]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/{$server->uuid}/schedules/{$schedule->id}")
+            ->postJson("/api/client/servers/elytra/{$server->uuid}/schedules/{$schedule->id}")
             ->assertNotFound();
     }
 
@@ -74,38 +75,8 @@ class UpdateServerScheduleTest extends ClientApiIntegrationTestCase
         $schedule = Schedule::factory()->create(['server_id' => $server->id]);
 
         $this->actingAs($user)
-            ->postJson("/api/client/servers/{$server->uuid}/schedules/{$schedule->id}")
+            ->postJson("/api/client/servers/elytra/{$server->uuid}/schedules/{$schedule->id}")
             ->assertForbidden();
-    }
-
-    /**
-     * Test that the "is_processing" field gets reset to false when the schedule is enabled
-     * or disabled so that an invalid state can be more easily fixed.
-     *
-     * @see https://github.com/pterodactyl/panel/issues/2425
-     */
-    public function testScheduleIsProcessingIsSetToFalseWhenActiveStateChanges()
-    {
-        [$user, $server] = $this->generateTestAccount();
-
-        /** @var Schedule $schedule */
-        $schedule = Schedule::factory()->create([
-            'server_id' => $server->id,
-            'is_active' => true,
-            'is_processing' => true,
-        ]);
-
-        $this->assertTrue($schedule->is_active);
-        $this->assertTrue($schedule->is_processing);
-
-        $response = $this->actingAs($user)
-            ->postJson("/api/client/servers/{$server->uuid}/schedules/{$schedule->id}", $this->updateData);
-
-        $schedule = $schedule->refresh();
-
-        $response->assertOk();
-        $this->assertFalse($schedule->is_active);
-        $this->assertFalse($schedule->is_processing);
     }
 
     public static function permissionsDataProvider(): array

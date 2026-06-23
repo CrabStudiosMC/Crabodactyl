@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Schedule;
 
 use Pterodactyl\Models\Task;
@@ -22,7 +23,7 @@ class DeleteServerScheduleTest extends ClientApiIntegrationTestCase
         $task = Task::factory()->create(['schedule_id' => $schedule->id]);
 
         $this->actingAs($user)
-            ->deleteJson("/api/client/servers/$server->uuid/schedules/$schedule->id")
+            ->deleteJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id")
             ->assertStatus(Response::HTTP_NO_CONTENT);
 
         $this->assertDatabaseMissing('schedules', ['id' => $schedule->id]);
@@ -37,7 +38,7 @@ class DeleteServerScheduleTest extends ClientApiIntegrationTestCase
         [$user, $server] = $this->generateTestAccount();
 
         $this->actingAs($user)
-            ->deleteJson("/api/client/servers/$server->uuid/schedules/123456789")
+            ->deleteJson("/api/client/servers/elytra/$server->uuid/schedules/123456789")
             ->assertStatus(Response::HTTP_NOT_FOUND);
     }
 
@@ -53,7 +54,7 @@ class DeleteServerScheduleTest extends ClientApiIntegrationTestCase
         $schedule = Schedule::factory()->create(['server_id' => $server2->id]);
 
         $this->actingAs($user)
-            ->deleteJson("/api/client/servers/$server->uuid/schedules/$schedule->id")
+            ->deleteJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id")
             ->assertStatus(Response::HTTP_NOT_FOUND);
 
         $this->assertDatabaseHas('schedules', ['id' => $schedule->id]);
@@ -70,7 +71,7 @@ class DeleteServerScheduleTest extends ClientApiIntegrationTestCase
         $schedule = Schedule::factory()->create(['server_id' => $server->id]);
 
         $this->actingAs($user)
-            ->deleteJson("/api/client/servers/$server->uuid/schedules/$schedule->id")
+            ->deleteJson("/api/client/servers/elytra/$server->uuid/schedules/$schedule->id")
             ->assertStatus(Response::HTTP_FORBIDDEN);
 
         $this->assertDatabaseHas('schedules', ['id' => $schedule->id]);

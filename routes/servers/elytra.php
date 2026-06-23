@@ -63,7 +63,6 @@ Route::group([
     Route::group(['prefix' => '/schedules'], function () {
         Route::get('/', [Elytra\ScheduleController::class, 'index']);
         Route::post('/', [Elytra\ScheduleController::class, 'store']);
-        Route::post('/reorder', [Elytra\ScheduleController::class, 'reorder']);
         Route::get('/{schedule}', [Elytra\ScheduleController::class, 'view']);
         Route::post('/{schedule}', [Elytra\ScheduleController::class, 'update']);
         Route::post('/{schedule}/execute', [Elytra\ScheduleController::class, 'execute']);

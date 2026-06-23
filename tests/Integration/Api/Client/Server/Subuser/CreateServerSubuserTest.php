@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Subuser;
 
 use Illuminate\Support\Str;
@@ -22,7 +23,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
     {
         [$user, $server] = $this->generateTestAccount($permissions);
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $email = $this->faker->email,
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
@@ -59,7 +60,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
             Permission::ACTION_CONTROL_CONSOLE,
         ]);
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $this->faker->email,
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
@@ -81,7 +82,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
 
         $email = str_repeat(Str::random(20), 9) . '1@gmail.com'; // 191 is the hard limit for the column in MySQL.
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $email,
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
@@ -90,7 +91,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
 
         $response->assertOk();
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $email . '.au',
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
@@ -113,7 +114,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
         /** @var User $existing */
         $existing = User::factory()->create(['email' => $this->faker->email]);
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $existing->email,
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
@@ -133,7 +134,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
     {
         [$user, $server] = $this->generateTestAccount();
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $email = $this->faker->email,
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
@@ -142,7 +143,7 @@ class CreateServerSubuserTest extends ClientApiIntegrationTestCase
 
         $response->assertOk();
 
-        $response = $this->actingAs($user)->postJson($this->link($server) . '/users', [
+        $response = $this->actingAs($user)->postJson("/api/client/servers/elytra/$server->uuid/users", [
             'email' => $email,
             'permissions' => [
                 Permission::ACTION_USER_CREATE,
