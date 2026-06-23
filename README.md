@@ -1,72 +1,102 @@
 <p align="center">
-    <img src="https://i.imgur.com/R10ivg9.png" alt="Banner with Pyrodactyl Logo">
+  <img src="./.github/logo.png" alt="Crabodactyl" width="120">
+</p>
+
+<h1 align="center">Crabodactyl</h1>
+
+<p align="center">
+  A game server management panel for the Elytra daemon.
 </p>
 
 <p align="center">
- <a aria-label="Made by Pyro Inc." href="https://pyro.host"><img src="https://i.imgur.com/uvIy6cI.png"></a>
- <a aria-label="Join the Pyrodactyl community on Discord" href="https://discord.gg/UhuYKKK2uM?utm_source=githubreadme&utm_medium=readme&utm_campaign=OSSLAUNCH&utm_id=OSSLAUNCH"><img alt="" src="https://i.imgur.com/qSfKisV.png"></a>
+  <img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License">
+  <img src="https://img.shields.io/badge/PHP-8.3%20%E2%80%93%208.4-777BB4.svg" alt="PHP 8.3–8.4">
+  <img src="https://img.shields.io/badge/Laravel-12-FF2D20.svg" alt="Laravel 12">
+  <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19">
 </p>
 
-<p align="center">
-  <a href="https://github.com/pyrodactyl-oss/pyrodactyl/actions/workflows/dev-build.yaml">
-    <img src="https://github.com/pyrodactyl-oss/pyrodactyl/actions/workflows/dev-build.yaml/badge.svg" alt="Docker">
-  </a>
-</p>
 
-<h1 align="center">Pyrodactyl</h1>
+Crabodactyl is a fork of [Pyrodactyl](https://github.com/pyrodactyl-oss/pyrodactyl) — itself a performance- and UX-focused fork of [Pterodactyl](https://github.com/pterodactyl/panel) — extended with additional security hardening, a restored test suite, and quality-of-life improvements. It is powered by the **Elytra** daemon.
 
-> [!NOTE]
-> All Issues and PRs should be made in the [pyrodactyl-oss repo](https://github.com/pyrodactyl-oss/pyrodactyl).
+## Highlights
 
-> [!WARNING]
-> Pyrodactyl is under development and pre-release. Some UI elements may appear broken, and there might be some bugs.
+### Elytra daemon & deduplicated backups
+- Runs on the **Elytra** daemon, which replaces Pterodactyl Wings (Wings support has been removed).
+- **Deduplicated, encrypted backups** powered by [rustic](https://rustic.cli.rs/), with fast incremental snapshots. Two drivers are available: `rustic_local` and `rustic_s3` (with optional hot/cold storage tiering).
 
-> [!NOTE]
-> Please read our documentation at [https://pyrodactyl.dev](https://pyrodactyl.dev/docs/pyrodactyl) before installing.
+### Performance (inherited from Pyrodactyl)
+- Built with **Vite**, producing significantly **smaller bundles** than vanilla Pterodactyl and other forks.
+- Smarter code splitting and chunking means each page loads only the resources it needs, on demand.
 
-> [!IMPORTANT]
-> For Pyrodactyl-specific issues, please use the [Pyrodactyl Discord](https://discord.gg/UhuYKKK2uM?utm_source=githubreadme&utm_medium=readme&utm_campaign=OSSLAUNCH&utm_id=OSSLAUNCH) instead of Pterodactyl or Pelican support channels.
+### Security hardening
+- Patched npm and Composer/PHP security advisories, plus ongoing dependency updates via Dependabot.
+- **Subresource Integrity (SRI) / integrity checks** for production builds (`vite-plugin-manifest-sri`).
+- Hardened request validation — bounded server resource limits and file modes, element-wise validation of mount/transfer/allocation arrays, and gated server-operations endpoints.
+- **XSS fixes** for Modrinth loader icons (rendered safely / sanitized inline).
+- Applicable bug fixes backported from Pterodactyl Panel **1.13.0** and **1.14.0**.
+- A **restored PHPUnit test suite** with a **GitHub Actions CI** workflow (`.github/workflows/tests.yaml`) that runs the suite against MariaDB on every push and pull request.
 
-Pyrodactyl is the Pterodactyl-based game server management panel that focuses on performance enhancements, a reimagined, accessible interface, and top-tier developer experience. Builds faster, compiles smaller: Pyrodactyl is the world's best Pterodactyl.
+### User experience
+- An **accessible, fully keyboard-navigable** interface — including context menus — designed with modern web accessibility guidelines in mind.
+- **File manager** with **Ctrl+V paste-to-upload**, refreshed **drag-and-drop** uploads, and inline image/video/audio previews.
+- **Console search** — search console output with Ctrl+F and an in-console search bar.
+- **Modrinth integration** for browsing and installing mods.
+- **Schedules** with task reordering.
 
-[![Dashboard Image](./.github/server-menu.png)](https://panel.pyro.host)
+See [`CHANGELOG.md`](./CHANGELOG.md) for upstream release notes.
 
-## Changes from vanilla Pterodactyl
+## Tech stack
 
-- **Smaller bundle sizes:** Pyrodactyl is built using Vite, and significant design changes mean Pyrodactyl's initial download size is over **[170 times smaller than leading Pterodactyl forks, including Pelican](https://i.imgur.com/tKWLHhR.png)**.
-- **Faster build times:** Pyrodactyl completes builds in milliseconds with the power of Turbo. Cold builds with zero cache finish in **under 7 seconds**.
-- **Faster loading times:** Pyrodactyl's load times are, on average, **[over 16 times faster](https://i.imgur.com/28XxmMi.png)** than other closed-source Pterodactyl forks and Pelican. Smarter code splitting and chunking means that pages you visit in the panel only load necessary resources on demand. Better caching means that everything is simply _snappy_.
-- **More secure:** Pyrodactyl's modern architecture means **most severe and easily exploitable CVEs simply do not exist**. We have also implemented SRI and integrity checks for production builds.
-- **More accessible:** Pyro believes that gaming should be easily available for everyone. Pyrodactyl builds with the latest Web accessibility guidelines in mind. Pyrodactyl is **entirely keyboard-navigable, even context menus**, and screen-readers are easily compatible.
-- **More approachable:** Pyrodactyl's friendly, approachable interface means that anyone can confidently run a game server.
+**Frontend:** React 19, Vite, TypeScript, Tailwind CSS v4, Turbo, built and managed with Bun.
 
-![Dashboard Image](https://i.imgur.com/kHHOW6P.jpeg)
+**Backend:** Laravel 12 on PHP 8.3–8.4.
 
-## Installing Pyrodactyl
+## Lineage & credits
 
-See our [Installation](https://pyrodactyl.dev/docs/pyrodactyl/installation) docs page on how to get started.
+Crabodactyl builds on these projects.
+
+- **[Pyrodactyl OSS](https://github.com/pyrodactyl-oss/pyrodactyl)** and **[Pyrohost Pyrodactyl](https://github.com/pyrohost/pyrodactyl)** — the performance- and UX-focused Pterodactyl fork this project is based on.
+- **[Pterodactyl](https://github.com/pterodactyl/panel)** — the original open-source game-server management panel.
+
+Thank you to their maintainers and contributors.
+
+## Installation
 
 > [!NOTE]
 > Windows is currently only supported for development purposes.
 
-## Local Development
+Crabodactyl shares its core architecture with Pterodactyl and Pyrodactyl. The general installation process is similar to those projects, but **the Crabodactyl-specific pieces (the Elytra daemon and rustic backups) differ from upstream**, so do not assume upstream documentation applies verbatim.
 
-Pyrodactyl has various effortless ways of starting up a ready-to-use, fully-featured development environment. See our [Local Development](https://pyrodactyl.dev/docs/pyrodactyl/local-development) documentation for more information.
 
-## Star History
+## Development
 
-<a href="https://star-history.com/#pyrodactyl-oss/pyrodactyl&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pyrohost/pyrodactyl&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pyrohost/pyrodactyl&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pyrohost/pyrodactyl&type=Date" />
-  </picture>
-</a>
+Crabodactyl uses [Bun](https://bun.sh) for the frontend toolchain and [Composer](https://getcomposer.org) for the backend.
+
+```bash
+# Install dependencies
+bun install
+composer install
+
+# Start the Vite dev server
+bun run dev
+
+# Production build
+bun run build
+
+# Lint and build in one step
+bun run ship
+```
+
+Run the backend test suite with:
+
+```bash
+php artisan test
+```
 
 ## License
 
 Pterodactyl® Copyright © 2015 - 2022 Dane Everitt and contributors.
 
-Pyrodactyl™ Copyright © 2023-Present Pyro Inc. and contributors.
+Pyrodactyl™ Copyright © 2023 - Present Pyrodactyl-oss and Pyro, Inc., and contributors.
 
-Apache-2.0
+Crabodactyl is released under the **Apache License 2.0**, inherited from Pyrodactyl. See [Apache 2.0](./LICENSE.md) and retain the [MIT notice for Pterodactyl](./LICENSE_MIT).
