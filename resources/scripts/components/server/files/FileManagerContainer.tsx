@@ -5,8 +5,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import debounce from 'debounce';
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { join } from 'pathe';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import Can from '@/components/elements/Can';
 import { Checkbox } from '@/components/elements/CheckboxNew';
@@ -23,6 +25,7 @@ import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import { ServerError } from '@/components/elements/ScreenBlock';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
+import { Dialog } from '@/components/elements/dialog';
 import FileManagerBreadcrumbs from '@/components/server/files/FileManagerBreadcrumbs';
 import FileManagerStatus from '@/components/server/files/FileManagerStatus';
 import FileObjectRow from '@/components/server/files/FileObjectRow';
@@ -31,7 +34,9 @@ import NewDirectoryButton from '@/components/server/files/NewDirectoryButton';
 import UploadButton from '@/components/server/files/UploadButton';
 
 import { httpErrorToHuman } from '@/api/http';
+import copyFile from '@/api/server/files/copyFile';
 import { FileObject } from '@/api/server/files/loadDirectory';
+import renameFiles from '@/api/server/files/renameFiles';
 
 import { useStoreActions } from '@/state/hooks';
 import { ServerContext } from '@/state/server';
@@ -81,6 +86,7 @@ const FileManagerContainer = () => {
     const osRef = useRef<OverlayScrollbarsComponentRef | null>(null);
 
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
+    const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const { hash, pathname } = useLocation();
     const { data: files, error, mutate } = useFileManagerSwr();
 
@@ -89,7 +95,8 @@ const FileManagerContainer = () => {
     const setDirectory = ServerContext.useStoreActions((actions) => actions.files.setDirectory);
 
     const setSelectedFiles = ServerContext.useStoreActions((actions) => actions.files.setSelectedFiles);
-    const selectedFilesLength = ServerContext.useStoreState((state) => state.files.selectedFiles.length);
+    const selectedFiles = ServerContext.useStoreState((state) => state.files.selectedFiles);
+    const selectedFilesLength = selectedFiles.length;
 
     const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -119,6 +126,136 @@ const FileManagerContainer = () => {
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
     }, []);
+
+    // In-component clipboard for the Ctrl/Cmd+C/X/V shortcuts below. Lives in
+    // a ref because it never affects rendering — it is only read from within
+    // the keydown handler.
+    const clipboardRef = useRef<{ directory: string; names: string[]; cut: boolean } | null>(null);
+    // Guards against a held-down (auto-repeating) shortcut firing the same
+    // network operation multiple times before the first one resolves.
+    const shortcutBusyRef = useRef(false);
+
+    // Bulk duplicate/paste of more than this many files asks for confirmation
+    // first, since it silently creates a copy of every selected file.
+    const BULK_CONFIRM_THRESHOLD = 3;
+    const [duplicateConfirm, setDuplicateConfirm] = useState<string[] | null>(null);
+
+    // File manager keyboard shortcuts: Ctrl/Cmd+A select all, Ctrl/Cmd+D
+    // duplicate, Ctrl/Cmd+C/X copy/cut, Ctrl/Cmd+V paste, Escape deselect.
+    // Unlike the Ctrl/Cmd+F effect above this one re-registers whenever its
+    // dependencies change so the handler never closes over stale state.
+    const duplicateFiles = useCallback(
+        async (names: string[]) => {
+            if (shortcutBusyRef.current) return;
+            shortcutBusyRef.current = true;
+            try {
+                await Promise.all(names.map((name) => copyFile(uuid, join(directory, name))));
+                await mutate();
+                toast.success(`Duplicated ${names.length} file${names.length === 1 ? '' : 's'}`);
+            } catch (error) {
+                await mutate();
+                toast.error(httpErrorToHuman(error) || 'Failed to duplicate files.');
+            } finally {
+                shortcutBusyRef.current = false;
+            }
+        },
+        [uuid, directory, mutate],
+    );
+
+    // Duplicate immediately for a handful of files, but confirm first past the
+    // threshold so a Ctrl+A + Ctrl+D can't fan out into hundreds of copies.
+    const requestDuplicate = useCallback(
+        (names: string[]) => {
+            if (names.length === 0) return;
+            if (names.length > BULK_CONFIRM_THRESHOLD) {
+                setDuplicateConfirm(names);
+            } else {
+                void duplicateFiles(names);
+            }
+        },
+        [duplicateFiles],
+    );
+
+    useEffect(() => {
+        const isTypingTarget = (target: EventTarget | null): boolean =>
+            target instanceof HTMLElement &&
+            (target.tagName === 'INPUT' ||
+                target.tagName === 'TEXTAREA' ||
+                target.tagName === 'SELECT' ||
+                target.isContentEditable);
+
+        const moveFiles = async (fromDirectory: string, names: string[]) => {
+            if (shortcutBusyRef.current) return;
+            shortcutBusyRef.current = true;
+            try {
+                await renameFiles(
+                    uuid,
+                    '/',
+                    names.map((name) => ({ from: join(fromDirectory, name), to: join(directory, name) })),
+                );
+                clipboardRef.current = null;
+                await mutate();
+                toast.success(`Moved ${names.length} file${names.length === 1 ? '' : 's'}`);
+            } catch (error) {
+                await mutate();
+                toast.error(httpErrorToHuman(error) || 'Failed to move files.');
+            } finally {
+                shortcutBusyRef.current = false;
+            }
+        };
+
+        const handleKey = (e: KeyboardEvent) => {
+            // Never hijack keys while the user is typing somewhere or while a
+            // modal/dialog is open on top of the file manager.
+            if (isTypingTarget(e.target)) return;
+            if (document.querySelector('[role="dialog"]')) return;
+
+            if (e.key === 'Escape') {
+                if (selectedFiles.length > 0) setSelectedFiles([]);
+                return;
+            }
+
+            if (!(e.metaKey || e.ctrlKey)) return;
+
+            const key = e.key.toLowerCase();
+            if (key === 'a') {
+                e.preventDefault();
+                setSelectedFiles(files?.map((file) => file.name) || []);
+            } else if (key === 'd') {
+                if (selectedFiles.length === 0) return;
+                e.preventDefault();
+                requestDuplicate(selectedFiles);
+            } else if (key === 'c' || key === 'x') {
+                // Leave the browser's copy/cut behavior alone when nothing is
+                // selected or the user is copying highlighted text.
+                if (selectedFiles.length === 0 || window.getSelection()?.toString()) return;
+                e.preventDefault();
+                clipboardRef.current = { directory, names: [...selectedFiles], cut: key === 'x' };
+                toast.success(
+                    `${key === 'x' ? 'Cut' : 'Copied'} ${selectedFiles.length} file${
+                        selectedFiles.length === 1 ? '' : 's'
+                    }`,
+                );
+            } else if (key === 'v') {
+                const clipboard = clipboardRef.current;
+                if (!clipboard || clipboard.names.length === 0) return;
+                e.preventDefault();
+                if (clipboard.cut) {
+                    // Pasting cut files into the folder they came from is a no-op.
+                    if (clipboard.directory === directory) return;
+                    void moveFiles(clipboard.directory, clipboard.names);
+                } else if (clipboard.directory === directory) {
+                    requestDuplicate(clipboard.names);
+                } else {
+                    // The daemon has no cross-directory copy endpoint.
+                    toast.error(`Pasting into a different folder isn't supported yet.`);
+                }
+            }
+        };
+
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+    }, [files, directory, selectedFiles, uuid, mutate, setSelectedFiles, requestDuplicate]);
 
     const onSelectAllClick = () => {
         setSelectedFiles(
@@ -474,6 +611,20 @@ const FileManagerContainer = () => {
                     </OverlayScrollbarsComponent>
                 </div>
                 <MassActionsBar />
+                <Dialog.Confirm
+                    open={duplicateConfirm !== null}
+                    onClose={() => setDuplicateConfirm(null)}
+                    title={`Duplicate ${duplicateConfirm?.length ?? 0} files`}
+                    confirm={'Duplicate'}
+                    onConfirmed={() => {
+                        const names = duplicateConfirm;
+                        setDuplicateConfirm(null);
+                        if (names) void duplicateFiles(names);
+                    }}
+                >
+                    This will create a copy of each of the {duplicateConfirm?.length ?? 0} selected items in this
+                    folder.
+                </Dialog.Confirm>
             </>
         </ServerContentBlock>
     );

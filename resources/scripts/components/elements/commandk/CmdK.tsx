@@ -11,7 +11,7 @@ import {
     FolderOpen,
     Gear,
     House,
-    PencilToLine,
+    FileText,
     Persons,
     Terminal,
 } from '@gravity-ui/icons';
@@ -151,17 +151,19 @@ const CommandMenu = () => {
                     <Can action={'allocation.*'} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/network')}>
                             <BranchesDown fill='currentColor' />
-                            Ports
+                            Networking
                         </Command.Item>
                     </Can>
+                    {/* Startup and Software now live on the Settings page; kept as
+                        palette aliases so searching for them still works. */}
                     <Can action={['startup.read', 'startup.update', 'startup.docker-image']} matchAny>
-                        <Command.Item onSelect={() => cmdkNavigate('/startup')}>
+                        <Command.Item onSelect={() => cmdkNavigate('/settings')}>
                             <Terminal fill='currentColor' />
                             Startup
                         </Command.Item>
                     </Can>
                     <Can action={'startup.software'}>
-                        <Command.Item onSelect={() => cmdkNavigate('/shell')}>
+                        <Command.Item onSelect={() => cmdkNavigate('/settings')}>
                             <Box fill='currentColor' />
                             Software
                         </Command.Item>
@@ -172,7 +174,17 @@ const CommandMenu = () => {
                             Schedules
                         </Command.Item>
                     </Can>
-                    <Can action={['settings.*', 'file.sftp']} matchAny>
+                    <Can
+                        action={[
+                            'settings.*',
+                            'file.sftp',
+                            'startup.read',
+                            'startup.update',
+                            'startup.docker-image',
+                            'startup.software',
+                        ]}
+                        matchAny
+                    >
                         <Command.Item onSelect={() => cmdkNavigate('/settings')}>
                             <Gear fill='currentColor' />
                             Settings
@@ -186,8 +198,8 @@ const CommandMenu = () => {
                     </Can>
                     <Can action={'activity.*'} matchAny>
                         <Command.Item onSelect={() => cmdkNavigate('/activity')}>
-                            <PencilToLine fill='currentColor' />
-                            Activity
+                            <FileText fill='currentColor' />
+                            Audit Log
                         </Command.Item>
                     </Can>
                 </Command.Group>

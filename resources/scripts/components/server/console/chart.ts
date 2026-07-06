@@ -7,6 +7,7 @@ import {
     LineElement,
     LinearScale,
     PointElement,
+    Tooltip,
 } from 'chart.js';
 import { deepmerge, deepmergeCustom } from 'deepmerge-ts';
 import { useState } from 'react';
@@ -14,15 +15,37 @@ import { DeepPartial } from 'ts-essentials';
 
 import { hexToRgba } from '@/lib/helpers';
 
-ChartJS.register(LineElement, PointElement, Filler, LinearScale);
+ChartJS.register(LineElement, PointElement, Filler, LinearScale, Tooltip);
 
 const options: ChartOptions<'line'> = {
     maintainAspectRatio: false,
     animation: false,
+    interaction: {
+        mode: 'index',
+        intersect: false,
+    },
     plugins: {
         legend: { display: false },
         title: { display: false },
-        tooltip: { enabled: false },
+        tooltip: {
+            enabled: true,
+            mode: 'index',
+            intersect: false,
+            displayColors: false,
+            backgroundColor: '#181818',
+            borderColor: 'rgba(255, 255, 255, 0.08)',
+            borderWidth: 1,
+            padding: 8,
+            caretSize: 4,
+            bodyFont: { size: 11, weight: 600 },
+            // The x axis is just a rolling 20-sample window, so a title like
+            // "14" is meaningless — hide it. The -5 fill values used to blank
+            // out empty charts must never surface as a tooltip either.
+            filter: (item) => Number(item.raw) >= 0,
+            callbacks: {
+                title: () => '',
+            },
+        },
     },
     layout: {
         padding: 0,
@@ -58,6 +81,8 @@ const options: ChartOptions<'line'> = {
     elements: {
         point: {
             radius: 0,
+            hoverRadius: 3,
+            hitRadius: 8,
         },
         line: {
             tension: 0.15,
@@ -66,8 +91,7 @@ const options: ChartOptions<'line'> = {
 };
 
 function getOptions(opts?: DeepPartial<ChartOptions<'line'>> | undefined): ChartOptions<'line'> {
-    // @ts-expect-error - deepmerge type compatibility issue with ChartOptions
-    return deepmerge(options, opts || {});
+    return deepmerge(options, opts || {}) as ChartOptions<'line'>;
 }
 
 type ChartDatasetCallback = (value: ChartDataset<'line'>, index: number) => ChartDataset<'line'>;
@@ -147,6 +171,13 @@ function useChartTickLabel(label: string, max: number, tickLabel: string, roundT
                         callback(value) {
                             return `${roundTo ? Number(value).toFixed(roundTo) : value}${tickLabel}`;
                         },
+                    },
+                },
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: (item) => `${Number(item.parsed.y).toFixed(roundTo ?? 0)}${tickLabel}`,
                     },
                 },
             },

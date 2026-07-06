@@ -301,3 +301,14 @@
     }
 
 }
+
+/*
+  Disabled interactive elements must never show the pointer cursor, even when
+  the element also carries a `cursor-pointer` utility. Deliberately unlayered:
+  unlayered rules win over every @layer (including utilities), so this beats
+  `.cursor-pointer` without needing !important on each button.
+*/
+button:disabled,
+[role='button'][aria-disabled='true'] {
+    cursor: not-allowed;
+}

@@ -17,6 +17,7 @@ import {
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
+import { SoftwareSkeleton } from '@/components/server/settings/SettingsSkeletons';
 import { Switch } from '@/components/elements/SwitchV2';
 import TitledGreyBox from '@/components/elements/TitledGreyBox';
 import OperationProgressModal from '@/components/server/operations/OperationProgressModal';
@@ -249,7 +250,19 @@ const validateEnvironmentVariables = (variables: any[], pendingVariables: Record
     return errors;
 };
 
-const SoftwareContainer = () => {
+/**
+ * Chrome-free wrapper used when the container is embedded as a section of the
+ * Settings page instead of rendered as its own route. Top-level so React keeps
+ * a stable component identity across renders.
+ */
+const SoftwareWrapper = ({ embedded, children }: { embedded: boolean; children: React.ReactNode }) =>
+    embedded ? (
+        <div className='space-y-6'>{children}</div>
+    ) : (
+        <ServerContentBlock title='Software Management'>{children}</ServerContentBlock>
+    );
+
+const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
     const serverData = ServerContext.useStoreState((state) => state.server.data);
     const uuid = serverData?.uuid;
     const [nests, setNests] = useState<Nest[]>();
@@ -1221,14 +1234,18 @@ const SoftwareContainer = () => {
     // Show loading state if server data is not available
     if (!serverData) {
         return (
-            <ServerContentBlock title='Software Management'>
-                <div className='flex items-center justify-center h-64'>
-                    <div className='flex flex-col items-center text-center'>
-                        <Spinner size='large' />
-                        <p className='text-neutral-400 mt-4'>Loading server information...</p>
+            <SoftwareWrapper embedded={embedded}>
+                {embedded ? (
+                    <SoftwareSkeleton />
+                ) : (
+                    <div className='flex items-center justify-center h-64'>
+                        <div className='flex flex-col items-center text-center'>
+                            <Spinner size='large' />
+                            <p className='text-neutral-400 mt-4'>Loading server information...</p>
+                        </div>
                     </div>
-                </div>
-            </ServerContentBlock>
+                )}
+            </SoftwareWrapper>
         );
     }
     function RenderOperationModal() {
@@ -1244,13 +1261,15 @@ const SoftwareContainer = () => {
         );
     }
     return (
-        <ServerContentBlock title='Software Management'>
+        <SoftwareWrapper embedded={embedded}>
             <div className='space-y-6'>
-                <MainPageHeader direction='column' title='Software Management'>
-                    <p className='text-neutral-400 leading-relaxed'>
-                        Change your server&apos;s game or software with our guided configuration wizard
-                    </p>
-                </MainPageHeader>
+                {!embedded && (
+                    <MainPageHeader direction='column' title='Software Management'>
+                        <p className='text-neutral-400 leading-relaxed'>
+                            Change your server&apos;s game or software with our guided configuration wizard
+                        </p>
+                    </MainPageHeader>
+                )}
 
                 {/* Progress stepper */}
                 {currentStep !== 'overview' && (
@@ -1321,7 +1340,7 @@ const SoftwareContainer = () => {
 
             {/* Operation Progress Modal */}
             {RenderOperationModal()}
-        </ServerContentBlock>
+        </SoftwareWrapper>
     );
 };
 

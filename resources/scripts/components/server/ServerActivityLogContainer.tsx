@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
-import { ArrowDownToLine, ChevronDown, ClockArrowRotateLeft, Funnel, Magnifier, Xmark } from '@gravity-ui/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowDownToLine, ChevronDown, ClockArrowRotateLeft, Magnifier, Xmark } from '@gravity-ui/icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
@@ -23,11 +23,10 @@ import { useActivityLogs } from '@/api/server/activity';
 import { useFlashKey } from '@/plugins/useFlash';
 import useLocationHash from '@/plugins/useLocationHash';
 
-const inputBase =
-    'w-full px-3 py-2 rounded-lg bg-[#181818] border border-[#ffffff14] text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors min-h-[2.5rem]';
-
+// Toolbar filter-dropdown trigger — matches the search input's look (light fill,
+// py-1.5) and the Plugins table filters, rather than the old full-width control.
 const triggerBase =
-    'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer text-sm text-zinc-100 min-h-[2.5rem]';
+    'inline-flex items-center justify-between gap-2 min-w-36 px-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] hover:bg-[#ffffff14] hover:border-[#ffffff20] transition-colors cursor-pointer text-sm text-zinc-200';
 
 const menuContentClass =
     '[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5 max-h-[40vh] overflow-y-auto';
@@ -46,7 +45,7 @@ const ServerActivityLogContainer = () => {
     const [filters, setFilters] = useState<ActivityLogFilters>({ page: 1, sorts: { timestamp: -1 } });
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedEventType, setSelectedEventType] = useState('');
-    const [showFilters, setShowFilters] = useState(false);
+    const searchInputRef = useRef<HTMLInputElement>(null);
     const [dateRange, setDateRange] = useState('all');
 
     const { data, isValidating, error } = useActivityLogs(filters, {
@@ -145,7 +144,8 @@ const ServerActivityLogContainer = () => {
             if (e.ctrlKey || e.metaKey) {
                 if (e.key === 'f') {
                     e.preventDefault();
-                    setShowFilters((v) => !v);
+                    searchInputRef.current?.focus();
+                    searchInputRef.current?.select();
                 } else if (e.key === 'e') {
                     e.preventDefault();
                     exportLogs();
@@ -165,25 +165,14 @@ const ServerActivityLogContainer = () => {
     }, [error]);
 
     return (
-        <ServerContentBlock title={'Activity Log'}>
+        <ServerContentBlock title={'Audit Log'}>
             <FlashMessageRender byKey={'server:activity'} />
 
             <MainPageHeader
                 direction='column'
-                title={'Activity Log'}
+                title={'Audit Log'}
                 titleChildren={
                     <div className='flex gap-2 items-center'>
-                        <ActionButton
-                            variant='secondary'
-                            size='sm'
-                            onClick={() => setShowFilters((v) => !v)}
-                            title='Toggle Filters (Ctrl+F)'
-                            className='flex items-center gap-1.5'
-                        >
-                            <Funnel width={14} height={14} fill='currentColor' />
-                            Filters
-                            {hasActiveFilters && <span className='w-1.5 h-1.5 bg-brand rounded-full' aria-hidden />}
-                        </ActionButton>
                         <ActionButton
                             variant='secondary'
                             size='sm'
@@ -204,120 +193,6 @@ const ServerActivityLogContainer = () => {
             </MainPageHeader>
 
             <div className='flex flex-col gap-4'>
-                {showFilters && (
-                    <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'>
-                        <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>
-                            <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Filters</h3>
-                            {hasActiveFilters && (
-                                <ActionButton
-                                    variant='secondary'
-                                    size='sm'
-                                    onClick={clearAllFilters}
-                                    className='flex items-center gap-1.5'
-                                >
-                                    <Xmark width={14} height={14} fill='currentColor' />
-                                    Clear
-                                </ActionButton>
-                            )}
-                        </div>
-                        <div className='px-5 py-4 grid grid-cols-1 md:grid-cols-3 gap-3'>
-                            <div className='flex flex-col gap-1.5'>
-                                <label className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
-                                    Search
-                                </label>
-                                <div className='relative'>
-                                    <Magnifier
-                                        width={14}
-                                        height={14}
-                                        fill='currentColor'
-                                        className='absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none'
-                                    />
-                                    <input
-                                        type='text'
-                                        placeholder='Event, IP, user…'
-                                        value={searchTerm}
-                                        onChange={(e) => setSearchTerm(e.target.value)}
-                                        className={`${inputBase} pl-9`}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className='flex flex-col gap-1.5'>
-                                <label className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
-                                    Event Type
-                                </label>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <button type='button' className={triggerBase}>
-                                            <span className='truncate text-left'>
-                                                {selectedEventType || 'All events'}
-                                            </span>
-                                            <ChevronDown
-                                                width={14}
-                                                height={14}
-                                                fill='currentColor'
-                                                className='shrink-0 opacity-60'
-                                            />
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent className={menuContentClass} sideOffset={6}>
-                                        <DropdownMenuRadioGroup
-                                            value={selectedEventType}
-                                            onValueChange={setSelectedEventType}
-                                        >
-                                            <DropdownMenuRadioItem value='' className='cursor-pointer'>
-                                                All events
-                                            </DropdownMenuRadioItem>
-                                            {eventTypes.map((type) => (
-                                                <DropdownMenuRadioItem
-                                                    key={type}
-                                                    value={type}
-                                                    className='cursor-pointer font-mono text-xs'
-                                                >
-                                                    {type}
-                                                </DropdownMenuRadioItem>
-                                            ))}
-                                        </DropdownMenuRadioGroup>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
-
-                            <div className='flex flex-col gap-1.5'>
-                                <label className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
-                                    Time Range
-                                </label>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <button type='button' className={triggerBase}>
-                                            <span className='truncate text-left'>
-                                                {TIME_RANGES.find((r) => r.value === dateRange)?.label ?? 'All time'}
-                                            </span>
-                                            <ChevronDown
-                                                width={14}
-                                                height={14}
-                                                fill='currentColor'
-                                                className='shrink-0 opacity-60'
-                                            />
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent className={menuContentClass} sideOffset={6}>
-                                        <DropdownMenuRadioGroup value={dateRange} onValueChange={setDateRange}>
-                                            {TIME_RANGES.map((r) => (
-                                                <DropdownMenuRadioItem
-                                                    key={r.value}
-                                                    value={r.value}
-                                                    className='cursor-pointer'
-                                                >
-                                                    {r.label}
-                                                </DropdownMenuRadioItem>
-                                            ))}
-                                        </DropdownMenuRadioGroup>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
-                        </div>
-                    </div>
-                )}
 
                 <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm overflow-hidden'>
                     <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>
@@ -328,6 +203,91 @@ const ServerActivityLogContainer = () => {
                             </span>
                         ) : null}
                     </div>
+
+                    {/* Toolbar — search + filters live in the table, like the Plugins table. */}
+                    <div className='flex flex-col md:flex-row gap-2 px-4 py-2.5 border-b border-[#ffffff08] bg-[#ffffff03]'>
+                        <div className='relative flex-1'>
+                            <Magnifier
+                                width={14}
+                                height={14}
+                                fill='currentColor'
+                                className='absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none'
+                            />
+                            <input
+                                ref={searchInputRef}
+                                type='text'
+                                placeholder='Search event, IP, user…'
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className='w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
+                            />
+                        </div>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button type='button' className={triggerBase}>
+                                    <span className='truncate text-left'>{selectedEventType || 'All events'}</span>
+                                    <ChevronDown width={14} height={14} fill='currentColor' className='shrink-0 opacity-60' />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent className={menuContentClass} sideOffset={6}>
+                                <DropdownMenuRadioGroup value={selectedEventType} onValueChange={setSelectedEventType}>
+                                    <DropdownMenuRadioItem value='' className='cursor-pointer'>
+                                        All events
+                                    </DropdownMenuRadioItem>
+                                    {eventTypes.map((type) => (
+                                        <DropdownMenuRadioItem
+                                            key={type}
+                                            value={type}
+                                            className='cursor-pointer font-mono text-xs'
+                                        >
+                                            {type}
+                                        </DropdownMenuRadioItem>
+                                    ))}
+                                </DropdownMenuRadioGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button type='button' className={triggerBase}>
+                                    <span className='truncate text-left'>
+                                        {TIME_RANGES.find((r) => r.value === dateRange)?.label ?? 'All time'}
+                                    </span>
+                                    <ChevronDown width={14} height={14} fill='currentColor' className='shrink-0 opacity-60' />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent className={menuContentClass} sideOffset={6}>
+                                <DropdownMenuRadioGroup value={dateRange} onValueChange={setDateRange}>
+                                    {TIME_RANGES.map((r) => (
+                                        <DropdownMenuRadioItem key={r.value} value={r.value} className='cursor-pointer'>
+                                            {r.label}
+                                        </DropdownMenuRadioItem>
+                                    ))}
+                                </DropdownMenuRadioGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        {hasActiveFilters && (
+                            <button
+                                type='button'
+                                onClick={clearAllFilters}
+                                className='shrink-0 inline-flex items-center gap-1.5 px-3 text-sm text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                            >
+                                <Xmark width={14} height={14} fill='currentColor' />
+                                Clear
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Column header */}
+                    {filteredData?.items?.length ? (
+                        <div className='hidden md:flex items-center px-5 py-2 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                            <div className='w-44 pr-4'>Actor</div>
+                            <div className='w-56 pr-4'>Event</div>
+                            <div className='flex-1 min-w-0 pr-4'>Details</div>
+                            <div className='hidden lg:block w-32 pr-4'>IP Address</div>
+                            <div className='w-32 text-right'>When</div>
+                            <div className='w-9' aria-hidden />
+                        </div>
+                    ) : null}
 
                     {!data && isValidating ? (
                         <div className='py-12'>
@@ -362,9 +322,7 @@ const ServerActivityLogContainer = () => {
                     ) : (
                         <div>
                             {filteredData.items.map((activity) => (
-                                <ActivityLogEntry key={activity.id} activity={activity}>
-                                    <span />
-                                </ActivityLogEntry>
+                                <ActivityLogEntry key={activity.id} activity={activity} />
                             ))}
                         </div>
                     )}

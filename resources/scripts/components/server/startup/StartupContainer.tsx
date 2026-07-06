@@ -1,16 +1,17 @@
 // Modified by Crabodactyl.
-import { ChevronDown } from '@gravity-ui/icons';
+import { Check, ChevronDown } from '@gravity-ui/icons';
 import debounce from 'debounce';
 import { useEffect, useMemo, useState } from 'react';
 import isEqual from 'react-fast-compare';
 
+import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import CopyOnClick from '@/components/elements/CopyOnClick';
+import { StartupSkeleton } from '@/components/server/settings/SettingsSkeletons';
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
+    DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/elements/DropdownMenu';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
@@ -36,7 +37,25 @@ import { useDeepCompareEffect } from '@/plugins/useDeepCompareEffect';
 import useFlash from '@/plugins/useFlash';
 import { usePermissions } from '@/plugins/usePermissions';
 
-const StartupContainer = () => {
+/**
+ * Chrome-free wrapper used when the container is embedded as a section of the
+ * Settings page instead of rendered as its own route. Top-level so React keeps
+ * a stable component identity across renders. The embedded variant still needs
+ * its own FlashMessageRender since ServerContentBlock normally provides it.
+ */
+const StartupWrapper = ({ embedded, children }: { embedded: boolean; children: React.ReactNode }) =>
+    embedded ? (
+        <div>
+            <FlashMessageRender byKey={'startup:image'} />
+            {children}
+        </div>
+    ) : (
+        <ServerContentBlock title={'Startup Settings'} showFlashKey={'startup:image'}>
+            {children}
+        </ServerContentBlock>
+    );
+
+const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
     const [loading, setLoading] = useState(false);
     const [commandLoading, setCommandLoading] = useState(false);
     const [commandValue, setCommandValue] = useState('');
@@ -193,17 +212,26 @@ const StartupContainer = () => {
 
     return !data ? (
         !error || (error && isValidating) ? (
-            <div className='flex items-center justify-center min-h-[60vh]'>
-                <div className='flex flex-col items-center gap-4'>
-                    <Spinner centered size={Spinner.Size.LARGE} />
-                    <p className='text-sm text-neutral-400'>Loading startup configuration...</p>
+            // Embedded on the Settings page: render the same fixed-height
+            // skeleton the Suspense fallback uses so the ~1s data fetch doesn't
+            // shift the rest of the page when it resolves.
+            embedded ? (
+                <StartupSkeleton />
+            ) : (
+                <div className='flex items-center justify-center min-h-[60vh]'>
+                    <div className='flex flex-col items-center gap-4'>
+                        <Spinner centered size={Spinner.Size.LARGE} />
+                        <p className='text-sm text-neutral-400'>Loading startup configuration...</p>
+                    </div>
                 </div>
-            </div>
+            )
+        ) : embedded ? (
+            <p className='py-6 text-sm text-red-400'>{httpErrorToHuman(error)}</p>
         ) : (
             <ServerError title={'Oops!'} message={httpErrorToHuman(error)} />
         )
     ) : (
-        <ServerContentBlock title={'Startup Settings'} showFlashKey={'startup:image'}>
+        <StartupWrapper embedded={embedded}>
             <Dialog.Confirm
                 open={revertModalVisible}
                 title={'Revert Docker Image'}
@@ -226,12 +254,14 @@ const StartupContainer = () => {
                 </div>
             </Dialog.Confirm>
             <div className='space-y-6'>
-                <MainPageHeader direction='column' title='Startup Settings'>
-                    <p className='text-sm text-neutral-400 leading-relaxed'>
-                        Configure how your server starts up. These settings control the startup command and environment
-                        variables.
-                    </p>
-                </MainPageHeader>
+                {!embedded && (
+                    <MainPageHeader direction='column' title='Startup Settings'>
+                        <p className='text-sm text-neutral-400 leading-relaxed'>
+                            Configure how your server starts up. These settings control the startup command and
+                            environment variables.
+                        </p>
+                    </MainPageHeader>
+                )}
 
                 <div className='space-y-6'>
                     <div className='space-y-4'>
@@ -242,8 +272,8 @@ const StartupContainer = () => {
                                 <>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild disabled={loading}>
-                                            <button className='w-full flex items-center justify-between gap-3 font-medium text-sm px-4 py-3 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed min-h-[2.75rem]'>
-                                                <span className='truncate text-left font-mono text-zinc-100'>
+                                            <button className='group w-full flex items-center justify-between gap-3 text-sm px-4 py-3 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] hover:bg-[#ffffff14] hover:border-[#ffffff25] data-[state=open]:bg-[#ffffff14] data-[state=open]:border-brand transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed min-h-[2.75rem]'>
+                                                <span className='truncate text-left font-medium text-zinc-100'>
                                                     {Object.keys(data.dockerImages).find(
                                                         (key) => data.dockerImages[key] === variables.dockerImage,
                                                     ) || variables.dockerImage}
@@ -252,7 +282,7 @@ const StartupContainer = () => {
                                                     width={16}
                                                     height={16}
                                                     fill='currentColor'
-                                                    className='flex-shrink-0 opacity-60'
+                                                    className='flex-shrink-0 text-zinc-400 transition-transform duration-200 group-data-[state=open]:rotate-180'
                                                 />
                                             </button>
                                         </DropdownMenuTrigger>
@@ -260,20 +290,29 @@ const StartupContainer = () => {
                                             className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
                                             sideOffset={6}
                                         >
-                                            <DropdownMenuRadioGroup
-                                                value={variables.dockerImage}
-                                                onValueChange={(value) => updateSelectedDockerImage(value)}
-                                            >
-                                                {Object.keys(data.dockerImages).map((key) => (
-                                                    <DropdownMenuRadioItem
-                                                        value={data.dockerImages[key] as string}
-                                                        key={data.dockerImages[key]}
-                                                        className='cursor-pointer'
+                                            {Object.keys(data.dockerImages).map((key) => {
+                                                const value = data.dockerImages[key] as string;
+                                                const selected = value === variables.dockerImage;
+                                                return (
+                                                    <DropdownMenuItem
+                                                        key={value}
+                                                        onClick={() => updateSelectedDockerImage(value)}
+                                                        className={`flex items-center justify-between gap-3 cursor-pointer rounded-md px-2.5 py-2 font-medium focus:bg-[#ffffff10]! ${
+                                                            selected ? 'text-zinc-100' : 'text-zinc-300'
+                                                        }`}
                                                     >
-                                                        {key}
-                                                    </DropdownMenuRadioItem>
-                                                ))}
-                                            </DropdownMenuRadioGroup>
+                                                        <span className='truncate'>{key}</span>
+                                                        {selected && (
+                                                            <Check
+                                                                width={15}
+                                                                height={15}
+                                                                fill='currentColor'
+                                                                className='shrink-0 text-brand'
+                                                            />
+                                                        )}
+                                                    </DropdownMenuItem>
+                                                );
+                                            })}
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                     {loading && (
@@ -478,7 +517,7 @@ const StartupContainer = () => {
                     </details>
                 )}
             </div>
-        </ServerContentBlock>
+        </StartupWrapper>
     );
 };
 

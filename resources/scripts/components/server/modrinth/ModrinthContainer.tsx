@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
 import debounce from 'debounce';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/elements/DropdownMenu';
@@ -11,6 +11,7 @@ import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import InstalledList from './InstalledList';
 import { ModList } from './ModList';
 import { GlobalStateProvider, ModrinthService, appVersion, useGlobalStateContext } from './config';
+import { InstalledStateProvider, useInstalledState } from './installedState';
 import { useInstallMod } from './useInstallMod';
 
 type ModrinthTab = 'browse' | 'installed';
@@ -19,8 +20,21 @@ const formatLoaderName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const ModrinthContainerInner = () => {
     const { updateGameVersions, updateLoaders } = useGlobalStateContext();
+    const { refresh: refreshInstalledState } = useInstalledState();
     const [isInitialized, setIsInitialized] = useState(false);
     const [tab, setTab] = useState<ModrinthTab>('browse');
+
+    // Re-read the manifest when returning to Browse — installs/updates made
+    // from the Installed tab (and its disk reconcile) change it. The provider
+    // itself covers the initial load, so skip the first render.
+    const tabSeen = useRef(false);
+    useEffect(() => {
+        if (!tabSeen.current) {
+            tabSeen.current = true;
+            return;
+        }
+        if (tab === 'browse') void refreshInstalledState();
+    }, [tab, refreshInstalledState]);
 
     useEffect(() => {
         if (isInitialized) return;
@@ -53,32 +67,41 @@ const ModrinthContainerInner = () => {
 
     return (
         <ServerContentBlock title={'Plugins & Mods'}>
-            <MainPageHeader direction='column' title={'Plugins & Mods'}>
+            <MainPageHeader
+                direction='column'
+                title={'Plugins & Mods'}
+                titleChildren={
+                    // Sliding highlight, same pattern as the database-type switcher
+                    // in DatabasesContainer's create modal.
+                    <div className='relative inline-flex rounded-lg border border-[#ffffff15] bg-[#ffffff0d] p-0.5'>
+                        <span
+                            aria-hidden
+                            className='absolute top-0.5 bottom-0.5 rounded-md bg-[#ffffff14] pointer-events-none'
+                            style={{
+                                width: 'calc(50% - 2px)',
+                                left: tab === 'browse' ? '2px' : '50%',
+                                transition: 'left 260ms cubic-bezier(0.34, 1.4, 0.64, 1)',
+                            }}
+                        />
+                        {(['browse', 'installed'] as const).map((t) => (
+                            <button
+                                key={t}
+                                type='button'
+                                onClick={() => setTab(t)}
+                                className={`relative z-10 flex-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
+                                    tab === t ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                                }`}
+                            >
+                                {t === 'browse' ? 'Browse' : 'Installed'}
+                            </button>
+                        ))}
+                    </div>
+                }
+            >
                 <p className='text-sm text-neutral-400 leading-relaxed'>
                     Browse and install mods or plugins from Modrinth straight onto your server.
                 </p>
             </MainPageHeader>
-
-            <div className='mb-4 inline-flex rounded-lg border border-[#ffffff15] bg-[#ffffff0d] p-0.5'>
-                <button
-                    type='button'
-                    onClick={() => setTab('browse')}
-                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
-                        tab === 'browse' ? 'bg-[#ffffff14] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                >
-                    Browse
-                </button>
-                <button
-                    type='button'
-                    onClick={() => setTab('installed')}
-                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
-                        tab === 'installed' ? 'bg-[#ffffff14] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                >
-                    Installed
-                </button>
-            </div>
 
             {tab === 'browse' ? (
                 <BrowseView />
@@ -166,109 +189,106 @@ const BrowseView = () => {
     const isLoading = loaders.length === 0 && gameVersions.length === 0;
 
     return (
-        <>
-            <div className='flex flex-col gap-3 mb-4'>
-                <div className='flex flex-col md:flex-row gap-2'>
-                    <div className='relative flex-1'>
-                        <svg
-                            xmlns='http://www.w3.org/2000/svg'
-                            fill='none'
-                            viewBox='0 0 24 24'
-                            strokeWidth={1.5}
-                            stroke='currentColor'
-                            aria-hidden
-                            className='w-4 h-4 absolute top-1/2 -translate-y-1/2 left-3 text-zinc-400 pointer-events-none'
-                        >
-                            <path
-                                strokeLinecap='round'
-                                strokeLinejoin='round'
-                                d='m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z'
-                            />
-                        </svg>
-                        <input
-                            type='text'
-                            placeholder={isLoading ? 'Loading…' : 'Search Modrinth…'}
-                            value={searchTerm}
-                            onChange={handleSearchChange}
-                            disabled={isLoading}
-                            className='w-full pl-9 pr-3 py-2 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
+        <div className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>
+            {/* Toolbar strip — same treatment as the Backups / Installed list headers. */}
+            <div className='flex flex-col md:flex-row gap-2 px-4 py-2.5 border-b border-[#ffffff08] bg-[#ffffff03]'>
+                <div className='relative flex-1'>
+                    <svg
+                        xmlns='http://www.w3.org/2000/svg'
+                        fill='none'
+                        viewBox='0 0 24 24'
+                        strokeWidth={1.5}
+                        stroke='currentColor'
+                        aria-hidden
+                        className='w-4 h-4 absolute top-1/2 -translate-y-1/2 left-3 text-zinc-400 pointer-events-none'
+                    >
+                        <path
+                            strokeLinecap='round'
+                            strokeLinejoin='round'
+                            d='m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z'
                         />
-                    </div>
-
-                    <FilterDropdown
-                        label='Loader'
-                        options={loaders.map((l) => ({
-                            id: l.id,
-                            label: formatLoaderName(l.name || l.id),
-                            icon: l.icon,
-                        }))}
-                        selected={selectedLoaders}
-                        onChange={setSelectedLoaders}
-                        disabled={isLoading || loaders.length === 0}
-                    />
-
-                    <FilterDropdown
-                        label='Version'
-                        options={gameVersions
-                            .filter((v) => v.type === 'release')
-                            .slice(0, 60)
-                            .map((v) => ({ id: v.id, label: v.name }))}
-                        selected={selectedVersions}
-                        onChange={setSelectedVersions}
-                        disabled={isLoading || gameVersions.length === 0}
+                    </svg>
+                    <input
+                        type='text'
+                        placeholder={isLoading ? 'Loading…' : 'Search Modrinth…'}
+                        value={searchTerm}
+                        onChange={handleSearchChange}
+                        disabled={isLoading}
+                        className='w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
                     />
                 </div>
 
-                {hasActiveFilters && (
-                    <div className='flex flex-wrap items-center gap-2 text-xs'>
-                        {selectedLoaders.map((id) => {
-                            const loader = loaders.find((l) => l.id === id);
-                            return (
-                                <FilterChip
-                                    key={`loader-${id}`}
-                                    label={formatLoaderName(loader?.name || id)}
-                                    icon={loader?.icon}
-                                    onRemove={() => setSelectedLoaders(selectedLoaders.filter((x) => x !== id))}
-                                />
-                            );
-                        })}
-                        {selectedVersions.map((v) => (
-                            <FilterChip
-                                key={`version-${v}`}
-                                label={v}
-                                onRemove={() => setSelectedVersions(selectedVersions.filter((x) => x !== v))}
-                            />
-                        ))}
-                        {searchQuery && (
-                            <FilterChip
-                                label={`"${searchQuery}"`}
-                                onRemove={() => {
-                                    setSearchTerm('');
-                                    setSearchQuery('');
-                                }}
-                            />
-                        )}
-                        <button
-                            type='button'
-                            onClick={clearAllFilters}
-                            className='text-zinc-400 hover:text-zinc-200 cursor-pointer px-2 py-0.5 transition-colors'
-                        >
-                            Clear all
-                        </button>
-                    </div>
-                )}
+                <FilterDropdown
+                    label='Loader'
+                    options={loaders.map((l) => ({
+                        id: l.id,
+                        label: formatLoaderName(l.name || l.id),
+                        icon: l.icon,
+                    }))}
+                    selected={selectedLoaders}
+                    onChange={setSelectedLoaders}
+                    disabled={isLoading || loaders.length === 0}
+                />
+
+                <FilterDropdown
+                    label='Version'
+                    options={gameVersions
+                        .filter((v) => v.type === 'release')
+                        .slice(0, 60)
+                        .map((v) => ({ id: v.id, label: v.name }))}
+                    selected={selectedVersions}
+                    onChange={setSelectedVersions}
+                    disabled={isLoading || gameVersions.length === 0}
+                />
             </div>
 
-            <div className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>
-                {autoApplied ? (
-                    <ModList />
-                ) : (
-                    <div className='flex items-center justify-center py-16'>
-                        <div className='animate-spin rounded-full h-7 w-7 border-2 border-zinc-700 border-t-brand'></div>
-                    </div>
-                )}
-            </div>
-        </>
+            {hasActiveFilters && (
+                <div className='flex flex-wrap items-center gap-2 text-xs px-4 py-2 border-b border-[#ffffff08]'>
+                    {selectedLoaders.map((id) => {
+                        const loader = loaders.find((l) => l.id === id);
+                        return (
+                            <FilterChip
+                                key={`loader-${id}`}
+                                label={formatLoaderName(loader?.name || id)}
+                                icon={loader?.icon}
+                                onRemove={() => setSelectedLoaders(selectedLoaders.filter((x) => x !== id))}
+                            />
+                        );
+                    })}
+                    {selectedVersions.map((v) => (
+                        <FilterChip
+                            key={`version-${v}`}
+                            label={v}
+                            onRemove={() => setSelectedVersions(selectedVersions.filter((x) => x !== v))}
+                        />
+                    ))}
+                    {searchQuery && (
+                        <FilterChip
+                            label={`"${searchQuery}"`}
+                            onRemove={() => {
+                                setSearchTerm('');
+                                setSearchQuery('');
+                            }}
+                        />
+                    )}
+                    <button
+                        type='button'
+                        onClick={clearAllFilters}
+                        className='text-zinc-400 hover:text-zinc-200 cursor-pointer px-2 py-0.5 transition-colors'
+                    >
+                        Clear all
+                    </button>
+                </div>
+            )}
+
+            {autoApplied ? (
+                <ModList />
+            ) : (
+                <div className='flex items-center justify-center py-16'>
+                    <div className='animate-spin rounded-full h-7 w-7 border-2 border-zinc-700 border-t-brand'></div>
+                </div>
+            )}
+        </div>
     );
 };
 
@@ -312,7 +332,7 @@ const FilterDropdown = ({
                 <button
                     type='button'
                     disabled={disabled}
-                    className='inline-flex items-center justify-between gap-2 min-w-32 px-3 py-2 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-[#ffffff20] transition-colors text-sm font-medium text-zinc-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+                    className='inline-flex items-center justify-between gap-2 min-w-32 px-3 py-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-[#ffffff20] transition-colors text-sm font-medium text-zinc-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
                 >
                     <span>
                         {label}
@@ -449,7 +469,9 @@ const LoaderIcon = ({ svg, className }: { svg: string; className?: string }) => 
 
 const ModrinthContainer = () => (
     <GlobalStateProvider>
-        <ModrinthContainerInner />
+        <InstalledStateProvider>
+            <ModrinthContainerInner />
+        </InstalledStateProvider>
     </GlobalStateProvider>
 );
 

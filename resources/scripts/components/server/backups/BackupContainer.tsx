@@ -248,8 +248,12 @@ const BackupContainer = () => {
         setSelectedBackups(new Set());
     };
 
+    // Any terminal, panel-backed, unlocked backup can be bulk-deleted — failed
+    // ones included. The bulk-delete endpoint sends an empty snapshot_id for a
+    // backup with no artifact, which the daemon treats as an idempotent no-op.
+    // Still-running (pending/running) and live-only rows aren't selectable.
     const selectableBackups = backups.filter(
-        (b) => b.status === 'completed' && b.isSuccessful && !b.isLiveOnly && !b.isLocked,
+        (b) => b.status !== 'running' && b.status !== 'pending' && !b.isLiveOnly && !b.isLocked,
     );
 
     const handleBulkDelete = async () => {

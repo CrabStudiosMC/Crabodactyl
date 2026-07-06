@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { ArrowDownToLine, ArrowUpRightFromSquare, ChevronDown } from '@gravity-ui/icons';
+import { ArrowDownToLine, ArrowUpRightFromSquare, ArrowsRotateRight, ChevronDown, CircleCheck } from '@gravity-ui/icons';
 import { useRef, useState } from 'react';
 
 import Spinner from '@/components/elements/Spinner';
@@ -7,6 +7,7 @@ import { Dialog } from '@/components/elements/dialog';
 
 import VersionPickerModal from './VersionPickerModal';
 import { Mod } from './config';
+import { useInstalledState } from './installedState';
 import { ModrinthVersion, useInstallMod } from './useInstallMod';
 
 interface ModCardProps {
@@ -21,10 +22,15 @@ const formatDownloads = (num: number): string => {
 
 export const ModCard = ({ mod }: ModCardProps) => {
     const { install, installing } = useInstallMod();
+    const { installed, refresh } = useInstalledState();
     const isInstalling = !!installing[mod.id];
     const [pickerOpen, setPickerOpen] = useState(false);
     const [conflict, setConflict] = useState<string[] | null>(null);
     const resolveRef = useRef<((ok: boolean) => void) | null>(null);
+
+    const installedState = installed[mod.id];
+    const isInstalled = !!installedState;
+    const update = installedState?.update ?? null;
 
     const confirmReplace = (existing: string[]): Promise<boolean> => {
         return new Promise((resolve) => {
@@ -40,7 +46,21 @@ export const ModCard = ({ mod }: ModCardProps) => {
         r?.(ok);
     };
 
-    const handleInstall = (version?: ModrinthVersion) => install(mod.id, mod.title, { version, confirmReplace });
+    const handleInstall = async (version?: ModrinthVersion) => {
+        const ok = await install(mod.id, mod.title, { version, confirmReplace, iconUrl: mod.icon_url });
+        if (ok) await refresh();
+    };
+
+    const handleUpdate = async () => {
+        if (!update) return;
+        const ok = await install(mod.id, mod.title, {
+            version: update,
+            iconUrl: mod.icon_url,
+            autoReplace: true,
+            replaceFiles: installedState?.filenames ?? [],
+        });
+        if (ok) await refresh();
+    };
 
     return (
         <>
@@ -95,19 +115,55 @@ export const ModCard = ({ mod }: ModCardProps) => {
                 </div>
 
                 <div className='shrink-0 self-center inline-flex rounded-lg overflow-hidden border border-[#ffffff15]'>
-                    <button
-                        type='button'
-                        onClick={() => handleInstall()}
-                        disabled={isInstalling}
-                        className='inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-zinc-200 bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
-                    >
-                        {isInstalling ? (
-                            <Spinner size='small' />
-                        ) : (
-                            <ArrowDownToLine width={14} height={14} fill='currentColor' />
-                        )}
-                        {isInstalling ? 'Installing…' : 'Install'}
-                    </button>
+                    {update ? (
+                        <button
+                            type='button'
+                            onClick={() => void handleUpdate()}
+                            disabled={isInstalling}
+                            title={`Update to ${update.version_number}`}
+                            className='inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-zinc-200 bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                        >
+                            {isInstalling ? (
+                                <Spinner size='small' />
+                            ) : (
+                                <ArrowsRotateRight
+                                    width={14}
+                                    height={14}
+                                    fill='currentColor'
+                                    className='text-amber-300'
+                                />
+                            )}
+                            {isInstalling ? 'Updating…' : 'Update'}
+                        </button>
+                    ) : isInstalled ? (
+                        <button
+                            type='button'
+                            disabled
+                            title='Already installed'
+                            className='inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-zinc-500 bg-[#ffffff08] cursor-not-allowed'
+                        >
+                            {isInstalling ? (
+                                <Spinner size='small' />
+                            ) : (
+                                <CircleCheck width={14} height={14} fill='currentColor' className='text-emerald-500/80' />
+                            )}
+                            {isInstalling ? 'Installing…' : 'Installed'}
+                        </button>
+                    ) : (
+                        <button
+                            type='button'
+                            onClick={() => void handleInstall()}
+                            disabled={isInstalling}
+                            className='inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-zinc-200 bg-[#ffffff0d] hover:bg-[#ffffff14] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                        >
+                            {isInstalling ? (
+                                <Spinner size='small' />
+                            ) : (
+                                <ArrowDownToLine width={14} height={14} fill='currentColor' />
+                            )}
+                            {isInstalling ? 'Installing…' : 'Install'}
+                        </button>
+                    )}
                     <button
                         type='button'
                         onClick={() => setPickerOpen(true)}
@@ -127,7 +183,7 @@ export const ModCard = ({ mod }: ModCardProps) => {
                     onClose={() => setPickerOpen(false)}
                     onPick={(v) => {
                         setPickerOpen(false);
-                        handleInstall(v);
+                        void handleInstall(v);
                     }}
                 />
             )}

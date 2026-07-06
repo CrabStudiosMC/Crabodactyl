@@ -222,7 +222,10 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
                     </ContextMenuItem>
                 )}
                 <Can action={'file.delete'}>
-                    <ContextMenuItem className='flex gap-2' onSelect={() => setShowConfirmation(true)}>
+                    <ContextMenuItem
+                        className='flex gap-2 text-red-400 focus:text-red-300'
+                        onSelect={() => setShowConfirmation(true)}
+                    >
                         <TrashBin className='h-4! w-4!' fill='currentColor' />
                         <span>Delete</span>
                     </ContextMenuItem>

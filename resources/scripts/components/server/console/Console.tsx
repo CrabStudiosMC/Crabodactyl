@@ -115,29 +115,32 @@ const Console = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [searchResults, setSearchResults] = useState({ resultIndex: -1, resultCount: 0 });
 
-    const findNextMatch = useCallback(
+    // The newest output is at the bottom of the buffer, so the primary search
+    // direction is upward (findPrevious): as-you-type and Enter surface the
+    // most recent match first, older matches follow.
+    const findOlderMatch = useCallback(
         (term: string, incremental = false) => {
             if (!term) {
                 searchAddon.clearDecorations();
                 setSearchResults({ resultIndex: -1, resultCount: 0 });
                 return;
             }
-            searchAddon.findNext(term, { incremental, decorations: SEARCH_DECORATIONS });
+            searchAddon.findPrevious(term, { incremental, decorations: SEARCH_DECORATIONS });
         },
         [searchAddon],
     );
 
-    const findPreviousMatch = useCallback(
+    const findNewerMatch = useCallback(
         (term: string) => {
-            if (term) searchAddon.findPrevious(term, { decorations: SEARCH_DECORATIONS });
+            if (term) searchAddon.findNext(term, { decorations: SEARCH_DECORATIONS });
         },
         [searchAddon],
     );
 
     // Debounce the as-you-type search so huge scrollback buffers stay responsive.
     const debouncedSearch = useMemo(
-        () => debounce((term: string) => findNextMatch(term, true), 120),
-        [findNextMatch],
+        () => debounce((term: string) => findOlderMatch(term, true), 120),
+        [findOlderMatch],
     );
 
     const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -159,8 +162,8 @@ const Console = () => {
     const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
             e.preventDefault();
-            if (e.shiftKey) findPreviousMatch(searchTerm);
-            else findNextMatch(searchTerm);
+            if (e.shiftKey) findNewerMatch(searchTerm);
+            else findOlderMatch(searchTerm);
         } else if (e.key === 'Escape') {
             e.preventDefault();
             closeSearch();
@@ -414,20 +417,94 @@ const Console = () => {
             <div className='flex items-center justify-between gap-2 border-b-[1px] border-[#ffffff11] bg-[#0f0f0f] px-3 py-2'>
                 <span className='font-mono text-sm text-zinc-400'>Console</span>
                 <div className='flex items-center gap-2'>
-                    <button
-                        type='button'
-                        onClick={() => (searchOpen ? closeSearch() : openSearch())}
-                        aria-label='Search console output'
-                        title='Search output (Ctrl+F)'
+                    {/* Expands in place into the search field instead of opening an
+                        overlay — the icon button is the left edge of the control. */}
+                    <div
                         className={clsx(
-                            'inline-flex items-center justify-center rounded-lg border px-2 py-1.5 transition-colors cursor-pointer',
+                            'inline-flex items-center rounded-lg border transition-colors',
                             searchOpen
-                                ? 'border-[#ffffff20] bg-[#ffffff14] text-zinc-100'
-                                : 'border-[#ffffff15] bg-[#ffffff0d] text-zinc-300 hover:bg-[#ffffff14] hover:border-[#ffffff20] hover:text-zinc-100',
+                                ? 'border-[#ffffff20] bg-[#ffffff14]'
+                                : 'border-[#ffffff15] bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-[#ffffff20]',
                         )}
                     >
-                        <Magnifier className='w-3.5 h-3.5 shrink-0' aria-hidden />
-                    </button>
+                        <button
+                            type='button'
+                            onClick={() => (searchOpen ? closeSearch() : openSearch())}
+                            aria-label='Search console output'
+                            title='Search output (Ctrl+F)'
+                            className={clsx(
+                                'inline-flex items-center justify-center px-2 py-1.5 transition-colors cursor-pointer',
+                                searchOpen ? 'text-zinc-100' : 'text-zinc-300 hover:text-zinc-100',
+                            )}
+                        >
+                            <Magnifier className='w-3.5 h-3.5 shrink-0' aria-hidden />
+                        </button>
+                        <input
+                            ref={searchInputRef}
+                            type='text'
+                            value={searchTerm}
+                            onChange={handleSearchChange}
+                            onKeyDown={handleSearchKeyDown}
+                            placeholder='Search output...'
+                            aria-label='Search console output'
+                            aria-hidden={!searchOpen}
+                            tabIndex={searchOpen ? 0 : -1}
+                            autoCorrect='off'
+                            autoCapitalize='none'
+                            spellCheck={false}
+                            className={clsx(
+                                'border-0 bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:ring-0 transition-all duration-200',
+                                searchOpen ? 'w-28 sm:w-44 opacity-100 pr-1' : 'w-0 p-0 opacity-0 pointer-events-none',
+                            )}
+                        />
+                        {searchOpen && (
+                            <>
+                                {searchTerm.length > 0 && (
+                                    <span
+                                        className={clsx(
+                                            'min-w-[2.75rem] select-none text-center text-[11px] tabular-nums',
+                                            searchResults.resultCount === 0 ? 'text-red-400/80' : 'text-zinc-500',
+                                        )}
+                                    >
+                                        {searchResults.resultCount > 0
+                                            ? `${searchResults.resultIndex >= 0 ? searchResults.resultIndex + 1 : '–'}/${searchResults.resultCount}`
+                                            : '0/0'}
+                                    </span>
+                                )}
+                                <div className='flex items-center gap-0.5 pr-1'>
+                                    <button
+                                        type='button'
+                                        onClick={() => findOlderMatch(searchTerm)}
+                                        disabled={searchResults.resultCount === 0}
+                                        aria-label='Older match'
+                                        title='Older match (Enter)'
+                                        className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
+                                    >
+                                        <ChevronUp className='w-3.5 h-3.5' aria-hidden />
+                                    </button>
+                                    <button
+                                        type='button'
+                                        onClick={() => findNewerMatch(searchTerm)}
+                                        disabled={searchResults.resultCount === 0}
+                                        aria-label='Newer match'
+                                        title='Newer match (Shift+Enter)'
+                                        className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
+                                    >
+                                        <ChevronDown className='w-3.5 h-3.5' aria-hidden />
+                                    </button>
+                                    <button
+                                        type='button'
+                                        onClick={closeSearch}
+                                        aria-label='Close search'
+                                        title='Close (Esc)'
+                                        className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer'
+                                    >
+                                        <Xmark className='w-3.5 h-3.5' aria-hidden />
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
                     <button
                         type='button'
                         onClick={handleUploadLogs}
@@ -449,67 +526,6 @@ const Console = () => {
             </div>
             <div className='relative'>
                 <SpinnerOverlay visible={!connected} size={'large'} />
-                {searchOpen && (
-                    <div className='absolute top-2 right-2 z-20 flex items-center gap-1 rounded-lg border border-[#ffffff14] bg-[#1c1c1c]/95 px-1.5 py-1 shadow-lg shadow-black/40 backdrop-blur-sm'>
-                        <Magnifier className='ml-1 w-3.5 h-3.5 shrink-0 text-zinc-500' aria-hidden />
-                        <input
-                            ref={searchInputRef}
-                            type='text'
-                            value={searchTerm}
-                            onChange={handleSearchChange}
-                            onKeyDown={handleSearchKeyDown}
-                            placeholder='Search output...'
-                            aria-label='Search console output'
-                            autoCorrect='off'
-                            autoCapitalize='none'
-                            spellCheck={false}
-                            className='w-28 sm:w-44 border-0 bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:ring-0'
-                        />
-                        {searchTerm.length > 0 && (
-                            <span
-                                className={clsx(
-                                    'min-w-[2.75rem] select-none text-center text-[11px] tabular-nums',
-                                    searchResults.resultCount === 0 ? 'text-red-400/80' : 'text-zinc-500',
-                                )}
-                            >
-                                {searchResults.resultCount > 0
-                                    ? `${searchResults.resultIndex >= 0 ? searchResults.resultIndex + 1 : '–'}/${searchResults.resultCount}`
-                                    : '0/0'}
-                            </span>
-                        )}
-                        <div className='flex items-center gap-0.5'>
-                            <button
-                                type='button'
-                                onClick={() => findPreviousMatch(searchTerm)}
-                                disabled={searchResults.resultCount === 0}
-                                aria-label='Previous match'
-                                title='Previous match (Shift+Enter)'
-                                className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
-                            >
-                                <ChevronUp className='w-3.5 h-3.5' aria-hidden />
-                            </button>
-                            <button
-                                type='button'
-                                onClick={() => findNextMatch(searchTerm)}
-                                disabled={searchResults.resultCount === 0}
-                                aria-label='Next match'
-                                title='Next match (Enter)'
-                                className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
-                            >
-                                <ChevronDown className='w-3.5 h-3.5' aria-hidden />
-                            </button>
-                            <button
-                                type='button'
-                                onClick={closeSearch}
-                                aria-label='Close search'
-                                title='Close (Esc)'
-                                className='flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors duration-150 hover:bg-[#ffffff14] hover:text-zinc-100 cursor-pointer'
-                            >
-                                <Xmark className='w-3.5 h-3.5' aria-hidden />
-                            </button>
-                        </div>
-                    </div>
-                )}
                 <div className='bg-[#131313] min-h-[280px] sm:min-h-[380px] p-3 sm:p-4 font-mono overflow-hidden'>
                     <div className='h-full w-full'>
                         <div ref={ref} className='h-full w-full' />

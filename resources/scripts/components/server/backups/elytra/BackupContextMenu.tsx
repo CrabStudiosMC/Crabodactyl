@@ -423,45 +423,52 @@ const BackupContextMenu = ({ backup }: Props) => {
                 </Dialog.Footer>
             </Dialog>
             <SpinnerOverlay visible={loading} fixed />
-            {backup.isSuccessful && (
-                <ContextMenuContent>
-                    <Can action={'backup.download'}>
-                        <ContextMenuItem onClick={doDownload} className='cursor-pointer'>
-                            <ArrowDownToLine width={16} height={16} className='mr-2' fill='currentColor' />
-                            Download
-                        </ContextMenuItem>
-                    </Can>
-                    <Can action={'backup.restore'}>
-                        <ContextMenuItem onClick={() => setModal('restore')} className='cursor-pointer'>
-                            <CloudArrowUpIn width={16} height={16} className='mr-2' fill='currentColor' />
-                            Restore
-                        </ContextMenuItem>
-                    </Can>
-                    <Can action={'backup.delete'}>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem onClick={() => setModal('rename')} className='cursor-pointer'>
-                            <Pencil width={16} height={16} className='mr-2' fill='currentColor' />
-                            Rename
-                        </ContextMenuItem>
-                        <ContextMenuItem onClick={onLockToggle} className='cursor-pointer'>
-                            <Shield width={16} height={16} className='mr-2' fill='currentColor' />
-                            {backup.isLocked ? 'Unlock' : 'Lock'}
-                        </ContextMenuItem>
-                        {!backup.isLocked && (
-                            <>
-                                <ContextMenuSeparator />
-                                <ContextMenuItem
-                                    onClick={() => setModal('delete')}
-                                    className='cursor-pointer text-red-400 focus:text-red-300'
-                                >
-                                    <TrashBin width={16} height={16} className='mr-2' fill='currentColor' />
-                                    Delete
-                                </ContextMenuItem>
-                            </>
-                        )}
-                    </Can>
-                </ContextMenuContent>
-            )}
+            {/* Download/Restore only make sense when a snapshot artifact exists
+                (isSuccessful). Lock/Unlock is a plain DB flag, so it stays
+                available on failed backups too — otherwise a locked+failed
+                backup could be neither unlocked nor deleted. Failed backups
+                still get Rename and Delete so the dead row can be cleaned up. */}
+            <ContextMenuContent>
+                {backup.isSuccessful && (
+                    <>
+                        <Can action={'backup.download'}>
+                            <ContextMenuItem onClick={doDownload} className='cursor-pointer'>
+                                <ArrowDownToLine width={16} height={16} className='mr-2' fill='currentColor' />
+                                Download
+                            </ContextMenuItem>
+                        </Can>
+                        <Can action={'backup.restore'}>
+                            <ContextMenuItem onClick={() => setModal('restore')} className='cursor-pointer'>
+                                <CloudArrowUpIn width={16} height={16} className='mr-2' fill='currentColor' />
+                                Restore
+                            </ContextMenuItem>
+                        </Can>
+                    </>
+                )}
+                <Can action={'backup.delete'}>
+                    {backup.isSuccessful && <ContextMenuSeparator />}
+                    <ContextMenuItem onClick={() => setModal('rename')} className='cursor-pointer'>
+                        <Pencil width={16} height={16} className='mr-2' fill='currentColor' />
+                        Rename
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={onLockToggle} className='cursor-pointer'>
+                        <Shield width={16} height={16} className='mr-2' fill='currentColor' />
+                        {backup.isLocked ? 'Unlock' : 'Lock'}
+                    </ContextMenuItem>
+                    {!backup.isLocked && (
+                        <>
+                            <ContextMenuSeparator />
+                            <ContextMenuItem
+                                onClick={() => setModal('delete')}
+                                className='cursor-pointer text-red-400 focus:text-red-300'
+                            >
+                                <TrashBin width={16} height={16} className='mr-2' fill='currentColor' />
+                                Delete
+                            </ContextMenuItem>
+                        </>
+                    )}
+                </Can>
+            </ContextMenuContent>
         </>
     );
 };

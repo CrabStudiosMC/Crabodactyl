@@ -1,15 +1,13 @@
 import {
-    Box,
     BranchesDown,
     ClockArrowRotateLeft,
     CloudArrowUpIn,
     Database,
+    FileText,
     FolderOpen,
     Gear,
     House,
-    PencilToLine,
     Persons,
-    Terminal,
 } from '@gravity-ui/icons';
 import type { ComponentType, SVGProps } from 'react';
 import { lazy } from 'react';
@@ -23,6 +21,7 @@ import ServerActivityLogContainer from '@/components/server/ServerActivityLogCon
 import DatabasesContainer from '@/components/server/databases/DatabasesContainer';
 import NetworkContainer from '@/components/server/network/NetworkContainer';
 import ScheduleContainer from '@/components/server/schedules/ScheduleContainer';
+import RedirectToSettings from '@/components/server/settings/RedirectToSettings';
 import SettingsContainer from '@/components/server/settings/SettingsContainer';
 import CreateUserContainer from '@/components/server/users/CreateUserContainer';
 import EditUserContainer from '@/components/server/users/EditUserContainer';
@@ -43,8 +42,6 @@ const ScheduleEditContainer = lazy(() => import('@/components/server/schedules/S
 const ServerConsoleContainer = lazy(() => import('@/components/server/console/ServerConsoleContainer'));
 const FileManagerContainer = lazy(() => import('@/components/server/files/FileManagerContainer'));
 const BackupContainer = lazy(() => import('@/components/server/backups/BackupContainer'));
-const ShellContainer = lazy(() => import('@/components/server/shell/ShellContainer'));
-const StartupContainer = lazy(() => import('@/components/server/startup/StartupContainer'));
 const ModrinthContainer = lazy(() => import('@/components/server/modrinth/ModrinthContainer'));
 
 // Icon component type that works with Gravity UI icons
@@ -173,7 +170,7 @@ const routes: Routes = {
             route: 'network/*',
             path: 'network',
             permission: 'allocation.*',
-            name: 'Ports',
+            name: 'Networking',
             component: NetworkContainer,
             icon: BranchesDown,
             featureLimit: 'network',
@@ -205,14 +202,12 @@ const routes: Routes = {
             isSubRoute: true,
         },
         {
+            // Merged into Settings; kept as a redirect so old links still work.
             route: 'startup/*',
-            path: 'startup',
-            permission: ['startup.read', 'startup.update', 'startup.docker-image'],
-            name: 'Startup',
-            component: StartupContainer,
-            icon: Terminal,
-            category: 'Configuration',
-            end: true,
+            permission: null,
+            name: undefined,
+            component: RedirectToSettings,
+            isSubRoute: true,
         },
         {
             route: 'schedules/*',
@@ -234,7 +229,14 @@ const routes: Routes = {
         {
             route: 'settings/*',
             path: 'settings',
-            permission: ['settings.*', 'file.sftp'],
+            permission: [
+                'settings.*',
+                'file.sftp',
+                'startup.read',
+                'startup.update',
+                'startup.docker-image',
+                'startup.software',
+            ],
             name: 'Settings',
             component: SettingsContainer,
             icon: Gear,
@@ -245,21 +247,19 @@ const routes: Routes = {
             route: 'activity/*',
             path: 'activity',
             permission: 'activity.*',
-            name: 'Activity',
+            name: 'Audit Log',
             component: ServerActivityLogContainer,
-            icon: PencilToLine,
+            icon: FileText,
             category: 'Management',
             end: true,
         },
         {
+            // Merged into Settings; kept as a redirect so old links still work.
             route: 'shell/*',
-            path: 'shell',
-            permission: 'startup.software',
-            name: 'Software',
-            component: ShellContainer,
-            icon: Box,
-            category: 'Configuration',
-            end: true,
+            permission: null,
+            name: undefined,
+            component: RedirectToSettings,
+            isSubRoute: true,
         },
         {
             route: 'mods/*',

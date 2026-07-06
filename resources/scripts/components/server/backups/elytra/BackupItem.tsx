@@ -121,7 +121,11 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
         }
     };
 
-    const canShowMenu = !isActive && !backup.isLiveOnly && backup.isSuccessful;
+    // Any terminal, DB-backed backup gets the menu — including failed ones,
+    // which must still expose Delete (there is no artifact, but the row and
+    // any partial daemon state need to be removable). In-flight rows
+    // (isActive) and live-only rows not yet persisted stay non-actionable.
+    const canShowMenu = !isActive && !backup.isLiveOnly;
     const rowRef = useRef<HTMLDivElement>(null);
 
     // Kebab click opens the row's ContextMenu at the button's screen position
@@ -160,10 +164,7 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                             onCheckedChange={onToggleSelect}
                             onClick={(e: React.MouseEvent) => e.stopPropagation()}
                         />
-                    ) : backup.isLocked &&
-                      backup.status === 'completed' &&
-                      backup.isSuccessful &&
-                      !backup.isLiveOnly ? (
+                    ) : backup.isLocked && !isActive && !backup.isLiveOnly ? (
                         // Locked backups can't be bulk-deleted; show the box
                         // so the column doesn't look empty, but disable it
                         // with a tooltip explaining why.
@@ -247,7 +248,17 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                             </button>
                         </Can>
                     )}
-                    <Can action={['backup.download', 'backup.restore', 'backup.delete']} matchAny>
+                    {/* Failed backups only offer Rename/Delete (both gated by
+                        backup.delete), so don't show the kebab to users who can
+                        merely download/restore — they'd get an empty menu. */}
+                    <Can
+                        action={
+                            backup.isSuccessful
+                                ? ['backup.download', 'backup.restore', 'backup.delete']
+                                : 'backup.delete'
+                        }
+                        matchAny
+                    >
                         {canShowMenu && (
                             <button
                                 type='button'
@@ -280,12 +291,6 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                 </div>
             )}
 
-            {/* Failed message sub-row */}
-            {backup.status === 'failed' && backup.message && (
-                <div className='px-4 pb-3'>
-                    <p className='text-xs text-red-400 truncate'>{backup.message}</p>
-                </div>
-            )}
         </>
     );
 

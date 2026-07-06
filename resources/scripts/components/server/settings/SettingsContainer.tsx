@@ -1,7 +1,7 @@
 // Modified by Crabodactyl.
 import { Copy, CopyCheck } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import isEqual from 'react-fast-compare';
 import { toast } from 'sonner';
 
@@ -11,6 +11,12 @@ import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import ReinstallServerBox from '@/components/server/settings/ReinstallServerBox';
+import { SoftwareSkeleton, StartupSkeleton } from '@/components/server/settings/SettingsSkeletons';
+
+// Kept lazy (as they were when they had their own routes) so the egg-switcher
+// wizard and startup editor stay out of the eager settings chunk.
+const ShellContainer = lazy(() => import('@/components/server/shell/ShellContainer'));
+const StartupContainer = lazy(() => import('@/components/server/startup/StartupContainer'));
 
 import { ip } from '@/lib/formatters';
 
@@ -55,6 +61,31 @@ const SettingsRow = ({ label, children }: { label: string; children: React.React
     </div>
 );
 
+/**
+ * The panel-standard settings card: gradient panel, header bar with an h3 title
+ * (and optional action), and a padded body. Matches the SFTP Access / Debug
+ * Info cards so every section on the page reads as one system.
+ */
+const SettingsCard = ({
+    title,
+    action,
+    bodyClassName = 'px-5 py-4',
+    children,
+}: {
+    title: string;
+    action?: React.ReactNode;
+    bodyClassName?: string;
+    children: React.ReactNode;
+}) => (
+    <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'>
+        <div className='flex items-center justify-between gap-3 px-5 py-3 min-h-[52px] border-b border-[#ffffff08]'>
+            <h3 className='text-base font-semibold tracking-tight text-zinc-100'>{title}</h3>
+            {action}
+        </div>
+        <div className={bodyClassName}>{children}</div>
+    </div>
+);
+
 const SettingsContainer = () => {
     const username = useStoreState((state) => state.user.data!.username);
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
@@ -70,26 +101,43 @@ const SettingsContainer = () => {
             <FlashMessageRender byKey={'settings'} />
             <MainPageHeader direction='column' title={'Settings'}>
                 <p className='text-sm text-neutral-400 leading-relaxed'>
-                    Manage server name, SFTP access, and reinstallation. Changes to server details save automatically.
+                    Manage server name, SFTP access, reinstallation, startup configuration, and software.
                 </p>
             </MainPageHeader>
 
             <div className='flex flex-col gap-6'>
+                <Can matchAny action={['startup.read', 'startup.update', 'startup.docker-image']}>
+                    <SettingsCard title='Startup'>
+                        <Suspense fallback={<StartupSkeleton />}>
+                            <StartupContainer embedded />
+                        </Suspense>
+                    </SettingsCard>
+                </Can>
+
+                <Can action={'startup.software'}>
+                    <SettingsCard title='Software'>
+                        <Suspense fallback={<SoftwareSkeleton />}>
+                            <ShellContainer embedded />
+                        </Suspense>
+                    </SettingsCard>
+                </Can>
+
                 <Can action={'settings.rename'}>
                     <RenameServerBox />
                 </Can>
 
                 <Can action={'file.sftp'}>
-                    <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'>
-                        <div className='flex items-center justify-between gap-3 px-5 py-3 min-h-[52px] border-b border-[#ffffff08]'>
-                            <h3 className='text-base font-semibold tracking-tight text-zinc-100'>SFTP Access</h3>
+                    <SettingsCard
+                        title='SFTP Access'
+                        action={
                             <a href={`sftp://${sftpUser}@${ip(sftp.ip)}:${sftp.port}`}>
                                 <ActionButton variant='secondary' size='sm'>
                                     Launch SFTP
                                 </ActionButton>
                             </a>
-                        </div>
-                        <div className='px-5 py-4 flex flex-col gap-3'>
+                        }
+                    >
+                        <div className='flex flex-col gap-3'>
                             <SettingsRow label='Server Address'>
                                 <CopyValue value={sftpAddress} />
                             </SettingsRow>
@@ -100,14 +148,11 @@ const SettingsContainer = () => {
                                 Your SFTP password is the same as the password you use to sign in to the panel.
                             </div>
                         </div>
-                    </div>
+                    </SettingsCard>
                 </Can>
 
-                <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'>
-                    <div className='flex items-center justify-between gap-3 px-5 py-3 min-h-[52px] border-b border-[#ffffff08]'>
-                        <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Debug Info</h3>
-                    </div>
-                    <div className='px-5 py-4 flex flex-col gap-3'>
+                <SettingsCard title='Debug Info'>
+                    <div className='flex flex-col gap-3'>
                         <SettingsRow label='Node'>
                             <CopyValue value={node} />
                         </SettingsRow>
@@ -115,7 +160,7 @@ const SettingsContainer = () => {
                             <CopyValue value={uuid} />
                         </SettingsRow>
                     </div>
-                </div>
+                </SettingsCard>
 
                 <Can action={'settings.reinstall'}>
                     <ReinstallServerBox />

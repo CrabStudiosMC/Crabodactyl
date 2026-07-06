@@ -10,6 +10,7 @@ import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import AllocationRow from '@/components/server/network/AllocationRow';
+import NetworkStatsTiles from '@/components/server/network/NetworkStatsTiles';
 
 import createServerAllocation from '@/api/server/network/createServerAllocation';
 import getServerAllocations from '@/api/swr/getServerAllocations';
@@ -57,26 +58,26 @@ const NetworkContainer = () => {
     };
 
     return (
-        <ServerContentBlock title={'Ports'}>
+        <ServerContentBlock title={'Networking'}>
             <FlashMessageRender byKey={'server:network'} />
 
             <MainPageHeader
                 direction='column'
-                title={'Ports'}
+                title={'Networking'}
                 titleChildren={
                     data && (
                         <Can action={'allocation.create'}>
                             <div className='flex items-center gap-3'>
                                 {allocationLimit === null && (
-                                    <span className='text-sm text-zinc-400'>{data.length} allocations (unlimited)</span>
+                                    <span className='text-sm text-zinc-400'>{data.length} ports (unlimited)</span>
                                 )}
                                 {allocationLimit > 0 && (
                                     <span className='text-sm text-zinc-400'>
-                                        {data.length} of {allocationLimit}
+                                        {data.length} of {allocationLimit} ports
                                     </span>
                                 )}
                                 {allocationLimit === 0 && (
-                                    <span className='text-sm text-red-400'>Allocations disabled</span>
+                                    <span className='text-sm text-red-400'>Ports disabled</span>
                                 )}
                                 {(allocationLimit === null ||
                                     (allocationLimit > 0 && allocationLimit > data.length)) && (
@@ -94,6 +95,8 @@ const NetworkContainer = () => {
                     to for incoming connections.
                 </p>
             </MainPageHeader>
+
+            <NetworkStatsTiles />
 
             {!data ? (
                 <div className='flex items-center justify-center py-12'>

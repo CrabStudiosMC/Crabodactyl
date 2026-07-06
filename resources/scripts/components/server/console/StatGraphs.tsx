@@ -38,6 +38,13 @@ const StatGraphs = () => {
                     },
                 },
             },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: (item) => `${item.dataset.label}: ${bytesToString(item.parsed.y)}/s`,
+                    },
+                },
+            },
         },
         callback(opts, index) {
             return {
@@ -69,9 +76,12 @@ const StatGraphs = () => {
             cpu.push(values.cpu_absolute);
             memory.push(Math.floor(values.memory_bytes / 1024 / 1024));
             if (values?.network) {
+                // Dataset 0 is labeled "Network In" (yellow / inbound legend icon),
+                // so it must receive the rx delta — rx is bytes received by the
+                // server. These were previously swapped (tx fed the "In" line).
                 network.push([
-                    previous.current.tx < 0 ? 0 : Math.max(0, values.network.tx_bytes - previous.current.tx),
                     previous.current.rx < 0 ? 0 : Math.max(0, values.network.rx_bytes - previous.current.rx),
+                    previous.current.tx < 0 ? 0 : Math.max(0, values.network.tx_bytes - previous.current.tx),
                 ]);
                 previous.current = { tx: values.network.tx_bytes, rx: values.network.rx_bytes };
             }
