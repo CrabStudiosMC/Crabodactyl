@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import clsx from 'clsx';
 
 import styles from '@/components/server/console/style.module.css';
@@ -17,6 +18,6 @@ export default ({ title, legend, children }: ChartBlockProps) => (
             </h3>
             {legend && <div className={'text-xs sm:text-sm flex items-center text-zinc-400'}>{legend}</div>}
         </div>
-        <div className={'z-10 overflow-hidden rounded-lg h-40 sm:h-48'}>{children}</div>
+        <div className={'relative z-10 -mx-1 overflow-visible rounded-lg h-40 sm:h-48'}>{children}</div>
     </div>
 );

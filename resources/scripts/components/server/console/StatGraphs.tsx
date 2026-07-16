@@ -1,167 +1,180 @@
 // Modified by Crabodactyl.
-import { ArrowDownToLine, ArrowUpToLine } from '@gravity-ui/icons';
-import * as Tooltip from '@radix-ui/react-tooltip';
-import { useCallback, useEffect, useRef } from 'react';
-import { Line } from 'react-chartjs-2';
+import { Area } from '@dither/area';
+import { AreaChart } from '@dither/area-chart';
+import { Grid } from '@dither/grid';
+import { Legend } from '@dither/legend';
+import { Tooltip } from '@dither/tooltip';
+import { YAxis } from '@dither/y-axis';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import ChartBlock from '@/components/server/console/ChartBlock';
-import { useChart, useChartTickLabel } from '@/components/server/console/chart';
 import { SocketEvent } from '@/components/server/events';
-
-import { bytesToString } from '@/lib/formatters';
-import { hexToRgba } from '@/lib/helpers';
 
 import { ServerContext } from '@/state/server';
 
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
 
-// Long bouncy easing reused on each chart block. Pulled out of the render path.
 const ANIMATION_TIMING_FUNCTION =
     'linear(0,0.01,0.04 1.6%,0.161 3.3%,0.816 9.4%,1.046,1.189 14.4%,1.231,1.254 17%,1.259,1.257 18.6%,1.236,1.194 22.3%,1.057 27%,0.999 29.4%,0.955 32.1%,0.942,0.935 34.9%,0.933,0.939 38.4%,1 47.3%,1.011,1.017 52.6%,1.016 56.4%,1 65.2%,0.996 70.2%,1.001 87.2%,1)';
+const SAMPLE_COUNT = 20;
+const CHART_MARGINS = { top: 8, right: 8, bottom: 6, left: 28 };
+const MEMORY_CHART_MARGINS = { ...CHART_MARGINS, left: 44 };
+const NETWORK_CHART_MARGINS = { ...CHART_MARGINS, top: 28, left: 46 };
+
+interface MetricSample {
+    sample: number;
+    cpu: number;
+    memory: number;
+    networkIn: number;
+    networkOut: number;
+}
+
+interface SocketStats {
+    cpu_absolute: number;
+    memory_bytes: number;
+    network?: {
+        rx_bytes: number;
+        tx_bytes: number;
+    };
+}
+
+const emptySamples = (): MetricSample[] =>
+    Array.from({ length: SAMPLE_COUNT }, (_, sample) => ({
+        sample,
+        cpu: 0,
+        memory: 0,
+        networkIn: 0,
+        networkOut: 0,
+    }));
+
+const CPU_CONFIG = { cpu: { label: 'CPU', color: 'orange' as const } };
+const MEMORY_CONFIG = { memory: { label: 'RAM', color: 'purple' as const } };
+const NETWORK_CONFIG = {
+    networkIn: { label: 'Inbound', color: 'orange' as const },
+    networkOut: { label: 'Outbound', color: 'blue' as const },
+};
+
+const RATE_BASE = 1000;
+const RATE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
+const MEGABYTE = 1_000_000;
+const GIGABYTE = 1_000_000_000;
+const formatCompactNumber = (value: number): string => Number(value.toFixed(1)).toLocaleString();
+const formatMemory = (bytes: number): string =>
+    bytes >= GIGABYTE
+        ? `${formatCompactNumber(bytes / GIGABYTE)} GB`
+        : `${Math.round(bytes / MEGABYTE).toLocaleString()} MB`;
+const formatRate = (value: number): string => {
+    const bytes = Math.max(0, value);
+    let unit =
+        bytes > 0 ? Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(RATE_BASE)), 0), RATE_UNITS.length - 1) : 0;
+    let scaled = bytes / RATE_BASE ** unit;
+
+    if (unit < RATE_UNITS.length - 1 && Math.round(scaled) >= RATE_BASE) {
+        scaled /= RATE_BASE;
+        unit += 1;
+    }
+
+    const decimals = unit >= 2 ? 1 : 0;
+    return `${Number(scaled.toFixed(decimals)).toLocaleString()} ${RATE_UNITS[unit]}/s`;
+};
 
 const StatGraphs = () => {
     const status = ServerContext.useStoreState((state) => state.status.value);
-    const limits = ServerContext.useStoreState((state) => state.server.data!.limits);
     const previous = useRef<Record<'tx' | 'rx', number>>({ tx: -1, rx: -1 });
-
-    const cpu = useChartTickLabel('CPU', limits.cpu, '%', 2);
-    const memory = useChartTickLabel('Memory', limits.memory, 'MiB');
-    const network = useChart('Network', {
-        sets: 2,
-        options: {
-            scales: {
-                y: {
-                    ticks: {
-                        callback(value) {
-                            return bytesToString(typeof value === 'string' ? parseInt(value, 10) : value);
-                        },
-                    },
-                },
-            },
-            plugins: {
-                tooltip: {
-                    callbacks: {
-                        label: (item) => `${item.dataset.label}: ${bytesToString(item.parsed.y)}/s`,
-                    },
-                },
-            },
-        },
-        callback(opts, index) {
-            return {
-                ...opts,
-                label: !index ? 'Network In' : 'Network Out',
-                borderColor: !index ? '#facc15' : '#60a5fa',
-                backgroundColor: hexToRgba(!index ? '#facc15' : '#60a5fa', 0.09),
-            };
-        },
-    });
+    const [samples, setSamples] = useState<MetricSample[]>(emptySamples);
 
     useEffect(() => {
         if (status === 'offline') {
-            cpu.clear();
-            memory.clear();
-            network.clear();
+            setSamples(emptySamples());
             previous.current = { tx: -1, rx: -1 };
         }
     }, [status]);
 
-    const onStats = useCallback(
-        (data: string) => {
-            let values: any = {};
-            try {
-                values = JSON.parse(data);
-            } catch (e) {
-                return;
-            }
-            cpu.push(values.cpu_absolute);
-            memory.push(Math.floor(values.memory_bytes / 1024 / 1024));
-            if (values?.network) {
-                // Dataset 0 is labeled "Network In" (yellow / inbound legend icon),
-                // so it must receive the rx delta — rx is bytes received by the
-                // server. These were previously swapped (tx fed the "In" line).
-                network.push([
-                    previous.current.rx < 0 ? 0 : Math.max(0, values.network.rx_bytes - previous.current.rx),
-                    previous.current.tx < 0 ? 0 : Math.max(0, values.network.tx_bytes - previous.current.tx),
-                ]);
-                previous.current = { tx: values.network.tx_bytes, rx: values.network.rx_bytes };
-            }
-        },
-        [cpu, memory, network],
-    );
+    const onStats = useCallback((data: string) => {
+        let values: SocketStats;
+        try {
+            values = JSON.parse(data) as SocketStats;
+        } catch {
+            return;
+        }
+
+        const rxBytes = Number(values.network?.rx_bytes ?? 0);
+        const txBytes = Number(values.network?.tx_bytes ?? 0);
+        const networkIn = previous.current.rx < 0 ? 0 : Math.max(0, rxBytes - previous.current.rx);
+        const networkOut = previous.current.tx < 0 ? 0 : Math.max(0, txBytes - previous.current.tx);
+        previous.current = { tx: txBytes, rx: rxBytes };
+
+        setSamples((current) => [
+            ...current.slice(1),
+            {
+                sample: (current.at(-1)?.sample ?? 0) + 1,
+                cpu: Number(values.cpu_absolute.toFixed(2)),
+                memory: Math.floor(values.memory_bytes),
+                networkIn,
+                networkOut,
+            },
+        ]);
+    }, []);
 
     useWebsocketEvent(SocketEvent.STATS, onStats);
 
-    const animationTimingFunction = ANIMATION_TIMING_FUNCTION;
+    const graphProps = {
+        data: samples,
+        animate: true,
+        animateOnDataChange: false,
+        bloom: 'aura' as const,
+        stackType: 'stacked' as const,
+        margins: CHART_MARGINS,
+    };
 
     return (
-        <Tooltip.Provider>
-            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '250ms', animationTimingFunction }}>
+        <>
+            <div
+                className='relative z-0 transform-gpu skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '250ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+            >
                 <ChartBlock title={'CPU'}>
-                    <Line aria-label='CPU Usage' role='img' {...cpu.props} />
+                    <AreaChart {...graphProps} config={CPU_CONFIG}>
+                        <Grid />
+                        <YAxis
+                            tickCount={3}
+                            tickMargin={4}
+                            tickFormatter={(value) => `${formatCompactNumber(value)}%`}
+                        />
+                        <Tooltip valueFormatter={(value) => `${value.toFixed(2)}%`} />
+                        <Area dataKey='cpu' variant='hatched' />
+                    </AreaChart>
                 </ChartBlock>
             </div>
-            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '275ms', animationTimingFunction }}>
+            <div
+                className='relative z-0 transform-gpu skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '275ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+            >
                 <ChartBlock title={'RAM'}>
-                    <Line aria-label='Memory Usage' role='img' {...memory.props} />
+                    <AreaChart {...graphProps} config={MEMORY_CONFIG} margins={MEMORY_CHART_MARGINS}>
+                        <Grid />
+                        <YAxis tickCount={3} tickMargin={4} tickFormatter={formatMemory} />
+                        <Tooltip valueFormatter={formatMemory} />
+                        <Area dataKey='memory' variant='hatched' />
+                    </AreaChart>
                 </ChartBlock>
             </div>
-            <div className='transform-gpu skeleton-anim-2' style={{ animationDelay: '300ms', animationTimingFunction }}>
-                <ChartBlock
-                    title={'Network Activity'}
-                    legend={
-                        <div className='flex gap-2'>
-                            <Tooltip.Root delayDuration={200}>
-                                <Tooltip.Trigger asChild>
-                                    <div className='flex items-center cursor-default'>
-                                        <ArrowDownToLine
-                                            width={22}
-                                            height={22}
-                                            fill='currentColor'
-                                            className='mr-2 text-yellow-400'
-                                        />
-                                    </div>
-                                </Tooltip.Trigger>
-                                <Tooltip.Portal>
-                                    <Tooltip.Content
-                                        side='top'
-                                        className='px-2 py-1 text-sm bg-gray-800 text-gray-100 rounded shadow-lg'
-                                        sideOffset={5}
-                                    >
-                                        Inbound
-                                        <Tooltip.Arrow className='fill-gray-800' />
-                                    </Tooltip.Content>
-                                </Tooltip.Portal>
-                            </Tooltip.Root>
-
-                            <Tooltip.Root delayDuration={200}>
-                                <Tooltip.Trigger asChild>
-                                    <div className='flex items-center cursor-default'>
-                                        <ArrowUpToLine
-                                            width={22}
-                                            height={22}
-                                            fill='currentColor'
-                                            className='text-blue-400'
-                                        />
-                                    </div>
-                                </Tooltip.Trigger>
-                                <Tooltip.Portal>
-                                    <Tooltip.Content
-                                        side='top'
-                                        className='px-2 py-1 text-sm bg-gray-800 text-gray-100 rounded shadow-lg'
-                                        sideOffset={5}
-                                    >
-                                        Outbound
-                                        <Tooltip.Arrow className='fill-gray-800' />
-                                    </Tooltip.Content>
-                                </Tooltip.Portal>
-                            </Tooltip.Root>
-                        </div>
-                    }
-                >
-                    <Line aria-label='Network Activity. Download and upload activity' role='img' {...network.props} />
+            <div
+                className='relative z-0 transform-gpu skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '300ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+            >
+                <ChartBlock title={'Network Activity'}>
+                    <AreaChart {...graphProps} config={NETWORK_CONFIG} margins={NETWORK_CHART_MARGINS}>
+                        <Grid />
+                        <YAxis tickCount={3} tickMargin={4} tickFormatter={formatRate} />
+                        <Legend isClickable />
+                        <Tooltip valueFormatter={formatRate} />
+                        <Area dataKey='networkIn' variant='hatched' />
+                        <Area dataKey='networkOut' variant='hatched' />
+                    </AreaChart>
                 </ChartBlock>
             </div>
-        </Tooltip.Provider>
+        </>
     );
 };
 

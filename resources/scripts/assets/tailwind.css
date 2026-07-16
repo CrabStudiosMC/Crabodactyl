@@ -279,6 +279,11 @@
     --color-brand-grad: radial-gradient(109.26% 109.26% at 49.83% 13.37%, #ea6227 0%, #f08753 100%);
     --color-brand: #ea6227;
 
+    /* Semantic tokens consumed by Dither Kit. */
+    --color-border: rgb(255 255 255 / 0.08);
+    --color-foreground: #f4f4f5;
+    --color-muted-foreground: #71717a;
+
     --transition-duration-250: 250ms;
     --breakpoint-ms: 41rem;   /* Medium Small */
 }

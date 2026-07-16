@@ -111,7 +111,6 @@ export default defineConfig({
                     if (pkg.startsWith('@codemirror') || pkg.startsWith('@lezer') || pkg.startsWith('@replit/codemirror'))
                         return 'vendor-codemirror';
                     if (pkg.startsWith('@xterm')) return 'vendor-xterm';
-                    if (pkg === 'chart.js' || pkg === 'react-chartjs-2') return 'vendor-chartjs';
                     if (pkg === 'date-fns' || pkg === '@date-fns/tz') return 'vendor-datefns';
                     if (pkg === '@gravity-ui/icons') return 'vendor-icons';
 
@@ -145,6 +144,12 @@ export default defineConfig({
                 // bundle bytes without a perceivable runtime win.
                 threshold: 0.05,
             },
+            filter: {
+                // Dither Kit composes raw SVG children dynamically. Million's block
+                // transform creates those nodes in the HTML namespace, which makes
+                // React warn about valid SVG tags such as <g> on every chart render.
+                exclude: ['node_modules/**/*.{jsx,tsx,ts,js,mjs,cjs}', /[\\/]components[\\/]dither-kit[\\/]/],
+            },
             telemetry: false,
         }),
         react({
@@ -164,6 +169,7 @@ export default defineConfig({
         dedupe: ['react', 'react-dom', 'react/jsx-runtime'],
         alias: {
             '@': resolve(dirname(fileURLToPath(import.meta.url)), 'resources', 'scripts'),
+            '@dither': resolve(dirname(fileURLToPath(import.meta.url)), 'components', 'dither-kit'),
             '@definitions': resolve(
                 dirname(fileURLToPath(import.meta.url)),
                 'resources',
