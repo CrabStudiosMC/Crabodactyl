@@ -108,7 +108,11 @@ export default defineConfig({
                     // date-fns) AND most of them are only imported by
                     // lazy-loaded routes, so isolating them keeps initial
                     // bundle size down.
-                    if (pkg.startsWith('@codemirror') || pkg.startsWith('@lezer') || pkg.startsWith('@replit/codemirror'))
+                    if (
+                        pkg.startsWith('@codemirror') ||
+                        pkg.startsWith('@lezer') ||
+                        pkg.startsWith('@replit/codemirror')
+                    )
                         return 'vendor-codemirror';
                     if (pkg.startsWith('@xterm')) return 'vendor-xterm';
                     if (pkg === 'date-fns' || pkg === '@date-fns/tz') return 'vendor-datefns';

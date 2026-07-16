@@ -183,7 +183,7 @@ networks:
     default:
         ipam:
             config:
-                - subnet: 172.20.0.0/16
+                - subnet: 192.168.240.0/24
 
 volumes:
     panel_vendor:

@@ -1,10 +1,10 @@
 // Modified by Crabodactyl.
+import { ChevronDown, ChevronUp, CloudArrowUpIn, Magnifier, Xmark } from '@gravity-ui/icons';
 import { FitAddon } from '@xterm/addon-fit';
 import { ISearchOptions, SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ITerminalOptions, Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { ChevronDown, ChevronUp, CloudArrowUpIn, Magnifier, Xmark } from '@gravity-ui/icons';
 import axios from 'axios';
 import clsx from 'clsx';
 import debounce from 'debounce';
@@ -108,12 +108,38 @@ const Console = () => {
     const isTransferring = ServerContext.useStoreState((state) => state.server.data!.isTransferring);
     const [history, setHistory] = usePersistedState<string[]>(`${serverId}:command_history`, []);
     const [historyIndex, setHistoryIndex] = useState(-1);
+    const [command, setCommand] = useState('');
+    const [completionDismissed, setCompletionDismissed] = useState(false);
     const [uploadingLogs, setUploadingLogs] = useState(false);
+    const commandInputRef = useRef<HTMLInputElement>(null);
 
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [searchResults, setSearchResults] = useState({ resultIndex: -1, resultCount: 0 });
+    const commandCompletion = useMemo(() => {
+        if (!command || completionDismissed || historyIndex !== -1) return null;
+
+        const prefix = command.toLocaleLowerCase();
+        return (
+            (history ?? []).find(
+                (entry) => entry.length > command.length && entry.toLocaleLowerCase().startsWith(prefix),
+            ) ?? null
+        );
+    }, [command, completionDismissed, history, historyIndex]);
+
+    const acceptCommandCompletion = () => {
+        if (!commandCompletion) return;
+
+        setCommand(commandCompletion);
+        setHistoryIndex(-1);
+        setCompletionDismissed(false);
+
+        requestAnimationFrame(() => {
+            commandInputRef.current?.focus();
+            commandInputRef.current?.setSelectionRange(commandCompletion.length, commandCompletion.length);
+        });
+    };
 
     // The newest output is at the bottom of the buffer, so the primary search
     // direction is upward (findPrevious): as-you-type and Enter surface the
@@ -298,11 +324,23 @@ const Console = () => {
         terminal.writeln(TERMINAL_PRELUDE + 'Server marked as ' + state + '...\u001b[0m');
 
     const handleCommandKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Escape' && commandCompletion) {
+            e.preventDefault();
+            setCompletionDismissed(true);
+            return;
+        }
+
+        if (e.key === 'Tab' && commandCompletion) {
+            e.preventDefault();
+            acceptCommandCompletion();
+            return;
+        }
+
         if (e.key === 'ArrowUp') {
-            const newIndex = Math.min(historyIndex + 1, history!.length - 1);
+            const newIndex = Math.min(historyIndex + 1, (history ?? []).length - 1);
 
             setHistoryIndex(newIndex);
-            e.currentTarget.value = history![newIndex] || '';
+            setCommand(history?.[newIndex] ?? '');
 
             // By default up arrow will also bring the cursor to the start of the line,
             // so we'll preventDefault to keep it at the end.
@@ -313,16 +351,17 @@ const Console = () => {
             const newIndex = Math.max(historyIndex - 1, -1);
 
             setHistoryIndex(newIndex);
-            e.currentTarget.value = history![newIndex] || '';
+            setCommand(history?.[newIndex] ?? '');
+            e.preventDefault();
         }
 
-        const command = e.currentTarget.value;
         if (e.key === 'Enter' && command.length > 0) {
-            setHistory((prevHistory) => [command, ...prevHistory!].slice(0, 32));
+            setHistory((prevHistory) => [command, ...(prevHistory ?? [])].slice(0, 32));
             setHistoryIndex(-1);
+            setCompletionDismissed(false);
 
             if (instance) instance.send('send command', command);
-            e.currentTarget.value = '';
+            setCommand('');
         }
     };
 
@@ -411,11 +450,13 @@ const Console = () => {
 
     return (
         <div
-            className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 overflow-hidden shadow-sm'
+            className='group bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 overflow-hidden shadow-sm'
             onKeyDown={handleConsoleKeyDown}
         >
             <div className='flex items-center justify-between gap-2 border-b-[1px] border-[#ffffff11] bg-[#0f0f0f] px-3 py-2'>
-                <span className='font-mono text-sm text-zinc-400'>Console</span>
+                <h3 className='text-sm font-semibold text-zinc-100 transition-colors duration-150 group-hover:text-white'>
+                    Console
+                </h3>
                 <div className='flex items-center gap-2'>
                     {/* Expands in place into the search field instead of opening an
                         overlay — the icon button is the left edge of the control. */}
@@ -532,16 +573,54 @@ const Console = () => {
                     </div>
                 </div>
                 {canSendCommands && (
-                    <div className='relative border-t-[1px] border-[#ffffff11] bg-[#0f0f0f]'>
+                    <div className='relative border-t-[1px] border-[#ffffff11] bg-[#0f0f0f] transition-colors duration-150 focus-within:bg-[#1a1a1a]'>
+                        {commandCompletion && (
+                            <div className='pointer-events-none absolute inset-0 z-20 flex items-center overflow-hidden whitespace-pre px-3 py-1.5 font-mono text-xs sm:px-4 sm:py-2 sm:text-sm'>
+                                <span aria-hidden className='invisible'>
+                                    {command}
+                                </span>
+                                <button
+                                    type='button'
+                                    tabIndex={-1}
+                                    aria-label={`Complete command to ${commandCompletion}`}
+                                    onPointerDown={(e) => e.preventDefault()}
+                                    onClick={acceptCommandCompletion}
+                                    className='pointer-events-auto hidden min-w-0 cursor-pointer items-center [@media(pointer:coarse)]:flex'
+                                >
+                                    <span aria-hidden className='text-zinc-500/60'>
+                                        {commandCompletion.slice(command.length)}
+                                    </span>
+                                    <span className='ml-2 shrink-0 rounded border border-[#ffffff14] bg-[#181818] px-1.5 py-0.5 font-sans text-[10px] font-medium text-zinc-400 shadow-sm'>
+                                        Tap
+                                    </span>
+                                </button>
+                                <span aria-hidden className='flex min-w-0 items-center [@media(pointer:coarse)]:hidden'>
+                                    <span className='text-zinc-500/60'>{commandCompletion.slice(command.length)}</span>
+                                    <kbd className='ml-2 flex shrink-0 items-center gap-1 rounded border border-[#ffffff14] bg-[#181818] px-1.5 py-0.5 font-sans text-[10px] font-medium text-zinc-400 shadow-sm'>
+                                        TAB <span className='text-zinc-500'>⇥</span>
+                                    </kbd>
+                                </span>
+                            </div>
+                        )}
                         <input
-                            className='w-full bg-transparent px-3 py-2.5 sm:px-4 sm:py-3 font-mono text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 border-0 outline-none focus:ring-0 focus:outline-none focus:bg-[#1a1a1a] transition-colors duration-150'
+                            ref={commandInputRef}
+                            className='relative z-10 w-full bg-transparent px-3 py-1.5 sm:px-4 sm:py-2 font-mono text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 border-0 outline-none focus:ring-0 focus:outline-none'
                             type='text'
-                            placeholder='Enter a command...'
+                            value={command}
+                            onChange={(e) => {
+                                setCommand(e.currentTarget.value);
+                                setHistoryIndex(-1);
+                                setCompletionDismissed(false);
+                            }}
+                            placeholder='Type a command...'
                             aria-label='Console command input.'
+                            aria-autocomplete='inline'
                             disabled={!instance || !connected}
                             onKeyDown={handleCommandKeyDown}
+                            autoComplete='off'
                             autoCorrect='off'
                             autoCapitalize='none'
+                            spellCheck={false}
                         />
                     </div>
                 )}

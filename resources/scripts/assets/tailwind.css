@@ -285,7 +285,7 @@
     --color-muted-foreground: #71717a;
 
     --transition-duration-250: 250ms;
-    --breakpoint-ms: 41rem;   /* Medium Small */
+    --breakpoint-ms: 41rem; /* Medium Small */
 }
 
 /*
@@ -304,7 +304,6 @@
     ::file-selector-button {
         border-color: var(--color-gray-200, currentcolor);
     }
-
 }
 
 /*

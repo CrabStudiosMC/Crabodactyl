@@ -73,7 +73,7 @@
         "tailwindcss": "^4.1.11",
         "turbo": "^2.6.1",
         "typescript-eslint": "^8.39.0",
-        "uuid": "^11.1.1",
+        "uuid": "^14.0.1",
         "vite": "^7.0.6",
         "yaml": "^2.9.0",
         "yup": "^1.7.0",
@@ -1383,7 +1383,7 @@
 
     "use-sync-external-store": ["use-sync-external-store@1.5.0", "", { "peerDependencies": { "react": "19.1.1" } }, "sha512-Rb46I4cGGVBmjamjphe8L/UnvJD+uPPtTkNvX5mZgqdbavhI4EbgIWJiIHXJ8bc/i9EQGPRh4DwEURJ552Do0A=="],
 
-    "uuid": ["uuid@11.1.1", "", { "bin": { "uuid": "dist/esm/bin/uuid" } }, "sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ=="],
+    "uuid": ["uuid@14.0.1", "", { "bin": { "uuid": "dist-node/bin/uuid" } }, "sha512-6ZxzVpzDXDa3bJWaHilVayA+BH/1zmxCJoVgvmqJnid/gPoKHxUrS/aC/T6LGQtNHT+XHG9fXPJB4d+IrU30Ew=="],
 
     "vite": ["vite@7.0.6", "", { "dependencies": { "esbuild": "0.25.8", "fdir": "6.4.6", "picomatch": "4.0.3", "postcss": "8.5.6", "rollup": "4.46.2", "tinyglobby": "0.2.14" }, "optionalDependencies": { "@types/node": "24.2.0", "fsevents": "2.3.3", "jiti": "2.4.2", "lightningcss": "1.30.1", "yaml": "2.9.0" }, "bin": { "vite": "bin/vite.js" } }, "sha512-MHFiOENNBd+Bd9uvc8GEsIzdkn1JxMmEeYX35tI3fv0sJBUTfW5tQsoaOwuY4KhBI09A3dUJ/DXf2yxPVPUceg=="],
 
