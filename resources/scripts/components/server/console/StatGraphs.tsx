@@ -123,6 +123,7 @@ const StatGraphs = () => {
         animate: true,
         animateOnDataChange: false,
         bloom: 'aura' as const,
+        bloomOnHover: true,
         stackType: 'stacked' as const,
         margins: CHART_MARGINS,
     };
@@ -130,8 +131,8 @@ const StatGraphs = () => {
     return (
         <>
             <div
-                className='relative z-0 transform-gpu skeleton-anim-2 hover:z-20'
-                style={{ animationDelay: '250ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+                className='relative z-0 skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '80ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
             >
                 <ChartBlock title={'CPU'}>
                     <AreaChart {...graphProps} config={CPU_CONFIG}>
@@ -147,8 +148,8 @@ const StatGraphs = () => {
                 </ChartBlock>
             </div>
             <div
-                className='relative z-0 transform-gpu skeleton-anim-2 hover:z-20'
-                style={{ animationDelay: '275ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+                className='relative z-0 skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '100ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
             >
                 <ChartBlock title={'RAM'}>
                     <AreaChart {...graphProps} config={MEMORY_CONFIG} margins={MEMORY_CHART_MARGINS}>
@@ -160,8 +161,8 @@ const StatGraphs = () => {
                 </ChartBlock>
             </div>
             <div
-                className='relative z-0 transform-gpu skeleton-anim-2 hover:z-20'
-                style={{ animationDelay: '300ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+                className='relative z-0 skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '120ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
             >
                 <ChartBlock title={'Network Activity'}>
                     <AreaChart {...graphProps} config={NETWORK_CONFIG} margins={NETWORK_CHART_MARGINS}>

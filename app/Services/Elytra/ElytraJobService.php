@@ -161,7 +161,7 @@ class ElytraJobService
         }
     }
 
-    public function listJobs(Server $server, ?string $jobType = null, ?string $status = null): array
+    public function listJobs(Server $server, ?string $jobType = null, ?string $status = null, bool $activeOnly = false): array
     {
         $query = ElytraJob::where('server_id', $server->id);
 
@@ -173,7 +173,26 @@ class ElytraJobService
             $query->where('status', $status);
         }
 
+        if ($activeOnly) {
+            $query->whereIn('status', [
+                ElytraJob::STATUS_PENDING,
+                ElytraJob::STATUS_SUBMITTED,
+                ElytraJob::STATUS_RUNNING,
+            ])->limit(100);
+        }
+
         $jobs = $query->orderBy('created_at', 'desc')->get();
+        $backupUuids = $jobs
+            ->map(fn (ElytraJob $job) => $job->job_data['backup_uuid'] ?? null)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($backupUuids->isNotEmpty()) {
+            $server->setRelation('backups', $server->backups()->whereIn('uuid', $backupUuids)->get());
+        }
+
+        $jobs->each(fn (ElytraJob $job) => $job->setRelation('server', $server));
 
         return $jobs->map(function ($job) {
             $handler = $this->getJobHandler($job->job_type);

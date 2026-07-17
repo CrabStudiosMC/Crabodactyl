@@ -26,12 +26,19 @@ type LoopArgs = {
     stars: RefObject<Star[]>;
 };
 
+type LoopController = {
+    wake: () => void;
+    stop: () => void;
+};
+
 /**
  * The requestAnimationFrame paint loop — eases each series toward its target
  * surface, paints the dither fill (with the entrance reveal), then layers the
  * crosshair marker and winking stars on top. Lives outside the component so the
  * component stays small and this hot closure isn't re-created on every render.
- * Returns a cleanup that cancels the loop.
+ * The loop sleeps once the entrance/data/hover work settles and is explicitly
+ * woken by React when inputs change. Hover sparkles use a low-frequency timer,
+ * so an idle chart consumes no animation frames.
  */
 function startCartesianLoop({
     canvas,
@@ -41,7 +48,7 @@ function startCartesianLoop({
     state,
     targets,
     stars,
-}: LoopArgs): (() => void) | undefined {
+}: LoopArgs): LoopController | undefined {
     const c = canvas.getContext('2d');
     if (!c || cols <= 0 || rows <= 0) return undefined;
     canvas.width = cols;
@@ -101,6 +108,8 @@ function startCartesianLoop({
     };
 
     let raf = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
     let tick = 0;
     let last = 0;
     let animStart = 0;
@@ -111,19 +120,33 @@ function startCartesianLoop({
     let needsFill = true;
     let lastPaintSig = '';
     let lastSelected: string | null | undefined = Symbol() as never;
+    let lastMarker: number | null | undefined;
+    let lastBloomOn = false;
+
+    const wake = () => {
+        if (stopped || raf) return;
+        if (timer !== undefined) {
+            clearTimeout(timer);
+            timer = undefined;
+        }
+        raf = requestAnimationFrame(draw);
+    };
+
+    const wakeForStars = (delay: number) => {
+        if (stopped || raf || timer !== undefined) return;
+        timer = setTimeout(() => {
+            timer = undefined;
+            wake();
+        }, delay);
+    };
 
     const draw = (now: number) => {
-        raf = requestAnimationFrame(draw);
+        raf = 0;
         const s = state.current;
         if (!s.ready) return;
-        // Keep the bloom layer in sync with the crisp canvas while it's active.
-        if (bloomCtx) {
-            const on = s.bloom !== 'off' && (!s.bloomOnHover || s.isMouseInChart || s.hovered);
-            if (on) {
-                bloomCtx.clearRect(0, 0, cols, rows);
-                bloomCtx.drawImage(canvas, 0, 0);
-            }
-        }
+        const bloomOn = s.bloom !== 'off' && (!s.bloomOnHover || s.isMouseInChart || s.hovered);
+        const bloomChanged = bloomOn !== lastBloomOn;
+        lastBloomOn = bloomOn;
         const tgt = targets.current;
         if (s.revision !== lastRevision) {
             lastRevision = s.revision;
@@ -188,7 +211,10 @@ function startCartesianLoop({
         // Live hover wins; the controlled markerIndex (e.g. a committed point)
         // is the fallback shown when nothing is hovered.
         const marker = s.hoverIndex != null ? s.hoverIndex : s.markerIndex;
-        const winkDue = !reduce && now - last >= 100;
+        const markerChanged = marker !== lastMarker;
+        lastMarker = marker;
+        const animateStars = !reduce && document.visibilityState !== 'hidden' && (s.isMouseInChart || s.hovered);
+        const winkDue = animateStars && now - last >= 100;
         // Repaint when a tweak-driven paint input changes (variant, stacking) so
         // the panel updates the fill live — without resetting the entrance reveal.
         const paintSig = `${s.stackType}|${s.configKeys.map((k) => s.seriesSpecs[k]?.variant ?? '').join(',')}`;
@@ -197,7 +223,12 @@ function startCartesianLoop({
             lastPaintSig = paintSig;
             needsFill = true;
         }
-        if (!(moving || settling || winkDue || marker != null || progChanged || sigChanged)) return;
+        if (
+            !(needsFill || moving || settling || winkDue || markerChanged || progChanged || sigChanged || bloomChanged)
+        ) {
+            if (animateStars) wakeForStars(Math.max(16, 100 - (now - last)));
+            return;
+        }
         if (progChanged) {
             lastProg = prog;
             needsFill = true;
@@ -261,10 +292,36 @@ function startCartesianLoop({
                 c.fillRect(sx, sy + 1, 1, 1);
             }
         }
+
+        // Bloom is a static blurred copy between paints. Refresh it only after
+        // the crisp canvas changes (or when hover toggles it on), not every RAF.
+        if (bloomCtx) {
+            if (bloomOn) {
+                bloomCtx.clearRect(0, 0, cols, rows);
+                bloomCtx.drawImage(canvas, 0, 0);
+            } else if (bloomChanged) {
+                bloomCtx.clearRect(0, 0, cols, rows);
+            }
+        }
+
+        if (moving || settling || (animate && prog < 1)) {
+            wake();
+        } else if (animateStars) {
+            wakeForStars(Math.max(16, 100 - (now - last)));
+        }
     };
 
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    wake();
+    return {
+        wake,
+        stop: () => {
+            stopped = true;
+            if (raf) cancelAnimationFrame(raf);
+            if (timer !== undefined) clearTimeout(timer);
+            raf = 0;
+            timer = undefined;
+        },
+    };
 }
 
 /**
@@ -330,16 +387,18 @@ export function CartesianCanvas() {
     const stateRef = useRef(ctx);
     const targetsRef = useRef(targets);
     const starsRef = useRef(stars);
+    const loopRef = useRef<LoopController | null>(null);
     useEffect(() => {
         stateRef.current = ctx;
         targetsRef.current = targets;
         starsRef.current = stars;
+        loopRef.current?.wake();
     });
 
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        return startCartesianLoop({
+        const loop = startCartesianLoop({
             canvas,
             bloomCanvas: bloomRef.current,
             cols,
@@ -348,6 +407,12 @@ export function CartesianCanvas() {
             targets: targetsRef,
             stars: starsRef,
         });
+        loopRef.current = loop ?? null;
+
+        return () => {
+            if (loopRef.current === loop) loopRef.current = null;
+            loop?.stop();
+        };
     }, [cols, rows]);
 
     const bloomActive = ctx.bloomOnHover ? ctx.isMouseInChart || ctx.hovered : true;

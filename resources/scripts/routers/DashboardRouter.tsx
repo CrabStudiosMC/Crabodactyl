@@ -4,7 +4,7 @@ import { useStoreState } from 'easy-peasy';
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
-import routes from '@/routers/routes';
+import accountRoutes from '@/routers/accountRoutes';
 
 import DashboardContainer from '@/components/dashboard/DashboardContainer';
 import {
@@ -20,6 +20,7 @@ import { DashboardMobileMenu } from '@/components/elements/MobileFullScreenMenu'
 import MobileTopBar from '@/components/elements/MobileTopBar';
 import Logo from '@/components/elements/PyroLogo';
 import { NotFound } from '@/components/elements/ScreenBlock';
+import Spinner from '@/components/elements/Spinner';
 import SidebarUserSection from '@/components/server/SidebarUserSection';
 
 import http from '@/api/http';
@@ -172,19 +173,39 @@ const DashboardRouter = () => {
                         data-pyro-subnav-routes-wrapper=''
                         className='pyro-subnav-routes-wrapper flex-grow overflow-y-auto'
                     >
-                        <NavLink to={'/'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationHome}>
+                        <NavLink
+                            to={'/'}
+                            end
+                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
+                            ref={NavigationHome}
+                        >
                             <House width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>Servers</p>
                         </NavLink>
-                        <NavLink to={'/account/api'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationApi}>
+                        <NavLink
+                            to={'/account/api'}
+                            end
+                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
+                            ref={NavigationApi}
+                        >
                             <Lock width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>API Keys</p>
                         </NavLink>
-                        <NavLink to={'/account/ssh'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationSSH}>
+                        <NavLink
+                            to={'/account/ssh'}
+                            end
+                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
+                            ref={NavigationSSH}
+                        >
                             <Key width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>SSH Keys</p>
                         </NavLink>
-                        <NavLink to={'/account'} end className='flex flex-row items-center transition-colors duration-200 hover:text-brand' ref={NavigationSettings}>
+                        <NavLink
+                            to={'/account'}
+                            end
+                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
+                            ref={NavigationSettings}
+                        >
                             <Gear width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>Settings</p>
                         </NavLink>
@@ -194,7 +215,7 @@ const DashboardRouter = () => {
                     </div>
                 </MainSidebar>
 
-                <Suspense fallback={null}>
+                <Suspense fallback={<Spinner centered />}>
                     <MainWrapper className='w-full'>
                         <main
                             data-pyro-main=''
@@ -204,7 +225,7 @@ const DashboardRouter = () => {
                             <Routes>
                                 <Route path='' element={<DashboardContainer />} />
 
-                                {routes.account.map(({ route, component: Component }) => (
+                                {accountRoutes.map(({ route, component: Component }) => (
                                     <Route
                                         key={route}
                                         path={`/account/${route}`.replace('//', '/')}

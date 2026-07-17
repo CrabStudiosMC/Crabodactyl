@@ -130,7 +130,6 @@ const EnhancedForm = withFormik<Props & { location: Location }, Values>({
                 setSubmitting(false);
             })
             .catch((error) => {
-                console.error(error);
                 setSubmitting(false);
                 clearAndAddHttpError({ error });
             });

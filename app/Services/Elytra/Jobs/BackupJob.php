@@ -4,19 +4,20 @@
 namespace Pterodactyl\Services\Elytra\Jobs;
 
 use Carbon\CarbonImmutable;
-use Pterodactyl\Models\Backup;
-use Pterodactyl\Models\Server;
-use Pterodactyl\Models\ElytraJob;
-use Pterodactyl\Models\Permission;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Pterodactyl\Contracts\Elytra\Job;
+use Pterodactyl\Models\Backup;
+use Pterodactyl\Models\ElytraJob;
+use Pterodactyl\Models\Permission;
 use Pterodactyl\Models\ScheduleRun;
-use Pterodactyl\Services\Schedules\ScheduleRunService;
+use Pterodactyl\Models\Server;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
-use Pterodactyl\Services\Elytra\ElytraJobService;
-use Pterodactyl\Services\Backups\ServerStateService;
 use Pterodactyl\Services\Backups\DownloadLinkService;
+use Pterodactyl\Services\Backups\ServerStateService;
+use Pterodactyl\Services\Elytra\ElytraJobService;
+use Pterodactyl\Services\Schedules\ScheduleRunService;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
 
 class BackupJob implements Job
@@ -189,7 +190,10 @@ class BackupJob implements Job
         ];
 
         if (isset($jobData['backup_uuid'])) {
-            $backup = Backup::where('uuid', $jobData['backup_uuid'])->first();
+            $server = $job->server;
+            $backup = $server->relationLoaded('backups')
+                ? $server->backups->firstWhere('uuid', $jobData['backup_uuid'])
+                : $server->backups()->where('uuid', $jobData['backup_uuid'])->first();
             if ($backup) {
                 $response['backup'] = $this->backupTransformer->transform($backup);
             }
@@ -242,7 +246,7 @@ class BackupJob implements Job
     private function submitDeleteJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $jobData = $job->job_data;
-        $backup = Backup::where('uuid', $jobData['backup_uuid'])->firstOrFail();
+        $backup = $server->backups()->where('uuid', $jobData['backup_uuid'])->firstOrFail();
 
         $elytraJobData = [
             'server_id' => $server->uuid,
@@ -259,11 +263,44 @@ class BackupJob implements Job
     private function submitBulkDeleteJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $jobData = $job->job_data;
+        $requestedBackupUuids = [];
+
+        foreach ($jobData['groups'] as $group) {
+            foreach ($group['backups'] as $backup) {
+                $requestedBackupUuids[] = $backup['backup_uuid'];
+            }
+        }
+
+        $backups = $server->backups()
+            ->whereIn('uuid', array_unique($requestedBackupUuids))
+            ->get()
+            ->keyBy('uuid');
+        $trustedGroups = [];
+
+        foreach ($requestedBackupUuids as $backupUuid) {
+            $backup = $backups->get($backupUuid);
+            if (!$backup) {
+                throw (new ModelNotFoundException())->setModel(Backup::class, [$backupUuid]);
+            }
+
+            $trustedGroups[$backup->getElytraAdapterType()][] = [
+                'backup_uuid' => $backup->uuid,
+                'snapshot_id' => (string) $backup->snapshot_id,
+            ];
+        }
+
+        $groups = [];
+        foreach ($trustedGroups as $adapterType => $groupBackups) {
+            $groups[] = [
+                'adapter_type' => $adapterType,
+                'backups' => $groupBackups,
+            ];
+        }
 
         $elytraJobData = [
             'server_id' => $server->uuid,
             'operation' => 'bulk_delete',
-            'groups' => $jobData['groups'] ?? [],
+            'groups' => $groups,
         ];
 
         $response = $elytraRepository->setServer($server)->createJob('backup_bulk_delete', $elytraJobData);
@@ -274,7 +311,7 @@ class BackupJob implements Job
     private function submitRestoreJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $jobData = $job->job_data;
-        $backup = Backup::where('uuid', $jobData['backup_uuid'])->firstOrFail();
+        $backup = $server->backups()->where('uuid', $jobData['backup_uuid'])->firstOrFail();
 
         // Rustic restores are handled entirely by the daemon, so no panel-generated
         // download URL is required.
@@ -425,7 +462,7 @@ class BackupJob implements Job
 
         if ($statusData['successful']) {
             $jobData = $job->job_data;
-            $backup = Backup::where('uuid', $jobData['backup_uuid'])->first();
+            $backup = $job->server->backups()->where('uuid', $jobData['backup_uuid'])->first();
 
             if ($backup) {
                 $server = $backup->server;
@@ -794,4 +831,3 @@ class BackupJob implements Job
         return 'Backup operation failed. Please contact an administrator for details.'; // todo: better sanitization - elllie
     }
 }
-

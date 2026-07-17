@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Providers;
 
 use Pterodactyl\Models;
@@ -22,8 +23,14 @@ class AppServiceProvider extends ServiceProvider
   {
     Schema::defaultStringLength(191);
 
-    View::share('appVersion', $this->versionData()['version'] ?? 'undefined');
-    View::share('appIsGit', $this->versionData()['is_git'] ?? false);
+    // Version data is only rendered in the admin layout. Deferring the lookup
+    // avoids a cache round-trip for every API and client request.
+    View::composer('layouts.admin', function ($view) {
+      $version = $this->versionData();
+
+      $view->with('appVersion', $version['version'] ?? 'undefined');
+      $view->with('appIsGit', $version['is_git'] ?? false);
+    });
 
     Paginator::useBootstrap();
 

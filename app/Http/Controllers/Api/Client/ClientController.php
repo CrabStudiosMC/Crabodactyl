@@ -10,6 +10,7 @@ use Spatie\QueryBuilder\AllowedFilter;
 use Pterodactyl\Models\Filters\MultiFieldServerFilter;
 use Pterodactyl\Transformers\Api\Client\ServerTransformer;
 use Pterodactyl\Http\Requests\Api\Client\GetServersRequest;
+use Pterodactyl\Transformers\Api\Client\ServerSummaryTransformer;
 
 class ClientController extends ClientApiController
 {
@@ -28,11 +29,19 @@ class ClientController extends ClientApiController
     public function index(GetServersRequest $request): array
     {
         $user = $request->user();
-        $transformer = $this->getTransformer(ServerTransformer::class);
+        $summary = $request->query('view') === 'summary';
+        $transformer = $this->getTransformer($summary ? ServerSummaryTransformer::class : ServerTransformer::class);
 
         // Start the query builder and ensure we eager load any requested relationships from the request.
+        $query = Server::query();
+        if ($summary) {
+            $query->with('node.location')->withExists('transfer');
+        } else {
+            $query->with($this->getIncludesForTransformer($transformer, ['node']));
+        }
+
         $builder = QueryBuilder::for(
-            Server::query()->with($this->getIncludesForTransformer($transformer, ['node']))
+            $query
         )->allowedFilters([
             'uuid',
             'name',
@@ -54,18 +63,20 @@ class ClientController extends ClientApiController
             } else {
                 $builder = $type === 'admin-all'
                     ? $builder
-                    : $builder->whereNotIn('servers.id', $user->accessibleServers()->pluck('id')->all());
+                    : $builder->whereNotIn('servers.id', $user->accessibleServers()->select('servers.id'));
             }
         } elseif ($type === 'owner') {
             $builder = $builder->where('servers.owner_id', $user->id);
         } elseif ($type === 'all') {
             // Yes, I'm well aware this and the one below it are the same function, shut Up, I know. it's not a bug
-            $builder = $builder->whereIn('servers.id', $user->accessibleServers()->pluck('id')->all());
+            $builder = $builder->whereIn('servers.id', $user->accessibleServers()->select('servers.id'));
         } else {
-            $builder = $builder->whereIn('servers.id', $user->accessibleServers()->pluck('id')->all());
+            $builder = $builder->whereIn('servers.id', $user->accessibleServers()->select('servers.id'));
         }
 
-        $servers = $builder->paginate(min($request->query('per_page', 50), 100))->appends($request->query());
+        $defaultPageSize = $summary ? config('pterodactyl.paginate.frontend.servers', 15) : 50;
+        $pageSize = max(1, min((int) $request->query('per_page', $defaultPageSize), 100));
+        $servers = $builder->paginate($pageSize)->appends($request->query());
 
         return $this->fractal->transformWith($transformer)->collection($servers)->toArray();
     }

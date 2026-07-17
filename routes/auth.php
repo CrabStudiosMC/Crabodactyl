@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Auth;
 
@@ -24,7 +25,8 @@ Route::get('/password/reset/{token}', [Auth\LoginController::class, 'index'])->n
 Route::middleware(['throttle:authentication'])->group(function () {
   // Login endpoints.
   Route::post('/login', [Auth\LoginController::class, 'login'])
-    ->middleware('captcha');
+    ->middleware('captcha')
+    ->name('auth.post.login');
   Route::post('/login/checkpoint', Auth\LoginCheckpointController::class)->name('auth.login-checkpoint');
 
   // Forgot password route. A post to this endpoint will trigger an

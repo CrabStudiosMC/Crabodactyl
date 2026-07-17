@@ -72,7 +72,6 @@ const flashes: FlashStore = {
             state.items = [];
             return;
         }
-        console.error(payload.error);
         const flash = {
             type: 'error' as const,
             key: payload.key,

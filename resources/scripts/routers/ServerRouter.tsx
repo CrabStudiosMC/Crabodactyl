@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import isEqual from 'react-fast-compare';
 import type { RefObject } from 'react';
 import {
     Fragment,
@@ -18,9 +17,11 @@ import {
     useRef,
     useState,
 } from 'react';
+import isEqual from 'react-fast-compare';
 import { NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
 
-import routes, { type ServerRouteDefinition, getServerNavRoutes } from '@/routers/routes';
+import type { ServerRouteDefinition } from '@/routers/routeTypes';
+import serverRoutes, { getServerNavRoutes } from '@/routers/serverRoutes';
 
 import {
     DropdownMenu,
@@ -37,6 +38,7 @@ import MobileTopBar from '@/components/elements/MobileTopBar';
 import PermissionRoute from '@/components/elements/PermissionRoute';
 import Logo from '@/components/elements/PyroLogo';
 import { NotFound, ServerError } from '@/components/elements/ScreenBlock';
+import Spinner from '@/components/elements/Spinner';
 import CommandMenu from '@/components/elements/commandk/CmdK';
 import ConflictStateRenderer from '@/components/server/ConflictStateRenderer';
 import CurrentServerSwitcher from '@/components/server/CurrentServerSwitcher';
@@ -222,20 +224,12 @@ const ServerRouter = () => {
     // collapsing/expanding the sidebar (which hides category headings via
     // display:none and shifts NavLink offsets) is reflected immediately.
     //
-    // Toggle also triggers the sidebar's 200ms width/padding transition AND
-    // a 320ms staggered entrance animation on each NavLink (pyro-sidebar-in
-    // uses `transform: translateY(-6px) → none`). The first measurement is
-    // taken synchronously, then we re-measure once the staggered animations
-    // have visually settled so any layout shift the browser only commits
-    // mid-transition is picked up.
+    // Toggle also triggers the sidebar's 200ms width/padding transition. Take
+    // one synchronous measurement and one after that transition settles.
     useLayoutEffect(() => {
         setTop(calculateTop(location.pathname));
-        const t1 = setTimeout(() => setTop(calculateTop(location.pathname)), 220);
-        const t2 = setTimeout(() => setTop(calculateTop(location.pathname)), 380);
-        return () => {
-            clearTimeout(t1);
-            clearTimeout(t2);
-        };
+        const timeoutId = setTimeout(() => setTop(calculateTop(location.pathname)), 220);
+        return () => clearTimeout(timeoutId);
     }, [location.pathname, sidebarCollapsed, id]);
 
     const [height, setHeight] = useState('28px');
@@ -326,6 +320,7 @@ const ServerRouter = () => {
                         isVisible={isMobileMenuVisible}
                         onClose={closeMobileMenu}
                         serverId={id}
+                        routes={navRoutes}
                         databaseLimit={databaseLimit}
                         backupLimit={backupLimit}
                         allocationLimit={allocationLimit}
@@ -456,13 +451,13 @@ const ServerRouter = () => {
                                 ) : (
                                     <ErrorBoundary>
                                         <Routes location={location}>
-                                            {routes.server.map(({ route, permission, component: Component }) => (
+                                            {serverRoutes.map(({ route, permission, component: Component }) => (
                                                 <Route
                                                     key={route}
                                                     path={route}
                                                     element={
                                                         <PermissionRoute permission={permission ?? undefined}>
-                                                            <Suspense fallback={null}>
+                                                            <Suspense fallback={<Spinner centered />}>
                                                                 <Component />
                                                             </Suspense>
                                                         </PermissionRoute>

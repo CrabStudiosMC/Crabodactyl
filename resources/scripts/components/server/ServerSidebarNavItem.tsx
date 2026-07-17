@@ -2,7 +2,7 @@
 import { forwardRef } from 'react';
 import { NavLink } from 'react-router-dom';
 
-import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routes';
+import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routeTypes';
 
 import Can from '@/components/elements/Can';
 import { getAvailableLoaders } from '@/components/server/modrinth/eggfeatures';

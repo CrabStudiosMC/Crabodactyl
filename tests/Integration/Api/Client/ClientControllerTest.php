@@ -1,10 +1,12 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client;
 
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Subuser;
+use Illuminate\Support\Facades\DB;
 use Pterodactyl\Models\Allocation;
 use Pterodactyl\Models\Permission;
 
@@ -37,6 +39,57 @@ class ClientControllerTest extends ClientApiIntegrationTestCase
         $response->assertJsonPath('data.0.attributes.server_owner', true);
         $response->assertJsonPath('meta.pagination.total', 1);
         $response->assertJsonPath('meta.pagination.per_page', 50);
+    }
+
+    public function testSummaryViewUsesConfiguredPageSizeAndConstantQueryCount(): void
+    {
+        $user = User::factory()->create();
+        $server = $this->createServerModel(['user_id' => $user->id]);
+        $server->allocation->update(['notes' => 'Private allocation note']);
+
+        for ($index = 1; $index < 20; ++$index) {
+            $this->createServerModel([
+                'user_id' => $user->id,
+                'node_id' => $server->node_id,
+                'egg_id' => $server->egg_id,
+                'nest_id' => $server->nest_id,
+            ]);
+        }
+
+        $connection = DB::connection();
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+
+        try {
+            $response = $this->actingAs($user)->getJson('/api/client?view=summary');
+            $queryCount = count($connection->getQueryLog());
+        } finally {
+            $connection->disableQueryLog();
+        }
+
+        $response->assertOk();
+        $response->assertJsonCount(15, 'data');
+        $response->assertJsonPath('meta.pagination.per_page', 15);
+        $response->assertJsonPath('meta.pagination.total', 20);
+        $response->assertJsonPath('data.0.attributes.identifier', $server->uuidShort);
+        $response->assertJsonPath('data.0.attributes.name', $server->name);
+        $response->assertJsonPath('data.0.attributes.limits.memory', $server->memory);
+        $response->assertJsonCount(1, 'data.0.attributes.relationships.allocations.data');
+        $response->assertJsonPath('data.0.attributes.relationships.allocations.data.0.attributes.notes', null);
+        $response->assertJsonMissingPath('data.0.attributes.relationships.variables');
+
+        $this->assertLessThanOrEqual(7, $queryCount, 'Summary query count should not grow with the number of servers.');
+    }
+
+    public function testSummaryViewAllowsExplicitPageSize(): void
+    {
+        $user = User::factory()->create();
+        $this->createServerModel(['user_id' => $user->id]);
+
+        $this->actingAs($user)
+            ->getJson('/api/client?view=summary&per_page=100')
+            ->assertOk()
+            ->assertJsonPath('meta.pagination.per_page', 100);
     }
 
     /**

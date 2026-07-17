@@ -47,7 +47,6 @@ const ForgotPasswordContainer = () => {
                 addFlash({ type: 'success', title: 'Success', message: response.data.status || 'Email sent!' });
             })
             .catch((error) => {
-                console.error(error);
                 addFlash({ type: 'error', title: 'Error', message: httpErrorToHuman(error) });
             })
             .finally(() => {
@@ -77,8 +76,7 @@ const ForgotPasswordContainer = () => {
 
                     <Captcha
                         className='mt-6'
-                        onError={(error) => {
-                            console.error('Captcha error:', error);
+                        onError={() => {
                             addFlash({
                                 type: 'error',
                                 title: 'Error',

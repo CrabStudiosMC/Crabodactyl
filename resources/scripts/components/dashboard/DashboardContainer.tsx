@@ -29,8 +29,8 @@ const DashboardContainer = () => {
     const rootAdmin = useStoreState((state) => state.user.data!.rootAdmin);
 
     const { data: servers, error } = useSWR<PaginatedResult<Server>>(
-        ['/api/client/servers', rootAdmin, page],
-        () => getServers({ page, type: rootAdmin ? 'admin-all' : undefined }),
+        ['/api/client/servers', 'summary', rootAdmin, page],
+        () => getServers({ page, view: 'summary', type: rootAdmin ? 'admin-all' : undefined }),
         { revalidateOnFocus: false },
     );
 
@@ -57,8 +57,8 @@ const DashboardContainer = () => {
         <PageContentBlock title={'Dashboard'} showFlashKey={'dashboard'}>
             <div className='w-full h-full min-h-full flex-1 flex flex-col px-2 sm:px-0'>
                 <div
-                    className='transform-gpu skeleton-anim-2 mb-3 sm:mb-4'
-                    style={{ animationDelay: '50ms', animationTimingFunction: SKELETON_TIMING }}
+                    className='skeleton-anim-2 mb-3 sm:mb-4'
+                    style={{ animationDelay: '20ms', animationTimingFunction: SKELETON_TIMING }}
                 >
                     <MainPageHeader title={'Servers'} />
                 </div>
@@ -74,9 +74,9 @@ const DashboardContainer = () => {
                                     {items.map((server, index) => (
                                         <div
                                             key={server.uuid}
-                                            className='transform-gpu skeleton-anim-2'
+                                            className='skeleton-anim-2'
                                             style={{
-                                                animationDelay: `${index * 50 + 50}ms`,
+                                                animationDelay: `${Math.min(index, 5) * 30 + 40}ms`,
                                                 animationTimingFunction: SKELETON_TIMING,
                                             }}
                                         >

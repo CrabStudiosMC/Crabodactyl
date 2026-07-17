@@ -3,8 +3,7 @@ import { AbbrApi, Gear, House, Key, Xmark } from '@gravity-ui/icons';
 import React, { Fragment } from 'react';
 import { NavLink } from 'react-router-dom';
 
-import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routes';
-import { getServerNavRoutes } from '@/routers/routes';
+import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routeTypes';
 
 import Can from '@/components/elements/Can';
 import SidebarUserSection from '@/components/server/SidebarUserSection';
@@ -24,10 +23,7 @@ const MobileFullScreenMenu = ({ isVisible, onClose, minimalUser, children }: Mob
     if (!isVisible) return null;
 
     return (
-        <div
-            className='lg:hidden fixed inset-0 z-9999 bg-[#0a0a0a]/98 backdrop-blur-md pt-16 flex flex-col'
-            style={{ animation: 'pyro-mobile-menu-in 220ms both ease-out' }}
-        >
+        <div className='pyro-mobile-menu-anim lg:hidden fixed inset-0 z-9999 bg-[#0a0a0a]/98 backdrop-blur-md pt-16 flex flex-col'>
             <button
                 onClick={onClose}
                 className='absolute top-4 right-4 p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-md transition-colors'
@@ -159,25 +155,24 @@ interface ServerMobileMenuProps {
     isVisible: boolean;
     onClose: () => void;
     serverId?: string;
+    routes: ServerRouteDefinition[];
     databaseLimit?: number | null;
     backupLimit?: number | null;
     allocationLimit?: number | null;
 }
 
-export const ServerMobileMenu = ({ isVisible, onClose, serverId }: ServerMobileMenuProps) => {
+export const ServerMobileMenu = ({ isVisible, onClose, serverId, routes }: ServerMobileMenuProps) => {
     if (!serverId) return null;
-
-    const navRoutes = getServerNavRoutes();
 
     // Group routes by category — mirrors the desktop sidebar grouping.
     const CATEGORY_ORDER: (string | undefined)[] = [undefined, 'Files & Data', 'Configuration', 'Management'];
     const buckets = new Map<string | undefined, ServerRouteDefinition[]>();
-    for (const r of navRoutes) {
+    for (const r of routes) {
         const cat = r.category;
         if (!buckets.has(cat)) buckets.set(cat, []);
         buckets.get(cat)!.push(r);
     }
-    for (const r of navRoutes) {
+    for (const r of routes) {
         if (!CATEGORY_ORDER.includes(r.category)) CATEGORY_ORDER.push(r.category);
     }
     const groups = CATEGORY_ORDER.filter((c) => buckets.has(c)).map((c) => ({ category: c, routes: buckets.get(c)! }));

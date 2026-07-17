@@ -54,22 +54,16 @@ function LoginContainer() {
             const captchaResponse = getCaptchaResponse();
             const fieldName = CaptchaManager.getProviderInstance().getResponseFieldName();
 
-            console.log('Captcha enabled, response:', captchaResponse, 'fieldName:', fieldName);
-
             if (fieldName) {
                 if (captchaResponse) {
                     loginData = { ...values, [fieldName]: captchaResponse };
-                    console.log('Adding captcha to login data:', loginData);
                 } else {
                     // Captcha is enabled but no response - show error
-                    console.error('Captcha enabled but no response available');
                     clearAndAddHttpError({ error: new Error('Please complete the captcha verification.') });
                     setSubmitting(false);
                     return;
                 }
             }
-        } else {
-            console.log('Captcha not enabled');
         }
 
         login(loginData)
@@ -130,8 +124,7 @@ function LoginContainer() {
 
                     <Captcha
                         className='mt-6'
-                        onError={(error) => {
-                            console.error('Captcha error:', error);
+                        onError={() => {
                             clearAndAddHttpError({
                                 error: new Error('Captcha verification failed. Please try again.'),
                             });

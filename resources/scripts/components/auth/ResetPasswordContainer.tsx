@@ -49,27 +49,18 @@ function ResetPasswordContainer() {
         if (CaptchaManager.isEnabled()) {
             const fieldName = CaptchaManager.getProviderInstance().getResponseFieldName();
 
-            console.log('Captcha enabled, response:', captchaResponse, 'fieldName:', fieldName);
-
             if (fieldName) {
                 if (captchaResponse) {
                     resetData = {
                         ...resetData,
                         [fieldName]: captchaResponse,
                     };
-
-                    console.log('Adding captcha to reset data:');
-                    console.debug(resetData);
                 } else {
-                    console.error('Captcha enabled but no response available');
-                    console.log(captchaResponse);
                     clearAndAddHttpError({ error: new Error('Please complete the captcha verification.') });
                     setSubmitting(false);
                     return;
                 }
             }
-        } else {
-            console.log('Captcha not enabled');
         }
 
         performPasswordReset(email, resetData)
@@ -78,8 +69,6 @@ function ResetPasswordContainer() {
                 window.location = '/';
             })
             .catch((error) => {
-                console.error(error);
-
                 setSubmitting(false);
                 clearAndAddHttpError({
                     error: new Error(error),
@@ -128,8 +117,7 @@ function ResetPasswordContainer() {
                     </div>
                     <Captcha
                         className='mt-6'
-                        onError={(error) => {
-                            console.error('Captcha error:', error);
+                        onError={() => {
                             clearAndAddHttpError({
                                 error: new Error('Captcha verification failed. Please try again.'),
                             });

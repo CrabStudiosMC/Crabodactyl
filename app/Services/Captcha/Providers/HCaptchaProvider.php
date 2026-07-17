@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Captcha\Providers;
 
 use Illuminate\Support\Facades\Http;
@@ -77,9 +78,9 @@ class HCaptchaProvider implements CaptchaProviderInterface
             return (bool) $result['success'];
         } catch (\Exception $e) {
             Log::error('hCaptcha verification exception', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception' => $e::class,
             ]);
+
             return false;
         }
     }

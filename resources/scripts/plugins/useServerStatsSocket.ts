@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { SocketEvent, SocketRequest } from '@/components/server/events';
+
 import { Server } from '@/api/server/getServer';
 import { ServerPowerState, ServerStats } from '@/api/server/getServerResourceUsage';
 import getWebsocketToken from '@/api/server/getWebsocketToken';
-
-import { SocketEvent, SocketRequest } from '@/components/server/events';
 
 import { Websocket } from '@/plugins/Websocket';
 
@@ -29,15 +29,20 @@ const EMPTY: ServerStats = {
     uptime: 0,
 };
 
+const OFFSCREEN_DISCONNECT_DELAY = 15_000;
+const TOKEN_RETRY_BASE_DELAY = 5_000;
+const TOKEN_RETRY_MAX_DELAY = 30_000;
+
 // Streams a single server's resource usage over the Elytra websocket (the same
 // channel the server console uses), updating as fast as the daemon pushes stats
 // rather than on a fixed HTTP poll. The socket is opened lazily the first time
-// the row scrolls into view and kept until the component unmounts.
+// the row scrolls near the viewport. Connections that remain offscreen are
+// closed after a short grace period so long dashboards have a bounded number
+// of active sockets without reconnecting during small/quick scrolls.
 function useServerStatsSocket<T extends HTMLElement = HTMLElement>(server: Server) {
     const [stats, setStats] = useState<ServerStats | null>(null);
     const containerRef = useRef<T>(null);
     const socketRef = useRef<Websocket | null>(null);
-    const updatingTokenRef = useRef(false);
 
     // Suspended / installing / transferring / restoring servers have no live
     // stats to stream, so there's nothing to connect for.
@@ -50,41 +55,109 @@ function useServerStatsSocket<T extends HTMLElement = HTMLElement>(server: Serve
     useEffect(() => {
         const el = containerRef.current;
         if (!canConnect || !el) {
+            setStats(null);
             return;
         }
 
-        const connect = () => {
-            if (socketRef.current) {
+        setStats(null);
+
+        let disposed = false;
+        let isNearViewport = false;
+        let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
+        let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+        let reconnectDelay = TOKEN_RETRY_BASE_DELAY;
+
+        const cancelDisconnect = () => {
+            if (disconnectTimer !== undefined) {
+                clearTimeout(disconnectTimer);
+                disconnectTimer = undefined;
+            }
+        };
+
+        const cancelReconnect = () => {
+            if (reconnectTimer !== undefined) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = undefined;
+            }
+        };
+
+        const disconnect = () => {
+            cancelDisconnect();
+            cancelReconnect();
+            const socket = socketRef.current;
+            if (socket) {
+                socketRef.current = null;
+                socket.removeAllListeners();
+                socket.close();
+            }
+
+            if (!disposed) setStats(null);
+        };
+
+        const scheduleDisconnect = () => {
+            if (!socketRef.current || disconnectTimer !== undefined) return;
+            disconnectTimer = setTimeout(disconnect, OFFSCREEN_DISCONNECT_DELAY);
+        };
+
+        const scheduleReconnect = () => {
+            if (disposed || !isNearViewport || document.visibilityState === 'hidden' || reconnectTimer !== undefined) {
                 return;
             }
 
+            const delay = reconnectDelay;
+            reconnectDelay = Math.min(reconnectDelay * 2, TOKEN_RETRY_MAX_DELAY);
+            reconnectTimer = setTimeout(() => {
+                reconnectTimer = undefined;
+                connect();
+            }, delay);
+        };
+
+        const connect = () => {
+            if (disposed || document.visibilityState === 'hidden' || socketRef.current) {
+                return;
+            }
+
+            cancelReconnect();
+
             const socket = new Websocket();
             socketRef.current = socket;
+            let updatingToken = false;
+
+            const isCurrent = () => !disposed && socketRef.current === socket;
 
             const updateToken = () => {
-                if (updatingTokenRef.current) {
+                if (!isCurrent() || updatingToken) {
                     return;
                 }
 
-                updatingTokenRef.current = true;
+                updatingToken = true;
                 getWebsocketToken(server.uuid)
-                    .then((data) => socket.setToken(data.token, true))
-                    .catch((error) => console.error(error))
+                    .then((data) => {
+                        if (isCurrent()) socket.setToken(data.token, true);
+                    })
+                    .catch((error) => {
+                        if (isCurrent()) console.error(error);
+                    })
                     .finally(() => {
-                        updatingTokenRef.current = false;
+                        updatingToken = false;
                     });
             };
 
-            socket.on('auth success', () => socket.send(SocketRequest.SEND_STATS));
+            socket.on('auth success', () => {
+                reconnectDelay = TOKEN_RETRY_BASE_DELAY;
+                socket.send(SocketRequest.SEND_STATS);
+            });
             socket.on('token expiring', updateToken);
             socket.on('token expired', updateToken);
             socket.on('daemon error', (message) => console.warn('Got error message from daemon socket:', message));
 
             socket.on(SocketEvent.STATUS, (status: ServerPowerState) => {
+                if (!isCurrent()) return;
                 setStats((prev) => ({ ...(prev ?? EMPTY), status }));
             });
 
             socket.on(SocketEvent.STATS, (data: string) => {
+                if (!isCurrent()) return;
                 let parsed: DaemonStats;
                 try {
                     parsed = JSON.parse(data);
@@ -105,28 +178,56 @@ function useServerStatsSocket<T extends HTMLElement = HTMLElement>(server: Serve
             });
 
             getWebsocketToken(server.uuid)
-                .then((data) => socket.setToken(data.token).connect(data.socket))
-                .catch((error) => console.error(error));
+                .then((data) => {
+                    if (isCurrent()) socket.setToken(data.token).connect(data.socket);
+                })
+                .catch((error) => {
+                    if (!isCurrent()) return;
+                    console.error(error);
+                    disconnect();
+                    scheduleReconnect();
+                });
         };
 
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) {
-                    observer.disconnect();
-                    connect();
-                }
-            },
-            { rootMargin: '200px' },
-        );
-        observer.observe(el);
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                cancelReconnect();
+                scheduleDisconnect();
+            } else if (isNearViewport) {
+                cancelDisconnect();
+                connect();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+
+        let observer: IntersectionObserver | undefined;
+        if ('IntersectionObserver' in window) {
+            observer = new IntersectionObserver(
+                (entries) => {
+                    isNearViewport = entries.some((entry) => entry.isIntersecting);
+                    if (isNearViewport && document.visibilityState !== 'hidden') {
+                        cancelDisconnect();
+                        connect();
+                    } else {
+                        cancelReconnect();
+                        scheduleDisconnect();
+                    }
+                },
+                { rootMargin: '200px 0px' },
+            );
+            observer.observe(el);
+        } else {
+            // Older embedded browsers: preserve live stats rather than failing
+            // the dashboard because the visibility optimization is unavailable.
+            isNearViewport = true;
+            connect();
+        }
 
         return () => {
-            observer.disconnect();
-            if (socketRef.current) {
-                socketRef.current.removeAllListeners();
-                socketRef.current.close();
-                socketRef.current = null;
-            }
+            disposed = true;
+            observer?.disconnect();
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            disconnect();
         };
     }, [server.uuid, canConnect]);
 

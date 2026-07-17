@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { EventEmitter } from 'events';
 import Sockette from 'sockette';
 
@@ -87,7 +88,12 @@ export class Websocket extends EventEmitter {
     close(code?: number, reason?: string) {
         this.url = null;
         this.token = '';
+        if (this.timer) {
+            clearTimeout(this.timer);
+            this.timer = null;
+        }
         if (this.socket) this.socket.close(code, reason);
+        this.socket = null;
     }
 
     open() {

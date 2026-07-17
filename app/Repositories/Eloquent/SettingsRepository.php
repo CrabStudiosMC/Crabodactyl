@@ -1,12 +1,17 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Repositories\Eloquent;
 
 use Pterodactyl\Models\Setting;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Pterodactyl\Contracts\Repository\SettingsRepositoryInterface;
 
 class SettingsRepository extends EloquentRepository implements SettingsRepositoryInterface
 {
+    public const CACHE_KEY = 'pterodactyl:settings:v1';
+
     private static array $cache = [];
 
     private static array $databaseMiss = [];
@@ -26,11 +31,26 @@ class SettingsRepository extends EloquentRepository implements SettingsRepositor
      */
     public function set(string $key, ?string $value = null)
     {
-        // Clear item from the cache.
-        $this->clearCache($key);
         $this->withoutFreshModel()->updateOrCreate(['key' => $key], ['value' => $value ?? '']);
 
+        Cache::forget(self::CACHE_KEY);
+        $this->clearCache($key);
         self::$cache[$key] = $value;
+    }
+
+    /**
+     * Return all settings using a shared snapshot and seed the request-local
+     * item cache so subsequent lookups do not query the database again.
+     */
+    public function all(): Collection
+    {
+        $settings = Cache::rememberForever(self::CACHE_KEY, fn () => parent::all());
+
+        foreach ($settings as $setting) {
+            self::$cache[$setting->key] = $setting->value;
+        }
+
+        return $settings;
     }
 
     /**
@@ -61,8 +81,9 @@ class SettingsRepository extends EloquentRepository implements SettingsRepositor
      */
     public function forget(string $key)
     {
-        $this->clearCache($key);
         $this->deleteWhere(['key' => $key]);
+        Cache::forget(self::CACHE_KEY);
+        $this->clearCache($key);
     }
 
     /**

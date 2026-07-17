@@ -645,17 +645,12 @@ const BackupContainerWrapper = () => {
         (async () => {
             try {
                 const http = (await import('@/api/http')).default;
-                const types = ['backup_create', 'backup_restore', 'backup_delete'];
                 const activeStatuses = new Set(['pending', 'submitted', 'running']);
-                const responses = await Promise.all(
-                    types.map((type) =>
-                        http
-                            .get(`/api/client/servers/elytra/${uuid}/jobs`, {
-                                params: { type },
-                            })
-                            .catch(() => null),
-                    ),
-                );
+                const response = await http
+                    .get(`/api/client/servers/elytra/${uuid}/jobs`, {
+                        params: { active: true },
+                    })
+                    .catch(() => null);
                 if (cancelled) return;
 
                 // Skip jobs older than 1h — almost certainly orphaned.
@@ -663,9 +658,8 @@ const BackupContainerWrapper = () => {
                 const now = Date.now();
                 setLiveProgress((prev) => {
                     const next = { ...prev };
-                    for (const res of responses) {
-                        const jobs = res?.data?.data;
-                        if (!Array.isArray(jobs)) continue;
+                    const jobs = response?.data?.data;
+                    if (Array.isArray(jobs)) {
                         for (const job of jobs) {
                             if (!activeStatuses.has(job?.status)) continue;
                             const submittedAt = job.submitted_at || job.created_at;

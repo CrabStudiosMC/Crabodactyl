@@ -100,7 +100,7 @@ export default defineConfig({
                     // ES modules tolerate intra-chunk cycles via hoisting
                     // but not cross-chunk ones — so radix / headlessui /
                     // motion / overlayscrollbars / react-router / styled /
-                    // formik / easy-peasy and React itself all stay in the
+                    // easy-peasy and React itself all stay in the
                     // catch-all vendor chunk to keep their cycles internal.
                     //
                     // The libs below are safe to split because they're
@@ -117,6 +117,17 @@ export default defineConfig({
                     if (pkg.startsWith('@xterm')) return 'vendor-xterm';
                     if (pkg === 'date-fns' || pkg === '@date-fns/tz') return 'vendor-datefns';
                     if (pkg === '@gravity-ui/icons') return 'vendor-icons';
+
+                    // Exact route-only leaves. Keep this an allowlist: broad
+                    // per-package splitting recreated the React cross-chunk
+                    // cycles described above. These packages are imported only
+                    // behind lazy account/server screens, so moving them out of
+                    // the catch-all prevents the entry from downloading them.
+                    if (pkg === 'formik' || pkg === 'yup') return 'vendor-forms';
+                    if (pkg === 'qrcode.react') return 'vendor-account-security';
+                    if (pkg === 'cronstrue') return 'vendor-schedules';
+                    if (pkg === 'yaml' || pkg === 'smol-toml') return 'vendor-file-formats';
+                    if (pkg.startsWith('d3-') || pkg === 'internmap') return 'vendor-dither';
 
                     // Everything else funnels into a single shared vendor chunk
                     // — better than ~250 tiny per-package chunks under HTTP/1.

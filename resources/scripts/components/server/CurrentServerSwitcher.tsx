@@ -4,7 +4,7 @@ import { forwardRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import useSWR from 'swr';
 
-import type { ServerRouteDefinition } from '@/routers/routes';
+import type { ServerRouteDefinition } from '@/routers/routeTypes';
 
 import {
     DropdownMenu,
@@ -47,8 +47,8 @@ const CurrentServerSwitcher = forwardRef<HTMLAnchorElement, CurrentServerSwitche
 
         // Only fetch the list while the dropdown is open.
         const { data, isLoading } = useSWR(
-            open ? ['server-switcher', rootAdmin] : null,
-            () => getServers({ type: rootAdmin ? 'admin-all' : undefined }),
+            open ? ['server-switcher', 'summary', rootAdmin, 100] : null,
+            () => getServers({ view: 'summary', perPage: 100, type: rootAdmin ? 'admin-all' : undefined }),
             { revalidateOnFocus: false },
         );
 

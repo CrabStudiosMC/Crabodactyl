@@ -6,11 +6,12 @@ namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 use Illuminate\Http\Request;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
-use Pterodactyl\Facades\Activity;
 use PragmaRX\Google2FA\Google2FA;
+use Pterodactyl\Facades\Activity;
+use Pterodactyl\Models\Permission;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Services\Elytra\ElytraJobService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
@@ -27,7 +28,11 @@ class ElytraJobsController extends ClientApiController
     {
         $jobType = $request->query('type');
 
-        if ($jobType) {
+        if (!$jobType) {
+            if (!$request->user()->can(Permission::ACTION_BACKUP_READ, $server)) {
+                throw new AuthorizationException();
+            }
+        } else {
             $handler = $this->elytraJobService->getJobHandler($jobType);
             $requiredPermissions = $handler->getRequiredPermissions('index');
 
@@ -41,7 +46,8 @@ class ElytraJobsController extends ClientApiController
         $jobs = $this->elytraJobService->listJobs(
             $server,
             $request->query('type'),
-            $request->query('status')
+            $request->query('status'),
+            $request->boolean('active')
         );
 
         return new JsonResponse([
@@ -177,4 +183,3 @@ class ElytraJobsController extends ClientApiController
         }
     }
 }
-
