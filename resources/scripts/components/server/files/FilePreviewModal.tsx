@@ -22,6 +22,8 @@ const panelVariants: Variants = {
 // Subtle checkerboard so transparent images stay legible against the dark panel.
 const CHECKERBOARD = 'repeating-conic-gradient(#1b1b1f 0% 25%, #141417 0% 50%) 50% / 22px 22px';
 
+const asInlineUrl = (url: string): string => `${url}${url.includes('?') ? '&' : '?'}inline=1`;
+
 interface Props {
     file: FileObject;
     type: FilePreviewType;
@@ -58,6 +60,34 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
         };
     }, [visible, uuid, directory, file.name]);
 
+    const openInNewTab = async () => {
+        const tab = window.open('about:blank', '_blank');
+
+        try {
+            const freshUrl = await getFileDownloadUrl(uuid, join(directory, file.name));
+            if (tab) {
+                tab.opener = null;
+                tab.location.href = asInlineUrl(freshUrl);
+            }
+        } catch {
+            tab?.close();
+        }
+    };
+
+    const downloadFile = async () => {
+        try {
+            const freshUrl = await getFileDownloadUrl(uuid, join(directory, file.name));
+            const anchor = document.createElement('a');
+            anchor.href = freshUrl;
+            anchor.download = file.name;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+        } catch {
+            // The preview remains open if a fresh download URL cannot be generated.
+        }
+    };
+
     const maxWidth = type === 'audio' ? 'max-w-lg' : type === 'image' ? 'max-w-6xl' : 'max-w-5xl';
 
     const renderBody = () => {
@@ -73,6 +103,8 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
             );
         }
 
+        const previewUrl = asInlineUrl(url);
+
         if (type === 'image') {
             return (
                 <div
@@ -80,7 +112,7 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
                     style={{ background: CHECKERBOARD }}
                 >
                     <img
-                        src={url}
+                        src={previewUrl}
                         alt={file.name}
                         onClick={() => setZoomed((z) => !z)}
                         className={
@@ -93,7 +125,7 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
             );
         }
 
-        return <MediaPlayer src={url} type={type} name={file.name} />;
+        return <MediaPlayer key={previewUrl} src={previewUrl} type={type} />;
     };
 
     return (
@@ -129,29 +161,28 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
                                     </p>
                                     <p className='text-xs text-zinc-500'>{bytesToString(file.size)}</p>
                                 </div>
-                                <a
-                                    href={url ?? undefined}
-                                    target='_blank'
-                                    rel='noreferrer'
+                                <button
+                                    type='button'
+                                    onClick={openInNewTab}
                                     aria-label='Open in new tab'
                                     title='Open in new tab'
                                     className={`flex h-9 w-9 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white ${
-                                        url ? '' : 'pointer-events-none opacity-40'
+                                        url ? 'cursor-pointer' : 'pointer-events-none opacity-40'
                                     }`}
                                 >
                                     <ArrowUpRightFromSquare width={18} height={18} />
-                                </a>
-                                <a
-                                    href={url ?? undefined}
-                                    download={file.name}
+                                </button>
+                                <button
+                                    type='button'
+                                    onClick={downloadFile}
                                     aria-label='Download'
                                     title='Download'
                                     className={`flex h-9 w-9 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white ${
-                                        url ? '' : 'pointer-events-none opacity-40'
+                                        url ? 'cursor-pointer' : 'pointer-events-none opacity-40'
                                     }`}
                                 >
                                     <ArrowDownToLine width={18} height={18} />
-                                </a>
+                                </button>
                                 <button
                                     type='button'
                                     onClick={onDismissed}

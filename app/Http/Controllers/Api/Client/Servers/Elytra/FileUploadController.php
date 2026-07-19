@@ -31,6 +31,7 @@ class FileUploadController extends ClientApiController
             'object' => 'signed_url',
             'attributes' => [
                 'url' => $this->getUploadUrl($server, $request->user()),
+                'max_file_size' => $server->node->upload_size * 1024 * 1024,
             ],
         ]);
     }
@@ -49,7 +50,7 @@ class FileUploadController extends ClientApiController
 
         return sprintf(
             '%s/upload/file?token=%s',
-            $server->node->getConnectionAddress(),
+            $server->node->getBrowserConnectionAddress(),
             $token->toString()
         );
     }

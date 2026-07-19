@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { ChevronLeft, ChevronRight, Ellipsis, Gear, House, Key, Lock } from '@gravity-ui/icons';
+import { ChevronLeft, ChevronRight, Ellipsis, FileText, Gear, House, Key, Lock } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
@@ -21,6 +21,7 @@ import MobileTopBar from '@/components/elements/MobileTopBar';
 import Logo from '@/components/elements/PyroLogo';
 import { NotFound } from '@/components/elements/ScreenBlock';
 import Spinner from '@/components/elements/Spinner';
+import CommandMenu from '@/components/elements/commandk/CmdK';
 import SidebarUserSection from '@/components/server/SidebarUserSection';
 
 import http from '@/api/http';
@@ -72,6 +73,7 @@ const DashboardRouter = () => {
     const NavigationSettings = useRef(null);
     const NavigationApi = useRef(null);
     const NavigationSSH = useRef(null);
+    const NavigationActivity = useRef(null);
 
     const calculateTop = (pathname: string) => {
         // Get currents of navigation refs.
@@ -79,6 +81,7 @@ const DashboardRouter = () => {
         const ButtonSettings = NavigationSettings.current;
         const ButtonApi = NavigationApi.current;
         const ButtonSSH = NavigationSSH.current;
+        const ButtonActivity = NavigationActivity.current;
 
         // Perfectly center the page highlighter with simple math.
         // Height of navigation links (36) minus highlight height (28) equals 8. 8 divided by 2 is 4.
@@ -89,6 +92,8 @@ const DashboardRouter = () => {
             return (ButtonSettings as any).offsetTop + HighlightOffset;
         if (pathname.endsWith('/api') && ButtonApi != null) return (ButtonApi as any).offsetTop + HighlightOffset;
         if (pathname.endsWith('/ssh') && ButtonSSH != null) return (ButtonSSH as any).offsetTop + HighlightOffset;
+        if (pathname.endsWith('/activity') && ButtonActivity != null)
+            return (ButtonActivity as any).offsetTop + HighlightOffset;
         return '0';
     };
 
@@ -121,6 +126,8 @@ const DashboardRouter = () => {
 
             {/* Mobile Full Screen Menu */}
             <DashboardMobileMenu isVisible={isMobileMenuVisible} onClose={closeMobileMenu} />
+
+            <CommandMenu scope='dashboard' />
 
             <div className='flex flex-row w-full lg:pt-0 pt-16'>
                 {/* Desktop Sidebar */}
@@ -199,6 +206,15 @@ const DashboardRouter = () => {
                         >
                             <Key width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>SSH Keys</p>
+                        </NavLink>
+                        <NavLink
+                            to={'/account/activity'}
+                            end
+                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
+                            ref={NavigationActivity}
+                        >
+                            <FileText width={22} height={22} fill='currentColor' />
+                            <p className='pyro-sidebar-collapse-hide'>Activity</p>
                         </NavLink>
                         <NavLink
                             to={'/account'}

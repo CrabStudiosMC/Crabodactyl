@@ -1,6 +1,5 @@
 import axios from 'axios';
 import { join } from 'pathe';
-import { toast } from 'sonner';
 
 import type { UploadBatch, UploadEntry, UploadFailure, UploadOperation } from '@/lib/uploads';
 import { deriveOperationLabel, newOperationId, planBatches } from '@/lib/uploads';
@@ -31,7 +30,6 @@ interface ExecuteUploadOptions {
 const BATCH_CONCURRENCY = 3;
 const LISTING_REFRESH_MS = 2_000;
 const PROGRESS_PATCH_MS = 150;
-const COMPLETED_LINGER_MS = 500;
 
 /**
  * Runs one upload operation per user gesture: capped directory batches with a
@@ -96,7 +94,7 @@ async function executeUpload({
 
     const postBatch = async (batch: UploadBatch, slot: number) => {
         // Upload tokens are single-use, so every POST needs a fresh signed URL.
-        const url = await getFileUploadUrl(uuid);
+        const { url } = await getFileUploadUrl(uuid);
         const form = new FormData();
         for (const file of batch.files) {
             form.append('files', file, file.name);
@@ -203,26 +201,10 @@ async function executeUpload({
     // Always end on a fresh listing, bypassing the throttle window.
     void Promise.resolve(refreshListing()).catch(() => undefined);
 
-    if (status === 'complete') {
-        if (operation.totalFiles === 0) {
-            toast.success(emptyDirs.length === 1 ? 'Folder created.' : `${emptyDirs.length} folders created.`);
-        } else if (operation.totalFiles === 1) {
-            toast.success(`Uploaded ${operation.label}`);
-        } else {
-            toast.success(`${operation.totalFiles.toLocaleString()} files uploaded.`);
-        }
-    } else if (status === 'partial') {
-        toast.warning(
-            completedFiles < operation.totalFiles
-                ? `${completedFiles.toLocaleString()} of ${operation.totalFiles.toLocaleString()} files uploaded.`
-                : `Upload finished, but ${failures.length} folder${failures.length === 1 ? '' : 's'} could not be created.`,
-        );
-    }
-
-    // Clean and cancelled operations remove themselves; operations with failures
-    // persist in the status dialog until dismissed.
-    if (status !== 'partial') {
-        setTimeout(() => bridge.remove(operation.id), COMPLETED_LINGER_MS);
+    // Sonner owns terminal notification lifetimes and removes their operations
+    // when they close. Cancelled operations disappear immediately.
+    if (status === 'cancelled') {
+        bridge.remove(operation.id);
     }
 }
 

@@ -47,6 +47,7 @@ import ServerSidebarNavItem from '@/components/server/ServerSidebarNavItem';
 import SidebarUserSection from '@/components/server/SidebarUserSection';
 import TransferListener from '@/components/server/TransferListener';
 import WebsocketHandler from '@/components/server/WebsocketHandler';
+import FileManagerStatus from '@/components/server/files/FileManagerStatus';
 
 import { httpErrorToHuman } from '@/api/http';
 import http from '@/api/http';
@@ -426,10 +427,11 @@ const ServerRouter = () => {
                         </MainSidebar>
 
                         <MainWrapper className='w-full'>
-                            <CommandMenu />
+                            <CommandMenu scope='server' />
                             <InstallListener />
                             <TransferListener />
                             <WebsocketHandler />
+                            <FileManagerStatus />
                             <OverlayScrollbarsComponent
                                 element='main'
                                 data-pyro-main=''

@@ -24,7 +24,7 @@ interface UploadFailure {
 
 type UploadOperationStatus = 'uploading' | 'complete' | 'partial' | 'cancelled';
 
-/** Gesture-scoped upload state surfaced in the file manager status dialog. */
+/** Gesture-scoped upload state surfaced in a persistent progress notification. */
 interface UploadOperation {
     id: string;
     label: string;

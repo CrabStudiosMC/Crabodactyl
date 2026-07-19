@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { AbbrApi, Gear, House, Key, Xmark } from '@gravity-ui/icons';
+import { AbbrApi, FileText, Gear, House, Key, Xmark } from '@gravity-ui/icons';
 import React, { Fragment } from 'react';
 import { NavLink } from 'react-router-dom';
 
@@ -96,6 +96,9 @@ export const DashboardMobileMenu = ({ isVisible, onClose }: DashboardMobileMenuP
             </NavigationItem>
             <NavigationItem to='/account/ssh' icon={Key} end onClick={onClose}>
                 SSH Keys
+            </NavigationItem>
+            <NavigationItem to='/account/activity' icon={FileText} end onClick={onClose}>
+                Activity
             </NavigationItem>
             <NavigationItem to='/account' icon={Gear} end onClick={onClose}>
                 Settings

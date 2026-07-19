@@ -7,6 +7,7 @@ x-common:
         MYSQL_ROOT_PASSWORD: &db-root-password 'rootpassword'
     panel: &panel-environment
         APP_URL: 'http://panel'
+        APP_CORS_ALLOWED_ORIGINS: 'http://localhost:3000'
         # A list of valid timezones can be found here: http://php.net/manual/en/timezones.php
         APP_TIMEZONE: 'UTC'
         APP_SERVICE_AUTHOR: 'noreply@example.com'
@@ -154,6 +155,7 @@ services:
             ELYTRA_PANEL_LOCATION: 'http://panel'
             ELYTRA_TOKEN_ID: "${ELYTRA_TOKEN_ID:-}"
             ELYTRA_TOKEN: "${ELYTRA_TOKEN:-}"
+            ELYTRA_API_UPLOAD_LIMIT: '10240'
             TZ: 'UTC'
 
         volumes:
@@ -161,7 +163,7 @@ services:
             - '/var/lib/docker/containers/:/var/lib/docker/containers/:ro'
             # Server data — host path must equal container path so paths elytra hands
             # to the host Docker daemon resolve correctly when spawning game containers.
-            - '/var/lib/elytra:/var/lib/elytra'
+            - './srv/elytra:/var/lib/elytra'
             - '/tmp/elytra:/tmp/elytra'
             - '../Elytra/logs:/var/log/pterodactyl'
             - '../Elytra/config.dev.yml:/etc/elytra/config.yml'

@@ -118,7 +118,7 @@ const CurrentServerSwitcher = forwardRef<HTMLAnchorElement, CurrentServerSwitche
                     </DropdownMenuTrigger>
                 </div>
                 <DropdownMenuContent
-                    className='z-99999 w-64 max-w-[calc(100vw-24px)]'
+                    className='z-99999 w-64 max-w-[calc(100vw-24px)] bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
                     sideOffset={8}
                     collisionPadding={12}
                     side='bottom'

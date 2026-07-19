@@ -251,7 +251,7 @@ const FileEditContainer = () => {
                                         width={18}
                                         height={18}
                                         fill='currentColor'
-                                        className='ml-[19px] mr-4 text-zinc-400 flex-none'
+                                        className='ml-[12px] mr-4 text-zinc-400 flex-none'
                                     />
                                 }
                             />
@@ -295,14 +295,14 @@ const FileEditContainer = () => {
                                 </ActionButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
-                                className='max-h-60 overflow-auto z-99999 bg-[#0f0f0f] border border-[#ffffff12] rounded-lg shadow-lg p-1'
+                                className='max-h-60 overflow-y-auto z-99999 flex flex-col gap-1 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] rounded-xl p-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
                                 sideOffset={8}
                             >
                                 <For each={languages.sort((a, b) => a.name.localeCompare(b.name))} memo>
                                     {(language) => (
                                         <DropdownMenuItem
                                             key={language.name}
-                                            className='text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden'
+                                            className='cursor-pointer text-foreground focus:bg-[#ffffff10]'
                                             onSelect={() => {
                                                 setLanguage(languages.find((l) => l.name === language.name));
                                             }}
@@ -326,12 +326,12 @@ const FileEditContainer = () => {
                                 </ActionButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
-                                className='z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5 min-w-[14rem]'
+                                className='z-99999 flex flex-col gap-1 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] rounded-xl p-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] min-w-[14rem]'
                                 sideOffset={6}
                                 align='end'
                             >
                                 <DropdownMenuItem
-                                    className='flex items-center justify-between gap-3 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden'
+                                    className='flex items-center justify-between gap-3 cursor-pointer text-foreground focus:bg-[#ffffff10]'
                                     onSelect={(e) => {
                                         e.preventDefault();
                                         setWordWrap((v) => !v);
@@ -345,7 +345,7 @@ const FileEditContainer = () => {
                                     </span>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
-                                    className='flex items-center justify-between gap-3 text-sm text-[#ffffff88] hover:text-[#ffffff] hover:bg-[#ffffff11] focus:bg-[#ffffff11] focus:text-[#ffffff] rounded-md px-3 py-1.5 cursor-pointer outline-hidden'
+                                    className='flex items-center justify-between gap-3 cursor-pointer text-foreground focus:bg-[#ffffff10]'
                                     onSelect={(e) => {
                                         e.preventDefault();
                                         setFormatOnSave((v) => !v);

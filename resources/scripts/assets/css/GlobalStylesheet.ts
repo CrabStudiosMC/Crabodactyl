@@ -179,9 +179,7 @@ export default createGlobalStyle`
         position: fixed;
         inset: 0;
         z-index: 9998;
-        background: rgba(0, 0, 0, 0.55);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
+        background: rgba(0, 0, 0, 0.72);
         animation: cmdk-overlay-in 180ms ease-out;
 
         &[data-state='closed'] {
@@ -196,10 +194,8 @@ export default createGlobalStyle`
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        padding: 14vh 16px 16px;
-        background: rgba(0, 0, 0, 0.55);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
+        padding: 12vh 16px 16px;
+        background: transparent;
         animation: cmdk-overlay-in 180ms ease-out;
 
         &[data-state='closed'] {
@@ -209,13 +205,14 @@ export default createGlobalStyle`
 
     [cmdk-root] {
         width: 100%;
-        max-width: 620px;
-        border-radius: 16px;
+        max-width: 640px;
+        max-height: min(620px, 76vh);
+        border-radius: 14px;
         overflow: hidden;
         outline: none;
-        background: radial-gradient(124.75% 124.75% at 50.01% -10.55%, rgb(20, 20, 20) 0%, rgb(8, 8, 8) 100%);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+        background: #111111;
+        border: 1px solid #2a2a2a;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
         display: flex;
         flex-direction: column;
         will-change: transform, opacity;
@@ -227,14 +224,33 @@ export default createGlobalStyle`
         }
     }
 
+    .cmdk-search {
+        min-height: 58px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 16px;
+        border-bottom: 1px solid #252525;
+
+        > svg {
+            width: 19px;
+            height: 19px;
+            flex-shrink: 0;
+            color: #a1a1aa;
+        }
+
+        > kbd {
+            flex-shrink: 0;
+        }
+    }
+
     [cmdk-input] {
         width: 100%;
         font-size: 15px;
         font-weight: 500;
-        padding: 16px 20px;
+        padding: 0;
         background: transparent;
         border: 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         color: #fafafa;
         outline: none;
         caret-color: var(--color-brand);
@@ -246,11 +262,11 @@ export default createGlobalStyle`
     }
 
     [cmdk-list] {
-        height: min(360px, var(--cmdk-list-height));
-        max-height: 440px;
+        height: min(430px, var(--cmdk-list-height));
+        max-height: min(430px, calc(76vh - 104px));
         overflow: auto;
         overscroll-behavior: contain;
-        padding: 6px 0 10px;
+        padding: 7px 0;
         scroll-padding-block-start: 8px;
         scroll-padding-block-end: 8px;
         transition: height 120ms ease;
@@ -263,7 +279,7 @@ export default createGlobalStyle`
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: #71717a;
-        padding: 12px 20px 6px;
+        padding: 12px 20px 5px;
         display: flex;
         align-items: center;
     }
@@ -271,38 +287,26 @@ export default createGlobalStyle`
     [cmdk-item] {
         content-visibility: auto;
         cursor: pointer;
-        height: 40px;
+        min-height: 42px;
         font-size: 14px;
         font-weight: 500;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 0 14px;
-        border-radius: 8px;
-        margin: 1px 8px;
+        gap: 11px;
+        padding: 0 12px;
+        border-radius: 7px;
+        margin: 2px 8px;
         user-select: none;
         color: #d4d4d8;
         transition: background 120ms ease, color 120ms ease;
         position: relative;
 
         &[data-selected='true'] {
-            background: rgba(255, 255, 255, 0.06);
+            background: #242424;
             color: #ffffff;
 
             svg {
-                color: var(--color-brand);
-            }
-
-            &::before {
-                content: '';
-                position: absolute;
-                left: 0;
-                top: 50%;
-                transform: translateY(-50%);
-                width: 3px;
-                height: 60%;
-                border-radius: 999px;
-                background: var(--color-brand);
+                color: #ffffff;
             }
         }
 
@@ -320,11 +324,56 @@ export default createGlobalStyle`
         }
 
         svg {
-            width: 16px;
-            height: 16px;
+            width: 17px;
+            height: 17px;
+            flex-shrink: 0;
             color: #a1a1aa;
             transition: color 120ms ease;
         }
+
+        .cmdk-item-trailing {
+            width: 14px;
+            height: 14px;
+            margin-left: auto;
+            color: #71717a;
+        }
+
+        .cmdk-server-copy {
+            min-width: 0;
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            gap: 1px;
+
+            > span,
+            > small {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            > small {
+                color: #71717a;
+                font-size: 11px;
+                font-weight: 400;
+            }
+        }
+    }
+
+    .cmdk-server-spinner {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        border: 2px solid #3f3f46;
+        border-top-color: #d4d4d8;
+        border-radius: 999px;
+        animation: spin 700ms linear infinite;
+    }
+
+    [cmdk-separator] {
+        height: 1px;
+        margin: 7px 12px;
+        background: #252525;
     }
 
     [cmdk-empty] {
@@ -335,6 +384,41 @@ export default createGlobalStyle`
         height: 80px;
         white-space: pre-wrap;
         color: #71717a;
+    }
+
+    .cmdk-footer {
+        min-height: 38px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 16px;
+        padding: 0 14px;
+        border-top: 1px solid #252525;
+        color: #71717a;
+        font-size: 11px;
+
+        > span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+    }
+
+    [cmdk-root] kbd {
+        min-width: 24px;
+        height: 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 5px;
+        border: 1px solid #343434;
+        border-radius: 5px;
+        background: #1b1b1b;
+        color: #a1a1aa;
+        font-family: inherit;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1;
     }
 
     input::placeholder {

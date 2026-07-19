@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import type { Action, Computed, Thunk } from 'easy-peasy';
 import { action, computed, createContextStore, thunk } from 'easy-peasy';
 import isEqual from 'react-fast-compare';
@@ -110,6 +111,8 @@ export const ServerContext = createContextStore<ServerStore>({
         state.subusers.data = [];
         state.files.directory = '/';
         state.files.selectedFiles = [];
+        Object.values(state.files.uploadOperations).forEach((operation) => operation.abort.abort());
+        state.files.uploadOperations = {};
         state.schedules.data = [];
 
         if (state.socket.instance) {

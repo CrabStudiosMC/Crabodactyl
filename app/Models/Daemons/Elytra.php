@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models\Daemons;
 
 use Illuminate\Support\Str;
@@ -39,9 +40,10 @@ class Elytra implements Daemon
             ],
             'allowed_mounts' => $node->mounts->pluck('source')->toArray(),
             'remote' => route('index'),
-            'allowed_origins' => [
+            'allowed_origins' => array_values(array_unique(array_filter([
                 config('app.url'),
-            ],
+                ...config('cors.allowed_origins', []),
+            ]))),
         ];
     }
 

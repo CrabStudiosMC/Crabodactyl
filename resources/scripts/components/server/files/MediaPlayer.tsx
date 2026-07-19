@@ -1,4 +1,3 @@
-import { MusicNote } from '@gravity-ui/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // Brand accent (matches --color-brand in tailwind.css) used for the played
@@ -102,7 +101,7 @@ const IconButton = ({ label, onClick, children }: IconButtonProps) => (
         aria-label={label}
         title={label}
         onClick={onClick}
-        className='flex h-9 w-9 flex-none items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/10 hover:text-white cursor-pointer'
+        className='flex h-8 w-8 flex-none items-center justify-center rounded-md border border-transparent text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 cursor-pointer'
     >
         {children}
     </button>
@@ -111,10 +110,9 @@ const IconButton = ({ label, onClick, children }: IconButtonProps) => (
 interface Props {
     src: string;
     type: 'video' | 'audio';
-    name: string;
 }
 
-const MediaPlayer = ({ src, type, name }: Props) => {
+const MediaPlayer = ({ src, type }: Props) => {
     const mediaRef = useRef<HTMLMediaElement | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -347,26 +345,26 @@ const MediaPlayer = ({ src, type, name }: Props) => {
     };
 
     const renderControls = (withFullscreen: boolean) => (
-        <div className='flex flex-col gap-2'>
+        <div className='flex flex-col gap-1.5'>
             {/* Seek bar */}
             <div
-                className='group/seek relative flex h-4 cursor-pointer items-center touch-none'
+                className='group/seek relative flex h-5 cursor-pointer items-center touch-none'
                 onPointerDown={onSeekDown}
                 onPointerMove={onSeekMove}
                 onPointerUp={onSeekUp}
                 onPointerLeave={() => setHoverFraction(null)}
             >
-                <div className='absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-white/15'>
-                    <div className='absolute inset-y-0 left-0 bg-white/25' style={{ width: `${bufferedPct}%` }} />
+                <div className='absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/15'>
+                    <div className='absolute inset-y-0 left-0 bg-white/20' style={{ width: `${bufferedPct}%` }} />
                     <div className='absolute inset-y-0 left-0' style={{ width: `${playedPct}%`, background: BRAND }} />
                 </div>
                 <div
-                    className='absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow transition-opacity group-hover/seek:opacity-100'
+                    className='absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/40 bg-white opacity-0 transition-opacity group-hover/seek:opacity-100'
                     style={{ left: `${playedPct}%`, top: '50%' }}
                 />
                 {hoverFraction !== null && duration > 0 && (
                     <div
-                        className='pointer-events-none absolute -top-7 -translate-x-1/2 rounded bg-black/80 px-1.5 py-0.5 text-[10px] text-white tabular-nums'
+                        className='pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/10 bg-[#181818] px-1.5 py-0.5 text-[10px] text-zinc-100 tabular-nums shadow-md'
                         style={{ left: `${hoverFraction * 100}%` }}
                     >
                         {formatTime(hoverFraction * duration)}
@@ -375,34 +373,34 @@ const MediaPlayer = ({ src, type, name }: Props) => {
             </div>
 
             {/* Control row */}
-            <div className='flex items-center gap-2'>
+            <div className='flex items-center gap-1'>
                 <IconButton label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
                     {playing ? <PauseIcon className='h-5 w-5' /> : <PlayIcon className='h-5 w-5' />}
                 </IconButton>
-                <span className='select-none text-xs tabular-nums text-zinc-300'>
+                <span className='ml-1 select-none text-xs tabular-nums text-zinc-300'>
                     {formatTime(currentTime)} <span className='text-zinc-500'>/ {formatTime(duration)}</span>
                 </span>
 
                 <div className='flex-1' />
 
-                <div className='flex items-center gap-1.5'>
+                <div className='hidden items-center gap-1 sm:flex'>
                     <IconButton label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
                         <VolumeIcon className='h-5 w-5' />
                     </IconButton>
                     <div
-                        className='relative flex h-4 w-16 cursor-pointer items-center touch-none'
+                        className='relative flex h-5 w-16 cursor-pointer items-center touch-none'
                         onPointerDown={onVolDown}
                         onPointerMove={onVolMove}
                         onPointerUp={onVolUp}
                     >
-                        <div className='absolute inset-x-0 h-1 rounded-full bg-white/20'>
+                        <div className='absolute inset-x-0 h-1 rounded-full bg-white/15'>
                             <div
                                 className='absolute inset-y-0 left-0 rounded-full'
                                 style={{ width: `${volumePct}%`, background: BRAND }}
                             />
                         </div>
                         <div
-                            className='absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow'
+                            className='absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/40 bg-white'
                             style={{ left: `${volumePct}%`, top: '50%' }}
                         />
                     </div>
@@ -412,7 +410,7 @@ const MediaPlayer = ({ src, type, name }: Props) => {
                     type='button'
                     onClick={cycleRate}
                     title='Playback speed'
-                    className='flex h-9 min-w-9 flex-none items-center justify-center rounded-lg px-2 text-xs font-semibold text-zinc-200 tabular-nums transition-colors hover:bg-white/10 hover:text-white cursor-pointer'
+                    className='flex h-8 min-w-8 flex-none items-center justify-center rounded-md border border-transparent px-2 text-xs font-medium text-zinc-300 tabular-nums transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 cursor-pointer'
                 >
                     {rate}x
                 </button>
@@ -436,25 +434,59 @@ const MediaPlayer = ({ src, type, name }: Props) => {
                 ref={containerRef}
                 tabIndex={0}
                 onKeyDown={onKeyDown}
-                className='w-full select-none rounded-xl border border-white/10 p-5 outline-none'
-                style={{ background: 'linear-gradient(160deg, rgba(234,98,39,0.12) 0%, rgba(0,0,0,0.25) 60%)' }}
+                className='w-full select-none rounded-lg border border-white/10 bg-[#111111] px-2.5 py-2 outline-none shadow-sm focus-within:border-white/15'
             >
                 <audio {...mediaEventProps} />
-                <div className='mb-5 flex items-center gap-4'>
-                    <div
-                        className='flex h-16 w-16 flex-none items-center justify-center rounded-xl text-white shadow-lg'
-                        style={{ background: 'var(--color-brand-grad, #ea6227)' }}
-                    >
-                        <MusicNote width={28} height={28} />
+                {errored ? (
+                    <div className='flex min-h-10 items-center justify-center px-3 text-sm text-zinc-400'>
+                        This file can&apos;t be played.
                     </div>
-                    <div className='min-w-0'>
-                        <p className='truncate font-semibold text-zinc-100'>{name}</p>
-                        <p className='text-xs text-zinc-400'>
-                            {errored ? 'Unable to play this file' : playing ? 'Now playing' : 'Paused'}
-                        </p>
+                ) : (
+                    <div className='flex items-center gap-1.5'>
+                        <IconButton label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+                            {waiting ? (
+                                <span className='h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-white' />
+                            ) : playing ? (
+                                <PauseIcon className='h-5 w-5' />
+                            ) : (
+                                <PlayIcon className='h-5 w-5' />
+                            )}
+                        </IconButton>
+
+                        <span className='w-9 flex-none text-right text-xs tabular-nums text-zinc-300'>
+                            {formatTime(currentTime)}
+                        </span>
+
+                        <div
+                            className='group/seek relative flex h-6 min-w-0 flex-1 cursor-pointer items-center touch-none'
+                            onPointerDown={onSeekDown}
+                            onPointerMove={onSeekMove}
+                            onPointerUp={onSeekUp}
+                            onPointerLeave={() => setHoverFraction(null)}
+                        >
+                            <div className='absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/15'>
+                                <div
+                                    className='absolute inset-y-0 left-0 bg-white/25'
+                                    style={{ width: `${bufferedPct}%` }}
+                                />
+                                <div
+                                    className='absolute inset-y-0 left-0'
+                                    style={{ width: `${playedPct}%`, background: BRAND }}
+                                />
+                            </div>
+                            <div
+                                className='absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/40 bg-white opacity-0 transition-opacity group-hover/seek:opacity-100'
+                                style={{ left: `${playedPct}%`, top: '50%' }}
+                            />
+                        </div>
+
+                        <span className='w-9 flex-none text-xs tabular-nums text-zinc-500'>{formatTime(duration)}</span>
+
+                        <IconButton label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
+                            <VolumeIcon className='h-5 w-5' />
+                        </IconButton>
                     </div>
-                </div>
-                {renderControls(false)}
+                )}
             </div>
         );
     }
@@ -465,7 +497,7 @@ const MediaPlayer = ({ src, type, name }: Props) => {
             tabIndex={0}
             onKeyDown={onKeyDown}
             onPointerMove={showControlsTemporarily}
-            className={`group relative w-full select-none overflow-hidden rounded-xl bg-black outline-none ${
+            className={`group relative w-full select-none overflow-hidden rounded-t-xl border border-white/10 bg-black outline-none shadow-sm ${
                 !controlsVisible && playing ? 'cursor-none' : ''
             }`}
         >
@@ -483,32 +515,34 @@ const MediaPlayer = ({ src, type, name }: Props) => {
                     onClick={togglePlay}
                     className='absolute inset-0 flex items-center justify-center'
                 >
-                    <span className='flex h-16 w-16 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white backdrop-blur-sm transition-transform hover:scale-105'>
-                        <PlayIcon className='h-7 w-7 translate-x-0.5' />
+                    <span className='flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-[#181818]/95 text-zinc-100 shadow-md transition-colors hover:bg-[#222222] hover:text-white'>
+                        <PlayIcon className='h-5 w-5 translate-x-px' />
                     </span>
                 </button>
             )}
 
             {waiting && !errored && (
                 <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-                    <span className='h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white' />
+                    <span className='h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-white' />
                 </div>
             )}
 
             {errored && (
-                <div className='absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/70 p-4 text-center'>
-                    <p className='text-sm text-zinc-100'>This file can&apos;t be played in your browser.</p>
-                    <p className='text-xs text-zinc-400'>Try downloading it instead.</p>
+                <div className='absolute inset-0 flex flex-col items-center justify-center gap-1 bg-[#0a0a0a] p-4 text-center'>
+                    <p className='text-sm font-medium text-zinc-200'>This file can&apos;t be played in your browser.</p>
+                    <p className='text-xs text-zinc-500'>Try downloading it instead.</p>
                 </div>
             )}
 
-            <div
-                className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3 pt-10 transition-opacity duration-200 ${
-                    controlsVisible || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'
-                }`}
-            >
-                {renderControls(true)}
-            </div>
+            {!errored && (
+                <div
+                    className={`absolute inset-x-0 bottom-0 border-t border-white/10 bg-[#0a0a0a]/90 px-3 py-2 backdrop-blur-md transition-opacity duration-200 ${
+                        controlsVisible || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'
+                    }`}
+                >
+                    {renderControls(true)}
+                </div>
+            )}
         </div>
     );
 };

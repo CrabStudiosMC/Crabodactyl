@@ -20,6 +20,7 @@ import {
 } from '@/lib/uploads';
 
 import { httpErrorToHuman } from '@/api/http';
+import getFileUploadUrl from '@/api/server/files/getFileUploadUrl';
 import pullFileFromUrl from '@/api/server/files/pullFileFromUrl';
 
 import { ServerContext } from '@/state/server';
@@ -206,10 +207,26 @@ const UploadButton = () => {
         });
     };
 
-    const submitUpload = (entries: UploadEntry[], emptyDirs: string[] = []) => {
+    const submitUpload = async (entries: UploadEntry[], emptyDirs: string[] = []) => {
         if (entries.length === 0 && emptyDirs.length === 0) {
             toast.info('Nothing to upload — the selection was empty.');
             return;
+        }
+
+        if (entries.length > 0) {
+            try {
+                const { maxFileSize } = await getFileUploadUrl(uuid);
+                const oversized = entries.find(({ file }) => file.size > maxFileSize);
+                if (oversized) {
+                    toast.error(
+                        `${oversized.file.name} is larger than this server's ${bytesToString(maxFileSize)} upload limit.`,
+                    );
+                    return;
+                }
+            } catch (error) {
+                clearAndAddHttpError(error);
+                return;
+            }
         }
 
         const totalBytes = entries.reduce((sum, entry) => sum + entry.file.size, 0);

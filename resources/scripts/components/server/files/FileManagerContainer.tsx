@@ -27,7 +27,6 @@ import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
 import { Dialog } from '@/components/elements/dialog';
 import FileManagerBreadcrumbs from '@/components/server/files/FileManagerBreadcrumbs';
-import FileManagerStatus from '@/components/server/files/FileManagerStatus';
 import FileObjectRow from '@/components/server/files/FileObjectRow';
 import MassActionsBar from '@/components/server/files/MassActionsBar';
 import NewDirectoryButton from '@/components/server/files/NewDirectoryButton';
@@ -394,7 +393,6 @@ const FileManagerContainer = () => {
                         titleChildren={
                             <Can action={'file.create'}>
                                 <div className='flex flex-row gap-1'>
-                                    <FileManagerStatus />
                                     <NewDirectoryButton />
                                     <NewFileButton id={id} />
                                     <UploadButton />
@@ -459,18 +457,21 @@ const FileManagerContainer = () => {
                                     type='button'
                                     aria-label='Columns'
                                     title='Columns'
-                                    className='flex-shrink-0 flex items-center justify-center p-1.5 rounded-md bg-[#ffffff0f] text-sm text-zinc-300 hover:bg-[#ffffff15] hover:text-zinc-100 transition-colors cursor-pointer'
+                                    className='h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-md bg-[#ffffff0f] text-sm text-zinc-300 hover:bg-[#ffffff15] hover:text-zinc-100 transition-colors cursor-pointer'
                                 >
                                     <LayoutColumns3 width={16} height={16} />
                                 </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align='end'>
+                            <DropdownMenuContent
+                                align='end'
+                                className='flex flex-col gap-1 bg-[#181818] bg-none border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] backdrop-blur-none shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
+                            >
                                 <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
                                 <DropdownMenuSeparator />
                                 {COLUMN_OPTIONS.map((column) => (
                                     <DropdownMenuCheckboxItem
                                         key={column}
-                                        className='cursor-pointer'
+                                        className='font-bold cursor-pointer rounded-lg focus:bg-[#ffffff10]'
                                         checked={visibleColumns[column]}
                                         onSelect={(event) => event.preventDefault()}
                                         onCheckedChange={() => toggleColumn(column)}
