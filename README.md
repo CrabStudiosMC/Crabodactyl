@@ -66,6 +66,7 @@ Thank you to their maintainers and contributors.
 > Windows is currently only supported for development purposes.
 
 Crabodactyl shares its core architecture with Pterodactyl and Pyrodactyl. The general installation process is similar to those projects, but **the Crabodactyl-specific pieces (the Elytra daemon and rustic backups) differ from upstream**, so do not assume upstream documentation applies verbatim.
+For fork-specific configuration details, follow this repository's documentation and migration notes closely.
 
 
 ## Development
