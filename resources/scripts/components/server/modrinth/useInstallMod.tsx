@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import Spinner from '@/components/elements/Spinner';
+
 import http, { httpErrorToHuman } from '@/api/http';
 import deleteFiles from '@/api/server/files/deleteFiles';
 import loadDirectory from '@/api/server/files/loadDirectory';
@@ -100,15 +102,12 @@ export const useInstallMod = () => {
             const toastId = silent
                 ? undefined
                 : toast.loading(
-                <span className='flex items-center gap-2'>
-                    <span
-                        aria-hidden
-                        className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                    />
-                    <span>Installing {modTitle}…</span>
-                </span>,
-                { icon: <span aria-hidden /> },
-            );
+                      <span className='flex items-center gap-2'>
+                          <Spinner size='small' />
+                          <span>Installing {modTitle}…</span>
+                      </span>,
+                      { icon: <span aria-hidden /> },
+                  );
 
             setInstalling((m) => ({ ...m, [modId]: true }));
 
@@ -151,9 +150,7 @@ export const useInstallMod = () => {
                 let conflicts: string[] = [];
                 try {
                     const existing = await loadDirectory(uuid, directory);
-                    const existingJars = existing.filter(
-                        (f) => f.isFile && f.name.toLowerCase().endsWith('.jar'),
-                    );
+                    const existingJars = existing.filter((f) => f.isFile && f.name.toLowerCase().endsWith('.jar'));
                     if (opts?.replaceFiles && opts.replaceFiles.length > 0) {
                         const existingNames = new Set(existingJars.map((f) => f.name));
                         conflicts = opts.replaceFiles.filter((n) => n !== file.filename && existingNames.has(n));
@@ -186,10 +183,7 @@ export const useInstallMod = () => {
                         if (toastId !== undefined) {
                             toast.loading(
                                 <span className='flex items-center gap-2'>
-                                    <span
-                                        aria-hidden
-                                        className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                                    />
+                                    <Spinner size='small' />
                                     <span>Installing {modTitle}…</span>
                                 </span>,
                                 { id: toastId, icon: <span aria-hidden /> },

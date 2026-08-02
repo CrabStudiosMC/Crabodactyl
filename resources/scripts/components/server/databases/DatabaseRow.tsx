@@ -136,7 +136,7 @@ const DatabaseRow = ({ database }: Props) => {
                         onClick={doDeletion}
                         disabled={deleting || deleteConfirm.trim() !== database.name}
                     >
-                        {deleting && <Spinner size='small' />}
+                        {deleting && <Spinner size='small' isWhite />}
                         {deleting ? 'Deleting…' : 'Delete database'}
                     </ActionButton>
                 </Dialog.Footer>

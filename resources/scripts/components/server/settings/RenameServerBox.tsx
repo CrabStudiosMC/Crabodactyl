@@ -2,41 +2,15 @@
 import { Actions, useStoreActions } from 'easy-peasy';
 import { useEffect, useRef, useState } from 'react';
 
+import SaveIndicator, { SAVED_INDICATOR_DURATION, SaveState } from '@/components/elements/SaveIndicator';
+
 import { httpErrorToHuman } from '@/api/http';
 import renameServer from '@/api/server/renameServer';
 
 import { ApplicationStore } from '@/state';
 import { ServerContext } from '@/state/server';
 
-type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
-
 const SAVE_DEBOUNCE_MS = 800;
-
-const SaveIndicator = ({ state }: { state: SaveState }) => {
-    if (state === 'idle') return null;
-
-    if (state === 'saved') {
-        return <span className='text-xs text-green-300'>Saved</span>;
-    }
-
-    if (state === 'error') {
-        return <span className='text-xs text-red-300'>Save failed</span>;
-    }
-
-    // dirty | saving — render the same content for both so the transition
-    // from debounce to in-flight doesn't cause a layout shift. The actual
-    // request can complete in <50ms; without showing the spinner during
-    // the debounce window too, it never gets a chance to render.
-    return (
-        <span className='inline-flex items-center gap-2 text-xs text-zinc-400'>
-            <span
-                aria-hidden
-                className='w-3 h-3 rounded-full border-2 border-zinc-500/40 border-t-zinc-200 animate-spin'
-            />
-            Saving…
-        </span>
-    );
-};
 
 const RenameServerBox = () => {
     const server = ServerContext.useStoreState((state) => state.server.data!);
@@ -71,7 +45,7 @@ const RenameServerBox = () => {
                     setServer({ ...server, name: trimmedName, description });
                     lastSavedRef.current = { name: trimmedName, description };
                     setState('saved');
-                    savedTimerRef.current = setTimeout(() => setState('idle'), 1500);
+                    savedTimerRef.current = setTimeout(() => setState('idle'), SAVED_INDICATOR_DURATION);
                 })
                 .catch((error) => {
                     console.error(error);
@@ -93,7 +67,10 @@ const RenameServerBox = () => {
             </div>
             <div className='px-5 py-5 flex flex-col gap-4'>
                 <div className='flex flex-col gap-1.5'>
-                    <label htmlFor='server-name' className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
+                    <label
+                        htmlFor='server-name'
+                        className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'
+                    >
                         Server Name
                     </label>
                     <input
@@ -105,7 +82,10 @@ const RenameServerBox = () => {
                     />
                 </div>
                 <div className='flex flex-col gap-1.5'>
-                    <label htmlFor='server-description' className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>
+                    <label
+                        htmlFor='server-description'
+                        className='text-[11px] font-semibold uppercase tracking-wider text-zinc-500'
+                    >
                         Description
                     </label>
                     <input

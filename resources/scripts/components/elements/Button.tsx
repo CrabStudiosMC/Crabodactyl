@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import clsx from 'clsx';
 import styled from 'styled-components';
 
@@ -18,7 +19,7 @@ const Button: React.FC<ComponentProps> = ({ children, isLoading, ...props }) => 
     <ButtonStyle {...props}>
         {isLoading && (
             <div className={`flex absolute justify-center items-center w-full h-full left-0 top-0`}>
-                <Spinner size={'small'} />
+                <Spinner size='small' isWhite />
             </div>
         )}
         <span

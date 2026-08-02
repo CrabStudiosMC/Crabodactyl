@@ -226,6 +226,7 @@ export default createGlobalStyle`
 
     .cmdk-search {
         min-height: 58px;
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         gap: 12px;
@@ -262,7 +263,8 @@ export default createGlobalStyle`
     }
 
     [cmdk-list] {
-        height: min(430px, var(--cmdk-list-height));
+        min-height: 0;
+        height: min(430px, calc(var(--cmdk-list-height) + 14px));
         max-height: min(430px, calc(76vh - 104px));
         overflow: auto;
         overscroll-behavior: contain;
@@ -360,16 +362,6 @@ export default createGlobalStyle`
         }
     }
 
-    .cmdk-server-spinner {
-        width: 16px;
-        height: 16px;
-        flex-shrink: 0;
-        border: 2px solid #3f3f46;
-        border-top-color: #d4d4d8;
-        border-radius: 999px;
-        animation: spin 700ms linear infinite;
-    }
-
     [cmdk-separator] {
         height: 1px;
         margin: 7px 12px;
@@ -381,6 +373,7 @@ export default createGlobalStyle`
         display: flex;
         align-items: center;
         justify-content: center;
+        gap: 10px;
         height: 80px;
         white-space: pre-wrap;
         color: #71717a;
@@ -388,6 +381,7 @@ export default createGlobalStyle`
 
     .cmdk-footer {
         min-height: 38px;
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: flex-end;

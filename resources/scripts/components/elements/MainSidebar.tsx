@@ -76,11 +76,6 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
                       padding-left: 6px;
                       padding-right: 6px;
                   }
-                  & .pyro-sidebar-user-option {
-                      justify-content: center;
-                      padding-left: 6px;
-                      padding-right: 6px;
-                  }
               `
             : css`
                   & .pyro-sidebar-collapse-show {

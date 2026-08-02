@@ -8,7 +8,6 @@ import LoginFormContainer from '@/components/auth/LoginFormContainer';
 import Button from '@/components/elements/Button';
 import Captcha, { getCaptchaResponse } from '@/components/elements/Captcha';
 import Field from '@/components/elements/Field';
-import Input from '@/components/elements/Input';
 
 import CaptchaManager from '@/lib/captcha';
 
@@ -93,7 +92,7 @@ function ResetPasswordContainer() {
             })}
         >
             {({ isSubmitting }) => (
-                <LoginFormContainer className={`w-full flex`}>
+                <LoginFormContainer className='w-full flex'>
                     <Link to='/'>
                         <div className='flex h-16 mb-4 items-center w-full'>
                             <Logo size='lg' />
@@ -101,19 +100,25 @@ function ResetPasswordContainer() {
                     </Link>
                     <div aria-hidden className='my-8 bg-[#ffffff33] min-h-[1px]'></div>
 
-                    <div className='text-center'>
-                        <Input className='text-center' value={email} disabled />
-                    </div>
-                    <div className={`mt-6`}>
+                    <h2 className='mb-2 text-xl font-extrabold'>Reset Password</h2>
+                    <p className='mb-6 text-sm'>Update your password to your account</p>
+
+                    <Field
+                        id='password'
+                        label='New Password'
+                        name='password'
+                        type='password'
+                        description='Passwords must be at least 8 characters in length.'
+                        disabled={isSubmitting}
+                    />
+                    <div className='mt-6'>
                         <Field
-                            label={'New Password'}
-                            name={'password'}
-                            type={'password'}
-                            description={'Passwords must be at least 8 characters in length.'}
+                            id='password_confirmation'
+                            label='Confirm New Password'
+                            name='password_confirmation'
+                            type='password'
+                            disabled={isSubmitting}
                         />
-                    </div>
-                    <div className={`mt-6`}>
-                        <Field label={'Confirm New Password'} name={'password_confirmation'} type={'password'} />
                     </div>
                     <Captcha
                         className='mt-6'
@@ -124,11 +129,11 @@ function ResetPasswordContainer() {
                         }}
                     />
 
-                    <div className={`mt-6`}>
+                    <div className='mt-6'>
                         <Button
                             className='w-full mt-4 rounded-full bg-brand border-0 ring-0 outline-hidden capitalize font-bold text-sm py-2 hover:cursor-pointer'
-                            size={'xlarge'}
-                            type={'submit'}
+                            size='xlarge'
+                            type='submit'
                             disabled={isSubmitting}
                             isLoading={isSubmitting}
                         >
@@ -137,12 +142,10 @@ function ResetPasswordContainer() {
                     </div>
                     <div aria-hidden className='my-8 bg-[#ffffff33] min-h-[1px]'></div>
 
-                    <div
-                        className={`text-center w-full rounded-lg bg-[#ffffff33] border-0 ring-0 outline-hidden capitalize font-bold text-sm py-2 `}
-                    >
+                    <div className='w-full py-2 text-center'>
                         <Link
-                            to={'/auth/login'}
-                            className={`text-xs text-white tracking-wide uppercase no-underline hover:text-neutral-700 border-color-[#ffffff33] pt-4`}
+                            to='/auth/login'
+                            className='block w-full rounded-full border border-white/20 px-4 py-2.5 text-center text-xs font-medium tracking-wide text-white uppercase no-underline transition-colors duration-200 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/30'
                         >
                             Return to Login
                         </Link>

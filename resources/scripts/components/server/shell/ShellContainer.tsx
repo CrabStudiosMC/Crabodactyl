@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
 import { Box, ChevronDown, Code, Lock, TriangleExclamation } from '@gravity-ui/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import isEqual from 'react-fast-compare';
 import { toast } from 'sonner';
 
@@ -15,12 +15,13 @@ import {
     DropdownMenuTrigger,
 } from '@/components/elements/DropdownMenu';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
+import { SAVED_INDICATOR_DURATION, SaveState } from '@/components/elements/SaveIndicator';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
-import { SoftwareSkeleton } from '@/components/server/settings/SettingsSkeletons';
 import { Switch } from '@/components/elements/SwitchV2';
 import TitledGreyBox from '@/components/elements/TitledGreyBox';
 import OperationProgressModal from '@/components/server/operations/OperationProgressModal';
+import { SoftwareSkeleton } from '@/components/server/settings/SettingsSkeletons';
 import SoftwareStepper from '@/components/server/shell/SoftwareStepper';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -262,7 +263,30 @@ const SoftwareWrapper = ({ embedded, children }: { embedded: boolean; children: 
         <ServerContentBlock title='Software Management'>{children}</ServerContentBlock>
     );
 
-const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
+const WizardSection = ({
+    embedded,
+    title,
+    children,
+}: {
+    embedded: boolean;
+    title: React.ReactNode;
+    children: React.ReactNode;
+}) =>
+    embedded ? (
+        <section>
+            <h3 className='mb-3 text-base font-semibold tracking-tight text-zinc-100'>{title}</h3>
+            {children}
+        </section>
+    ) : (
+        <TitledGreyBox title={title}>{children}</TitledGreyBox>
+    );
+
+interface Props {
+    embedded?: boolean;
+    onSaveStateChange?: (state: SaveState) => void;
+}
+
+const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
     const serverData = ServerContext.useStoreState((state) => state.server.data);
     const uuid = serverData?.uuid;
     const [nests, setNests] = useState<Nest[]>();
@@ -304,6 +328,31 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
     const [wipeCountdown, setWipeCountdown] = useState(5);
     const [wipeLoading, setWipeLoading] = useState(false);
     const [shiftPressed, setShiftPressed] = useState(false);
+    const savedIndicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const reportSaveState = (state: SaveState) => {
+        if (savedIndicatorTimerRef.current) {
+            clearTimeout(savedIndicatorTimerRef.current);
+            savedIndicatorTimerRef.current = null;
+        }
+
+        onSaveStateChange?.(state);
+
+        if (state === 'saved') {
+            savedIndicatorTimerRef.current = setTimeout(() => {
+                onSaveStateChange?.('idle');
+                savedIndicatorTimerRef.current = null;
+            }, SAVED_INDICATOR_DURATION);
+        }
+    };
+
+    useEffect(
+        () => () => {
+            if (savedIndicatorTimerRef.current) clearTimeout(savedIndicatorTimerRef.current);
+            onSaveStateChange?.('idle');
+        },
+        [onSaveStateChange],
+    );
 
     // Configuration options
     const [shouldBackup, setShouldBackup] = useState(false);
@@ -499,6 +548,7 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
         if (!selectedEgg || !selectedNest || !eggPreview || !uuid) return;
 
         setIsLoading(true);
+        reportSaveState('saving');
 
         try {
             // Validate all variables using Laravel-style validation rules
@@ -544,6 +594,7 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
         } catch (error) {
             console.error('Failed to start egg change operation:', error);
             toast.error(httpErrorToHuman(error));
+            reportSaveState('error');
         } finally {
             setIsLoading(false);
         }
@@ -558,16 +609,19 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
     const handleOperationComplete = (operation: ServerOperation) => {
         if (operation.is_completed) {
             toast.success('Your software configuration has been applied successfully');
+            reportSaveState('saved');
 
             // Refresh server data to reflect changes
             mutate();
         } else if (operation.has_failed) {
             toast.error(operation.message || 'The software configuration change failed');
+            reportSaveState('error');
         }
     };
 
     const handleOperationError = (error: Error) => {
         toast.error(error.message || 'An error occurred while monitoring the operation');
+        reportSaveState('error');
     };
 
     const closeOperationModal = () => {
@@ -627,11 +681,25 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
     };
 
     const renderOverview = () => (
-        <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'>
-            <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>
-                <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Current Software</h3>
-            </div>
-            <div className='px-5 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
+        <div
+            className={
+                embedded
+                    ? 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'
+                    : 'bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm'
+            }
+        >
+            {!embedded && (
+                <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>
+                    <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Current Software</h3>
+                </div>
+            )}
+            <div
+                className={
+                    embedded
+                        ? 'contents'
+                        : 'px-5 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'
+                }
+            >
                 <div className='flex items-center gap-3 min-w-0 flex-1'>
                     <div className='shrink-0 w-10 h-10 rounded-md bg-[#ffffff09] flex items-center justify-center text-zinc-300'>
                         <Box width={18} height={18} fill='currentColor' />
@@ -670,7 +738,7 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                         className='w-full sm:w-auto'
                         disabled={isLoading}
                     >
-                        {isLoading && <Spinner size='small' />}
+                        {isLoading && <Spinner size='small' isWhite />}
                         Change software
                     </ActionButton>
                 </div>
@@ -679,21 +747,19 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
     );
 
     const renderGameSelection = () => (
-        <TitledGreyBox title='Select Category'>
-            <div className='space-y-4'>
+        <WizardSection embedded={embedded} title='Select Category'>
+            <div className='space-y-3'>
                 <p className='text-sm text-neutral-400'>Choose the type of game or software you want to run</p>
 
-                <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4'>
+                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3'>
                     {nests?.map((nest) =>
                         nest?.attributes?.name?.includes(hidden_nest_prefix) ? null : (
                             <button
                                 key={nest?.attributes?.uuid}
                                 onClick={() => handleNestSelection(nest)}
-                                className='p-4 sm:p-5 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 text-left touch-manipulation cursor-pointer'
+                                className='cursor-pointer touch-manipulation rounded-lg border border-[#ffffff12] bg-[#ffffff05] p-3.5 text-left transition-colors duration-150 hover:border-[#ffffff24] hover:bg-[#ffffff08]'
                             >
-                                <h3 className='font-semibold text-neutral-200 mb-2 text-base sm:text-lg'>
-                                    {nest?.attributes?.name}
-                                </h3>
+                                <h3 className='mb-1 font-semibold text-neutral-200'>{nest?.attributes?.name}</h3>
                                 {renderDescription(
                                     nest?.attributes?.description || '',
                                     `nest-${nest?.attributes?.uuid}`,
@@ -703,9 +769,10 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                     )}
                 </div>
 
-                <div className='flex justify-start pt-4'>
+                <div className='flex justify-start pt-2'>
                     <ActionButton
                         variant='secondary'
+                        size='sm'
                         onClick={() => setCurrentStep('overview')}
                         className='w-full sm:w-auto'
                     >
@@ -713,12 +780,12 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                     </ActionButton>
                 </div>
             </div>
-        </TitledGreyBox>
+        </WizardSection>
     );
 
     const renderSoftwareSelection = () => (
-        <TitledGreyBox title={`Select Software - ${selectedNest?.attributes.name}`}>
-            <div className='space-y-4'>
+        <WizardSection embedded={embedded} title={`Select Software — ${selectedNest?.attributes.name}`}>
+            <div className='space-y-3'>
                 <p className='text-sm text-neutral-400'>Choose the specific software version for your server</p>
 
                 {isLoading ? (
@@ -729,13 +796,13 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                         </div>
                     </div>
                 ) : (
-                    <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4'>
+                    <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'>
                         {selectedNest?.attributes?.relationships?.eggs?.data?.map((egg) => (
                             <button
                                 key={egg.attributes.uuid}
                                 onClick={() => handleEggSelection(egg)}
                                 disabled={isLoading}
-                                className='p-4 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 text-left touch-manipulation cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#ffffff12]'
+                                className='cursor-pointer touch-manipulation rounded-lg border border-[#ffffff12] bg-[#ffffff05] p-3.5 text-left transition-colors duration-150 hover:border-[#ffffff24] hover:bg-[#ffffff08] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[#ffffff12]'
                             >
                                 <div className='flex items-center gap-2 mb-2'>
                                     {isLoading && selectedEgg?.attributes?.uuid === egg?.attributes?.uuid && (
@@ -751,9 +818,10 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                     </div>
                 )}
 
-                <div className='flex flex-col sm:flex-row justify-between gap-3 pt-4'>
+                <div className='flex flex-col justify-between gap-3 pt-2 sm:flex-row'>
                     <ActionButton
                         variant='secondary'
+                        size='sm'
                         onClick={() => setCurrentStep('select-game')}
                         className='w-full sm:w-auto'
                     >
@@ -761,6 +829,7 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                     </ActionButton>
                     <ActionButton
                         variant='secondary'
+                        size='sm'
                         onClick={() => setCurrentStep('overview')}
                         className='w-full sm:w-auto'
                     >
@@ -768,12 +837,12 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                     </ActionButton>
                 </div>
             </div>
-        </TitledGreyBox>
+        </WizardSection>
     );
 
     const renderConfiguration = () => (
         <div className='space-y-6'>
-            <TitledGreyBox title={`Configure ${selectedEgg?.attributes.name}`}>
+            <WizardSection embedded={embedded} title={`Configure ${selectedEgg?.attributes.name}`}>
                 {eggPreview && (
                     <div className='space-y-6'>
                         {/* Top row: Startup Command (wide) + Docker Image (narrow) */}
@@ -920,9 +989,7 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                                         </span>
                                                         <Switch
                                                             disabled={!editable}
-                                                            checked={
-                                                                isStringSwitch ? value === 'true' : value === '1'
-                                                            }
+                                                            checked={isStringSwitch ? value === 'true' : value === '1'}
                                                             onCheckedChange={(checked) => {
                                                                 if (!editable) return;
                                                                 handleVariableChange(
@@ -985,8 +1052,10 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                                     </div>
                                                 ) : (
                                                     <div
-                                                        className={`flex items-stretch border rounded-lg overflow-hidden focus-within:border-brand transition-colors ${
-                                                            error ? 'border-red-500/60' : 'border-[#ffffff14]'
+                                                        className={`flex items-stretch overflow-hidden rounded-lg border transition-colors ${
+                                                            error
+                                                                ? 'border-red-500/70 bg-red-500/[0.04] focus-within:border-red-400 focus-within:ring-1 focus-within:ring-red-500/30'
+                                                                : 'border-[#ffffff14] focus-within:border-brand'
                                                         }`}
                                                     >
                                                         <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
@@ -994,6 +1063,12 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                                         </span>
                                                         <input
                                                             type='text'
+                                                            aria-invalid={Boolean(error)}
+                                                            aria-describedby={
+                                                                error
+                                                                    ? `software-variable-error-${variable.env_variable}`
+                                                                    : undefined
+                                                            }
                                                             className='flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed'
                                                             value={value}
                                                             onChange={(e) =>
@@ -1009,7 +1084,15 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                                     </div>
                                                 )}
 
-                                                {error && <p className='text-xs text-red-400'>{error}</p>}
+                                                {error && (
+                                                    <p
+                                                        id={`software-variable-error-${variable.env_variable}`}
+                                                        className='text-xs text-red-400'
+                                                        role='alert'
+                                                    >
+                                                        {error}
+                                                    </p>
+                                                )}
 
                                                 {variable.description && (
                                                     <p className='text-xs text-zinc-400 leading-relaxed break-words'>
@@ -1079,17 +1162,17 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                         disabled={!eggPreview || isLoading}
                         className='w-full sm:w-auto'
                     >
-                        {isLoading && <Spinner size='small' />}
+                        {isLoading && <Spinner size='small' isWhite />}
                         Review Changes
                     </ActionButton>
                 </div>
-            </TitledGreyBox>
+            </WizardSection>
         </div>
     );
 
     const renderReview = () => (
         <div className='space-y-6'>
-            <TitledGreyBox title='Review Changes'>
+            <WizardSection embedded={embedded} title='Review Changes'>
                 {selectedEgg && eggPreview && (
                     <div className='space-y-6'>
                         {/* Summary */}
@@ -1223,11 +1306,11 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
                         disabled={isLoading}
                         className='w-full sm:w-auto'
                     >
-                        {isLoading && <Spinner size='small' />}
+                        {isLoading && <Spinner size='small' isWhite />}
                         Apply Changes
                     </ActionButton>
                 </div>
-            </TitledGreyBox>
+            </WizardSection>
         </div>
     );
 
@@ -1262,7 +1345,7 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
     }
     return (
         <SoftwareWrapper embedded={embedded}>
-            <div className='space-y-6'>
+            <div className='space-y-5'>
                 {!embedded && (
                     <MainPageHeader direction='column' title='Software Management'>
                         <p className='text-neutral-400 leading-relaxed'>
@@ -1273,7 +1356,13 @@ const SoftwareContainer = ({ embedded = false }: { embedded?: boolean }) => {
 
                 {/* Progress stepper */}
                 {currentStep !== 'overview' && (
-                    <div className='px-5 py-4 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl'>
+                    <div
+                        className={
+                            embedded
+                                ? 'border-b border-[#ffffff0d] px-1 pb-4'
+                                : 'rounded-xl border border-[#ffffff12] bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] px-5 py-4'
+                        }
+                    >
                         <SoftwareStepper
                             steps={[
                                 { id: 'select-game', label: 'Category' },

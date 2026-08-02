@@ -4,6 +4,7 @@ import { AnimatePresence, type Variants, motion } from 'motion/react';
 import { join } from 'pathe';
 import { useEffect, useState } from 'react';
 
+import Spinner from '@/components/elements/Spinner';
 import MediaPlayer from '@/components/server/files/MediaPlayer';
 import { FilePreviewType } from '@/components/server/files/previewType';
 
@@ -98,7 +99,7 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
         if (!url) {
             return (
                 <div className='flex items-center justify-center px-6 py-16'>
-                    <span className='h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-white' />
+                    <Spinner />
                 </div>
             );
         }

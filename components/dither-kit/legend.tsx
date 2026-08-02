@@ -1,5 +1,7 @@
 'use client';
 
+import { createPortal } from 'react-dom';
+
 import { useCommonChart } from './common-context';
 import { cn } from './lib';
 import { rgb } from './palette';
@@ -14,16 +16,21 @@ import { rgb } from './palette';
 export function Legend({
     isClickable = false,
     align = 'right',
+    inline = false,
+    portalContainer,
 }: {
     isClickable?: boolean;
     align?: 'left' | 'center' | 'right';
+    inline?: boolean;
+    portalContainer?: Element | DocumentFragment | null;
 }) {
     const chart = useCommonChart();
 
-    return (
+    const legend = (
         <div
             className={cn(
-                'pointer-events-none absolute inset-x-0 top-0 flex flex-wrap gap-3 px-1',
+                'pointer-events-none flex gap-3',
+                inline ? 'flex-nowrap items-center' : 'absolute inset-x-0 top-0 flex-wrap px-1',
                 align === 'right' && 'justify-end',
                 align === 'center' && 'justify-center',
                 align === 'left' && 'justify-start',
@@ -58,6 +65,8 @@ export function Legend({
             })}
         </div>
     );
+
+    return portalContainer ? createPortal(legend, portalContainer) : legend;
 }
 
 Legend.chartLayer = 'dom' as const;

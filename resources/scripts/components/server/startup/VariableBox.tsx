@@ -13,7 +13,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/elements/DropdownMenu';
-import Spinner from '@/components/elements/Spinner';
+import { SaveState } from '@/components/elements/SaveIndicator';
 import { Switch } from '@/components/elements/SwitchV2';
 
 import { ServerEggVariable } from '@/api/server/types';
@@ -27,21 +27,21 @@ import { usePermissions } from '@/plugins/usePermissions';
 
 interface Props {
     variable: ServerEggVariable;
+    onSaveStateChange?: (source: string, state: SaveState) => void;
 }
 
-const VariableBox = ({ variable }: Props) => {
+const VariableBox = ({ variable, onSaveStateChange }: Props) => {
     const FLASH_KEY = `server:startup:${variable.envVariable}`;
+    const saveSource = `variable:${variable.envVariable}`;
 
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
-    const [loading, setLoading] = useState(false);
     const [canEdit] = usePermissions(['startup.update']);
     const { clearFlashes, clearAndAddHttpError } = useFlash();
     const { mutate } = getServerStartup(uuid);
     const [dropDownOpen, setDropDownOpen] = useState(false);
 
     const setVariableValue = debounce((value: string) => {
-        const startedAt = Date.now();
-        setLoading(true);
+        onSaveStateChange?.(saveSource, 'saving');
         clearFlashes(FLASH_KEY);
 
         updateStartupVariable(uuid, variable.envVariable, value)
@@ -57,15 +57,18 @@ const VariableBox = ({ variable }: Props) => {
                     false,
                 ),
             )
+            .then(() => onSaveStateChange?.(saveSource, 'saved'))
             .catch((error) => {
                 console.error(error);
                 clearAndAddHttpError({ key: FLASH_KEY, error });
-            })
-            .then(() => {
-                const remaining = Math.max(0, 500 - (Date.now() - startedAt));
-                setTimeout(() => setLoading(false), remaining);
+                onSaveStateChange?.(saveSource, 'error');
             });
     }, 500);
+
+    const queueVariableValue = (value: string) => {
+        onSaveStateChange?.(saveSource, 'dirty');
+        setVariableValue(value);
+    };
 
     const useSwitch = variable.rules.some(
         (v) => v === 'boolean' || v === 'in:0,1' || v === 'in:1,0' || v === 'in:true,false' || v === 'in:false,true',
@@ -119,9 +122,9 @@ const VariableBox = ({ variable }: Props) => {
                         onCheckedChange={() => {
                             if (editable) {
                                 if (isStringSwitch) {
-                                    setVariableValue(variable.serverValue === 'true' ? 'false' : 'true');
+                                    queueVariableValue(variable.serverValue === 'true' ? 'false' : 'true');
                                 } else {
-                                    setVariableValue(variable.serverValue === '1' ? '0' : '1');
+                                    queueVariableValue(variable.serverValue === '1' ? '0' : '1');
                                 }
                             }
                         }}
@@ -162,7 +165,10 @@ const VariableBox = ({ variable }: Props) => {
                             className='[width:var(--radix-dropdown-menu-trigger-width)] z-99999 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] rounded-lg shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06] p-1.5'
                             sideOffset={6}
                         >
-                            <DropdownMenuRadioGroup value={variable.serverValue ?? ''} onValueChange={setVariableValue}>
+                            <DropdownMenuRadioGroup
+                                value={variable.serverValue ?? ''}
+                                onValueChange={queueVariableValue}
+                            >
                                 {selectValues.map((selectValue) => (
                                     <DropdownMenuRadioItem
                                         key={selectValue.replace('in:', '')}
@@ -184,7 +190,7 @@ const VariableBox = ({ variable }: Props) => {
                     <input
                         className='flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed'
                         onKeyUp={(e) => {
-                            if (editable) setVariableValue(e.currentTarget.value);
+                            if (editable) queueVariableValue(e.currentTarget.value);
                         }}
                         readOnly={!editable}
                         name={variable.envVariable}
@@ -197,13 +203,6 @@ const VariableBox = ({ variable }: Props) => {
 
             {variable.description && (
                 <p className='text-xs text-zinc-400 leading-relaxed break-words'>{variable.description}</p>
-            )}
-
-            {loading && (
-                <div className='flex items-center gap-2 text-xs text-zinc-400'>
-                    <Spinner size='small' />
-                    <span>Saving…</span>
-                </div>
             )}
         </div>
     );

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
+import Spinner from '@/components/elements/Spinner';
 import UserAvatar from '@/components/elements/UserAvatar';
 import UserFormComponent from '@/components/server/users/UserFormComponent';
 
@@ -44,7 +45,7 @@ const EditUserContainer = () => {
             <ServerContentBlock title={'Edit User'}>
                 <MainPageHeader direction='column' title={'Users'} titleChildren={backLink} />
                 <div className='flex items-center justify-center py-12'>
-                    <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                    <Spinner />
                 </div>
             </ServerContentBlock>
         );

@@ -1,13 +1,12 @@
 // Modified by Crabodactyl.
 import { Check, ChevronDown } from '@gravity-ui/icons';
 import debounce from 'debounce';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import isEqual from 'react-fast-compare';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import CopyOnClick from '@/components/elements/CopyOnClick';
-import { StartupSkeleton } from '@/components/server/settings/SettingsSkeletons';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -16,11 +15,13 @@ import {
 } from '@/components/elements/DropdownMenu';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import Pagination from '@/components/elements/Pagination';
+import { SAVED_INDICATOR_DURATION, SaveState } from '@/components/elements/SaveIndicator';
 import { ServerError } from '@/components/elements/ScreenBlock';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
 import TitledGreyBox from '@/components/elements/TitledGreyBox';
 import { Dialog } from '@/components/elements/dialog';
+import { StartupSkeleton } from '@/components/server/settings/SettingsSkeletons';
 import VariableBox from '@/components/server/startup/VariableBox';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -55,9 +56,16 @@ const StartupWrapper = ({ embedded, children }: { embedded: boolean; children: R
         </ServerContentBlock>
     );
 
-const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
+interface Props {
+    embedded?: boolean;
+    onSaveStateChange?: (state: SaveState) => void;
+}
+
+const StartupContainer = ({ embedded = false, onSaveStateChange }: Props) => {
     const [loading, setLoading] = useState(false);
     const [commandLoading, setCommandLoading] = useState(false);
+    const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
+    const savedTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
     const [commandValue, setCommandValue] = useState('');
     const [liveProcessedCommand, setLiveProcessedCommand] = useState('');
     const [revertModalVisible, setRevertModalVisible] = useState(false);
@@ -84,6 +92,61 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
 
     const ITEMS_PER_PAGE = 6;
     const [currentPage, setCurrentPage] = useState(1);
+
+    const updateSaveState = useCallback((source: string, state: SaveState) => {
+        if (savedTimersRef.current[source]) {
+            clearTimeout(savedTimersRef.current[source]);
+            delete savedTimersRef.current[source];
+        }
+
+        setSaveStates((current) => {
+            if (state === 'idle') {
+                if (!current[source]) return current;
+
+                const next = { ...current };
+                delete next[source];
+                return next;
+            }
+
+            return current[source] === state ? current : { ...current, [source]: state };
+        });
+
+        if (state === 'saved') {
+            savedTimersRef.current[source] = setTimeout(() => {
+                setSaveStates((current) => {
+                    if (current[source] !== 'saved') return current;
+
+                    const next = { ...current };
+                    delete next[source];
+                    return next;
+                });
+                delete savedTimersRef.current[source];
+            }, SAVED_INDICATOR_DURATION);
+        }
+    }, []);
+
+    const currentSaveStates = Object.values(saveStates);
+    const saveState: SaveState = currentSaveStates.includes('error')
+        ? 'error'
+        : currentSaveStates.includes('saving')
+          ? 'saving'
+          : currentSaveStates.includes('dirty')
+            ? 'dirty'
+            : currentSaveStates.includes('saved')
+              ? 'saved'
+              : 'idle';
+
+    useEffect(() => {
+        onSaveStateChange?.(saveState);
+    }, [onSaveStateChange, saveState]);
+
+    useEffect(
+        () => () => {
+            Object.values(savedTimersRef.current).forEach(clearTimeout);
+            onSaveStateChange?.('idle');
+        },
+        [onSaveStateChange],
+    );
 
     const paginatedVariables = data
         ? data.variables.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
@@ -121,16 +184,20 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
     const updateSelectedDockerImage = (image: string) => {
         const startedAt = Date.now();
         setLoading(true);
+        updateSaveState('docker-image', 'saving');
         clearFlashes('startup:image');
 
         setSelectedDockerImage(uuid, image)
-            .then(() => setServerFromState((s) => ({ ...s, dockerImage: image })))
+            .then(() => {
+                setServerFromState((s) => ({ ...s, dockerImage: image }));
+                updateSaveState('docker-image', 'saved');
+            })
             .catch((error) => {
                 console.error(error);
                 clearAndAddHttpError({ key: 'startup:image', error });
+                updateSaveState('docker-image', 'error');
             })
-            .then(() => {
-                // Keep the spinner visible for at least 500ms so the state change is perceivable.
+            .finally(() => {
                 const remaining = Math.max(0, 500 - (Date.now() - startedAt));
                 setTimeout(() => setLoading(false), remaining);
             });
@@ -138,6 +205,7 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
 
     const revertToEggDefault = () => {
         setLoading(true);
+        updateSaveState('docker-image', 'saving');
         clearFlashes('startup:image');
 
         revertDockerImage(uuid)
@@ -146,12 +214,14 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
                 const defaultImage = data ? Object.values(data.dockerImages)[0] || '' : '';
                 setServerFromState((s) => ({ ...s, dockerImage: defaultImage }));
                 setRevertModalVisible(false);
+                updateSaveState('docker-image', 'saved');
             })
             .catch((error) => {
                 console.error(error);
                 clearAndAddHttpError({ key: 'startup:image', error });
+                updateSaveState('docker-image', 'error');
             })
-            .then(() => setLoading(false));
+            .finally(() => setLoading(false));
     };
 
     const processCommandLive = async (rawCommand: string): Promise<string> => {
@@ -169,6 +239,7 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
             debounce((value: string) => {
                 const startedAt = Date.now();
                 setCommandLoading(true);
+                updateSaveState('startup-command', 'saving');
                 clearFlashes('startup:command');
 
                 Promise.all([updateStartupCommand(uuid, value), processCommandLive(value)])
@@ -182,33 +253,68 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
                             false,
                         );
                         setLiveProcessedCommand(processed);
+                        updateSaveState('startup-command', 'saved');
                     })
                     .catch((error) => {
                         console.error(error);
                         clearAndAddHttpError({ key: 'startup:command', error });
+                        updateSaveState('startup-command', 'error');
                     })
-                    .then(() => {
+                    .finally(() => {
                         const remaining = Math.max(0, 500 - (Date.now() - startedAt));
                         setTimeout(() => setCommandLoading(false), remaining);
                     });
             }, 600),
-        [uuid, mutate, clearFlashes, clearAndAddHttpError],
+        [uuid, mutate, clearFlashes, clearAndAddHttpError, updateSaveState],
     );
 
     const handleCommandChange = (value: string) => {
         setCommandValue(value);
+        updateSaveState('startup-command', 'dirty');
         persistCommand(value);
     };
 
     const restoreDefaultCommand = async () => {
+        updateSaveState('startup-command', 'saving');
+
         try {
             const defaultCommand = await resetStartupCommand(uuid);
             setCommandValue(defaultCommand);
             persistCommand(defaultCommand);
         } catch (error) {
             console.error('Failed to load default command:', error);
+            updateSaveState('startup-command', 'error');
         }
     };
+
+    const serverVariables = data && data.variables.length > 0 && (
+        <>
+            <div className='grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2'>
+                {paginatedVariables.map((variable) => (
+                    <VariableBox key={variable.envVariable} variable={variable} onSaveStateChange={updateSaveState} />
+                ))}
+            </div>
+            {data.variables.length > ITEMS_PER_PAGE && (
+                <div className='mt-6 pt-4 border-t border-[#ffffff10]'>
+                    <Pagination
+                        data={{
+                            items: paginatedVariables,
+                            pagination: {
+                                currentPage,
+                                totalPages: Math.ceil(data.variables.length / ITEMS_PER_PAGE),
+                                total: data.variables.length,
+                                count: data.variables.length,
+                                perPage: ITEMS_PER_PAGE,
+                            },
+                        }}
+                        onPageSelect={setCurrentPage}
+                    >
+                        {() => <></>}
+                    </Pagination>
+                </div>
+            )}
+        </>
+    );
 
     return !data ? (
         !error || (error && isValidating) ? (
@@ -315,12 +421,6 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                             })}
                                         </DropdownMenuContent>
                                     </DropdownMenu>
-                                    {loading && (
-                                        <div className='flex items-center gap-2 text-xs text-zinc-400'>
-                                            <Spinner size='small' />
-                                            <span>Applying image…</span>
-                                        </div>
-                                    )}
                                 </>
                             ) : (
                                 <div className='bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 overflow-auto min-h-[2.75rem] flex items-center'>
@@ -368,12 +468,6 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                         whiteSpace: 'pre-wrap',
                                     }}
                                 />
-                                {commandLoading && (
-                                    <div className='flex items-center gap-2 text-xs text-zinc-400'>
-                                        <Spinner size='small' />
-                                        <span>Saving…</span>
-                                    </div>
-                                )}
                             </div>
                             <div className='flex flex-col space-y-2'>
                                 <div className='flex items-center gap-2'>
@@ -422,7 +516,6 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
                                             disabled={loading}
                                             className='w-full sm:w-auto text-amber-200 bg-linear-to-b from-amber-600/20 to-amber-700/20 border-amber-500/40 hover:from-amber-500/30 hover:to-amber-600/30 hover:border-amber-500/60 hover:text-amber-100'
                                         >
-                                            {loading && <Spinner size='small' />}
                                             Revert to Default
                                         </ActionButton>
                                     </div>
@@ -432,34 +525,17 @@ const StartupContainer = ({ embedded = false }: { embedded?: boolean }) => {
                     )}
                 </div>
 
-                {data && data.variables.length > 0 && (
-                    <TitledGreyBox title={'Server Variables'}>
-                        <div className='grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2'>
-                            {paginatedVariables.map((variable) => (
-                                <VariableBox key={variable.envVariable} variable={variable} />
-                            ))}
-                        </div>
-                        {data.variables.length > ITEMS_PER_PAGE && (
-                            <div className='mt-6 pt-4 border-t border-[#ffffff10]'>
-                                <Pagination
-                                    data={{
-                                        items: paginatedVariables,
-                                        pagination: {
-                                            currentPage,
-                                            totalPages: Math.ceil(data.variables.length / ITEMS_PER_PAGE),
-                                            total: data.variables.length,
-                                            count: data.variables.length,
-                                            perPage: ITEMS_PER_PAGE,
-                                        },
-                                    }}
-                                    onPageSelect={setCurrentPage}
-                                >
-                                    {() => <></>}
-                                </Pagination>
-                            </div>
-                        )}
-                    </TitledGreyBox>
-                )}
+                {serverVariables &&
+                    (embedded ? (
+                        <section className='border-t border-[#ffffff0d] pt-5'>
+                            <h3 className='mb-4 text-base font-semibold tracking-tight text-zinc-100'>
+                                Server Variables
+                            </h3>
+                            {serverVariables}
+                        </section>
+                    ) : (
+                        <TitledGreyBox title={'Server Variables'}>{serverVariables}</TitledGreyBox>
+                    ))}
 
                 {data && data.variables.length > 0 && (
                     <details className='group'>

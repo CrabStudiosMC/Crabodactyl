@@ -9,6 +9,8 @@ import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
+import Spinner from '@/components/elements/Spinner';
+import TableEmptyState from '@/components/elements/TableEmptyState';
 import UserRow from '@/components/server/users/UserRow';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -78,18 +80,19 @@ const UsersContainer = () => {
 
             {isLoading ? (
                 <div className='flex items-center justify-center py-12'>
-                    <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                    <Spinner />
                 </div>
             ) : !subusers.length ? (
-                <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl py-16 px-6 text-center'>
-                    <div className='w-12 h-12 mx-auto mb-3 rounded-full bg-[#ffffff11] flex items-center justify-center'>
-                        <Person width={20} height={20} fill='currentColor' className='text-zinc-400' />
-                    </div>
-                    <h3 className='text-base font-semibold text-zinc-100'>No subusers yet</h3>
-                    <p className='text-sm text-zinc-400 mt-1 max-w-sm mx-auto'>
-                        Invite teammates to help manage this server. They&apos;ll only see what you explicitly allow.
-                    </p>
-                </div>
+                <TableEmptyState
+                    icon={<Person width={22} height={22} fill='currentColor' className='text-zinc-400' />}
+                    title='No subusers yet'
+                    description={
+                        <>
+                            Invite teammates to help manage this server. They&apos;ll only see what you explicitly
+                            allow.
+                        </>
+                    }
+                />
             ) : (
                 <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm overflow-hidden'>
                     <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>

@@ -19,7 +19,7 @@ const ANIMATION_TIMING_FUNCTION =
 const SAMPLE_COUNT = 20;
 const CHART_MARGINS = { top: 8, right: 8, bottom: 6, left: 28 };
 const MEMORY_CHART_MARGINS = { ...CHART_MARGINS, left: 44 };
-const NETWORK_CHART_MARGINS = { ...CHART_MARGINS, top: 28, left: 46 };
+const NETWORK_CHART_MARGINS = { ...CHART_MARGINS, left: 46 };
 
 interface MetricSample {
     sample: number;
@@ -82,6 +82,7 @@ const StatGraphs = () => {
     const status = ServerContext.useStoreState((state) => state.status.value);
     const previous = useRef<Record<'tx' | 'rx', number>>({ tx: -1, rx: -1 });
     const [samples, setSamples] = useState<MetricSample[]>(emptySamples);
+    const [networkLegendTarget, setNetworkLegendTarget] = useState<HTMLDivElement | null>(null);
 
     useEffect(() => {
         if (status === 'offline') {
@@ -143,7 +144,7 @@ const StatGraphs = () => {
                             tickFormatter={(value) => `${formatCompactNumber(value)}%`}
                         />
                         <Tooltip valueFormatter={(value) => `${value.toFixed(2)}%`} />
-                        <Area dataKey='cpu' variant='hatched' />
+                        <Area dataKey='cpu' variant='gradient' />
                     </AreaChart>
                 </ChartBlock>
             </div>
@@ -156,7 +157,7 @@ const StatGraphs = () => {
                         <Grid />
                         <YAxis tickCount={3} tickMargin={4} tickFormatter={formatMemory} />
                         <Tooltip valueFormatter={formatMemory} />
-                        <Area dataKey='memory' variant='hatched' />
+                        <Area dataKey='memory' variant='gradient' />
                     </AreaChart>
                 </ChartBlock>
             </div>
@@ -164,14 +165,14 @@ const StatGraphs = () => {
                 className='relative z-0 skeleton-anim-2 hover:z-20'
                 style={{ animationDelay: '120ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
             >
-                <ChartBlock title={'Network Activity'}>
+                <ChartBlock title={'Network Activity'} legend={<div ref={setNetworkLegendTarget} />}>
                     <AreaChart {...graphProps} config={NETWORK_CONFIG} margins={NETWORK_CHART_MARGINS}>
                         <Grid />
                         <YAxis tickCount={3} tickMargin={4} tickFormatter={formatRate} />
-                        <Legend isClickable />
+                        {networkLegendTarget && <Legend isClickable inline portalContainer={networkLegendTarget} />}
                         <Tooltip valueFormatter={formatRate} />
-                        <Area dataKey='networkIn' variant='hatched' />
-                        <Area dataKey='networkOut' variant='hatched' />
+                        <Area dataKey='networkIn' variant='gradient' />
+                        <Area dataKey='networkOut' variant='gradient' />
                     </AreaChart>
                 </ChartBlock>
             </div>

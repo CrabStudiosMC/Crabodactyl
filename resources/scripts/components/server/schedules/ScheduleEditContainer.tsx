@@ -25,12 +25,12 @@ import { Schedule } from '@/api/server/schedules/getServerSchedules';
 import reorderScheduleTasks from '@/api/server/schedules/reorderScheduleTasks';
 import triggerScheduleExecution from '@/api/server/schedules/triggerScheduleExecution';
 
-import { downloadScheduleJson } from './scheduleExport';
-
 import { ServerContext } from '@/state/server';
 
 import useFlash from '@/plugins/useFlash';
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
+
+import { downloadScheduleJson } from './scheduleExport';
 
 const CronBox = ({ title, value }: { title: string; value: string }) => (
     <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl px-4 py-3 flex flex-col min-w-0'>
@@ -89,7 +89,13 @@ const ScheduleEditContainer = () => {
         } catch {
             return null;
         }
-    }, [schedule?.cron.minute, schedule?.cron.hour, schedule?.cron.dayOfMonth, schedule?.cron.month, schedule?.cron.dayOfWeek]);
+    }, [
+        schedule?.cron.minute,
+        schedule?.cron.hour,
+        schedule?.cron.dayOfMonth,
+        schedule?.cron.month,
+        schedule?.cron.dayOfWeek,
+    ]);
     const appendSchedule = ServerContext.useStoreActions((actions) => actions.schedules.appendSchedule);
 
     useEffect(() => {
@@ -222,9 +228,7 @@ const ScheduleEditContainer = () => {
                                         Last run
                                     </span>
                                     <span className='text-sm text-zinc-200 mt-0.5'>
-                                        {schedule.lastRunAt
-                                            ? format(schedule.lastRunAt, "MMM do 'at' h:mma")
-                                            : 'Never'}
+                                        {schedule.lastRunAt ? format(schedule.lastRunAt, "MMM do 'at' h:mma") : 'Never'}
                                     </span>
                                 </div>
                                 <div className='flex flex-col'>
@@ -232,9 +236,7 @@ const ScheduleEditContainer = () => {
                                         Next run
                                     </span>
                                     <span className='text-sm text-zinc-200 mt-0.5'>
-                                        {schedule.nextRunAt
-                                            ? format(schedule.nextRunAt, "MMM do 'at' h:mma")
-                                            : '—'}
+                                        {schedule.nextRunAt ? format(schedule.nextRunAt, "MMM do 'at' h:mma") : '—'}
                                     </span>
                                 </div>
                             </div>
@@ -262,7 +264,7 @@ const ScheduleEditContainer = () => {
                                         disabled={schedule.activeRun !== null || runLoading}
                                         onClick={onTriggerExecute}
                                     >
-                                        {runLoading && <Spinner size='small' />}
+                                        {runLoading && <Spinner size='small' isWhite />}
                                         {runLoading ? 'Starting…' : 'Run Now'}
                                     </ActionButton>
                                 )}

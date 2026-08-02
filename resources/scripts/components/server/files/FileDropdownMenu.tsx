@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 
 import Can from '@/components/elements/Can';
 import { ContextMenuContent, ContextMenuItem } from '@/components/elements/ContextMenu';
+import Spinner from '@/components/elements/Spinner';
 import { Dialog } from '@/components/elements/dialog';
 import ChmodFileModal from '@/components/server/files/ChmodFileModal';
 import RenameFileModal from '@/components/server/files/RenameFileModal';
@@ -62,10 +63,7 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
 
         const toastId = toast.loading(
             <span className='flex items-center gap-2'>
-                <span
-                    aria-hidden
-                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                />
+                <Spinner size='small' />
                 <span>Duplicating {file.name}…</span>
             </span>,
             { icon: <span aria-hidden /> },
@@ -114,10 +112,7 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
         // success toast instead of the loading one.
         const toastId = toast.loading(
             <span className='flex items-center gap-2'>
-                <span
-                    aria-hidden
-                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                />
+                <Spinner size='small' />
                 <span>Unarchiving {file.name}…</span>
             </span>,
             // Empty icon overrides sonner's default loading spinner so we only

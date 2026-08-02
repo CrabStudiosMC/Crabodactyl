@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Actions, State, useStoreActions, useStoreState } from 'easy-peasy';
 import { Form, Formik, FormikHelpers } from 'formik';
 import { Fragment } from 'react';
@@ -95,7 +96,7 @@ const UpdatePasswordForm = () => {
                             </div>
                             <div className={`mt-6`}>
                                 <ActionButton variant='primary' disabled={isSubmitting || !isValid}>
-                                    {isSubmitting && <Spinner size='small' />}
+                                    {isSubmitting && <Spinner size='small' isWhite />}
                                     {isSubmitting ? 'Updating...' : 'Update Password'}
                                 </ActionButton>
                             </div>

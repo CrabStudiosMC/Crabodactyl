@@ -11,6 +11,7 @@ import debounce from 'debounce';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import Spinner from '@/components/elements/Spinner';
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
 import { SocketEvent, SocketRequest } from '@/components/server/events';
 
@@ -554,10 +555,7 @@ const Console = () => {
                         className='inline-flex items-center gap-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#ffffff14] hover:border-[#ffffff20] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
                     >
                         {uploadingLogs ? (
-                            <span
-                                aria-hidden
-                                className='w-3.5 h-3.5 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                            />
+                            <Spinner size='small' />
                         ) : (
                             <CloudArrowUpIn className='w-3.5 h-3.5 shrink-0' aria-hidden />
                         )}

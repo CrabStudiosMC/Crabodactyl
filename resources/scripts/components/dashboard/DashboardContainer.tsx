@@ -8,6 +8,7 @@ import useSWR from 'swr';
 import ServerRow from '@/components/dashboard/ServerRow';
 import PageContentBlock from '@/components/elements/PageContentBlock';
 import Pagination from '@/components/elements/Pagination';
+import Spinner from '@/components/elements/Spinner';
 
 import getServers from '@/api/getServers';
 import { PaginatedResult } from '@/api/http';
@@ -64,7 +65,7 @@ const DashboardContainer = () => {
                 </div>
                 {!servers ? (
                     <div className='flex items-center justify-center py-12'>
-                        <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                        <Spinner />
                     </div>
                 ) : (
                     <Pagination data={servers} onPageSelect={setPage}>

@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { ArrowsRotateRight } from '@gravity-ui/icons';
 import { Actions, useStoreActions } from 'easy-peasy';
 import { useState } from 'react';
@@ -53,7 +54,7 @@ const RotatePasswordButton = ({
         <ActionButton onClick={rotate} className='flex-none'>
             <div className='flex justify-center items-center'>
                 {!loading && <ArrowsRotateRight width={22} height={22} />}
-                {loading && <Spinner size={'small'} />}
+                {loading && <Spinner size='small' isWhite />}
             </div>
         </ActionButton>
     );

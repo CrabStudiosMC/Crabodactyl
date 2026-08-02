@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ModrinthLogo from '@/components/elements/ModrinthLogo';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
+import Spinner from '@/components/elements/Spinner';
 
 import InstalledList from './InstalledList';
 import { ModList } from './ModList';
@@ -285,7 +286,7 @@ const BrowseView = () => {
                 <ModList />
             ) : (
                 <div className='flex items-center justify-center py-16'>
-                    <div className='animate-spin rounded-full h-7 w-7 border-2 border-zinc-700 border-t-brand'></div>
+                    <Spinner />
                 </div>
             )}
         </div>
@@ -454,7 +455,10 @@ const sanitizeSvg = (svg: string): string =>
         // Strip inline event handler attributes (onload=, onclick=, ...).
         .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
         // Neutralize javascript: URIs in href / xlink:href attributes.
-        .replace(/((?:xlink:)?href)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*'|\s*javascript:[^\s>]+)/gi, '$1=""');
+        .replace(
+            /((?:xlink:)?href)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*'|\s*javascript:[^\s>]+)/gi,
+            '$1=""',
+        );
 
 const LoaderIcon = ({ svg, className }: { svg: string; className?: string }) => {
     if (!svg) return null;

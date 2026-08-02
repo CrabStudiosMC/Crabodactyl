@@ -13,3 +13,11 @@ export const fileSelectionState: {
     orderedNames: [],
     anchor: null,
 };
+
+export const areAllVisibleFilesSelected = (visibleNames: string[], selectedNames: string[]): boolean => {
+    const selected = new Set(selectedNames);
+    return visibleNames.length > 0 && visibleNames.every((name) => selected.has(name));
+};
+
+export const toggleVisibleFileSelection = (visibleNames: string[], selectedNames: string[]): string[] =>
+    areAllVisibleFilesSelected(visibleNames, selectedNames) ? [] : visibleNames;

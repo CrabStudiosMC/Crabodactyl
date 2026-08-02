@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import Spinner from '@/components/elements/Spinner';
+
 // Brand accent (matches --color-brand in tailwind.css) used for the played
 // portion of the seek/volume bars and other highlights.
 const BRAND = '#ea6227';
@@ -445,7 +447,7 @@ const MediaPlayer = ({ src, type }: Props) => {
                     <div className='flex items-center gap-1.5'>
                         <IconButton label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
                             {waiting ? (
-                                <span className='h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-white' />
+                                <Spinner size='small' />
                             ) : playing ? (
                                 <PauseIcon className='h-5 w-5' />
                             ) : (
@@ -523,7 +525,7 @@ const MediaPlayer = ({ src, type }: Props) => {
 
             {waiting && !errored && (
                 <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-                    <span className='h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-white' />
+                    <Spinner />
                 </div>
             )}
 

@@ -17,6 +17,7 @@ import Modal, { RequiredModalProps } from '@/components/elements/Modal';
 import Pagination from '@/components/elements/Pagination';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
+import TableEmptyState from '@/components/elements/TableEmptyState';
 import { PageListContainer } from '@/components/elements/pages/PageList';
 import { SocketEvent } from '@/components/server/events';
 
@@ -111,7 +112,7 @@ const ModalContent = ({ ...props }: RequiredModalProps) => {
                 </Can>
                 <div className={`flex justify-end mb-6`}>
                     <ActionButton variant='primary' type={'submit'} disabled={isSubmitting}>
-                        {isSubmitting && <Spinner size='small' />}
+                        {isSubmitting && <Spinner size='small' isWhite />}
                         {isSubmitting ? 'Creating backup...' : 'Start backup'}
                     </ActionButton>
                 </div>
@@ -203,10 +204,7 @@ const BackupContainer = () => {
 
         const toastId = toast.loading(
             <span className='flex items-center gap-2'>
-                <span
-                    aria-hidden
-                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                />
+                <Spinner size='small' />
                 <span>Pruning backup repository…</span>
             </span>,
             { icon: <span aria-hidden /> },
@@ -271,10 +269,7 @@ const BackupContainer = () => {
             const name = target?.name || 'backup';
             const tId = toast.loading(
                 <span className='flex items-center gap-2'>
-                    <span
-                        aria-hidden
-                        className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                    />
+                    <Spinner size='small' />
                     <span>Deleting {name}…</span>
                 </span>,
                 { icon: <span aria-hidden /> },
@@ -332,7 +327,7 @@ const BackupContainer = () => {
                     </p>
                 </MainPageHeader>
                 <div className='flex items-center justify-center py-12'>
-                    <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                    <Spinner />
                 </div>
             </ServerContentBlock>
         );
@@ -464,7 +459,7 @@ const BackupContainer = () => {
                                 onClick={handleBulkDelete}
                                 disabled={isBulkDeleting || bulkDeleteConfirm.trim() !== BULK_DELETE_PHRASE}
                             >
-                                {isBulkDeleting && <Spinner size='small' />}
+                                {isBulkDeleting && <Spinner size='small' isWhite />}
                                 {isBulkDeleting
                                     ? 'Deleting…'
                                     : `Delete ${selectedBackups.size} backup${selectedBackups.size > 1 ? 's' : ''}`}
@@ -482,29 +477,18 @@ const BackupContainer = () => {
                 instead. */}
             {isValidating && backups.length === 0 ? (
                 <div className='flex items-center justify-center min-h-[60vh] py-12 px-4'>
-                    <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                    <Spinner />
                 </div>
             ) : backups.length === 0 ? (
-                <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>
-                    <div className='text-center'>
-                        <div className='w-16 h-16 mx-auto mb-4 rounded-full bg-[#ffffff11] flex items-center justify-center'>
-                            <ArrowDownToLine
-                                width={22}
-                                height={22}
-                                className='w-6 h-6 text-zinc-400'
-                                fill=' currentColor'
-                            />
-                        </div>
-                        <h3 className='text-lg font-medium text-zinc-200 mb-2'>
-                            {backupLimit === 0 ? 'Backups unavailable' : 'No backups found'}
-                        </h3>
-                        <p className='text-sm text-zinc-400 max-w-sm'>
-                            {backupLimit === 0
-                                ? 'Backups cannot be created for this server.'
-                                : 'Your server does not have any backups. Create one to get started.'}
-                        </p>
-                    </div>
-                </div>
+                <TableEmptyState
+                    icon={<ArrowDownToLine width={22} height={22} className='text-zinc-400' fill='currentColor' />}
+                    title={backupLimit === 0 ? 'Backups unavailable' : 'No backups found'}
+                    description={
+                        backupLimit === 0
+                            ? 'Backups cannot be created for this server.'
+                            : 'Your server does not have any backups. Create one to get started.'
+                    }
+                />
             ) : (
                 <>
                     <div className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>

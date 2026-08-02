@@ -370,7 +370,7 @@ const FileEditContainer = () => {
                                     onClick={() => save()}
                                     className='bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 hover:text-white gap-2'
                                 >
-                                    {saving ? <Spinner size='small' /> : null}
+                                    {saving ? <Spinner size='small' isWhite /> : null}
                                     {saving ? 'Saving' : 'Save'}
                                     {!saving && (
                                         <kbd className='hidden lg:inline-flex items-center leading-none font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-100/80 bg-emerald-700/60 border border-emerald-800/60 rounded px-1.5 h-[18px]'>

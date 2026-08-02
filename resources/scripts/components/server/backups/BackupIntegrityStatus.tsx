@@ -11,6 +11,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/elements/DropdownMenu';
+import Spinner from '@/components/elements/Spinner';
 
 import { httpErrorToHuman } from '@/api/http';
 import runIntegrityCheck, { IntegrityCheckMode } from '@/api/server/backups/runIntegrityCheck';
@@ -87,10 +88,7 @@ const MaintenanceStatusButton = ({ storage, canPrune, isPruning, onPrune }: Prop
         const name = mode === 'index' ? 'Quick check' : 'Spot-read 5%';
         return toast.loading(
             <span className='flex items-center gap-2'>
-                <span
-                    aria-hidden
-                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                />
+                <Spinner size='small' />
                 <span>{name} running…</span>
             </span>,
             { icon: <span aria-hidden /> },

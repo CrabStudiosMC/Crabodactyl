@@ -43,7 +43,7 @@ import { ServerContext } from '@/state/server';
 import useFileManagerSwr from '@/plugins/useFileManagerSwr';
 
 import NewFileButton from './NewFileButton';
-import { fileSelectionState } from './fileSelectionState';
+import { areAllVisibleFilesSelected, fileSelectionState, toggleVisibleFileSelection } from './fileSelectionState';
 import { ToggleableColumn, useColumnVisibility } from './useColumnVisibility';
 
 type SortColumn = 'name' | 'size' | 'modified' | 'created';
@@ -95,9 +95,29 @@ const FileManagerContainer = () => {
 
     const setSelectedFiles = ServerContext.useStoreActions((actions) => actions.files.setSelectedFiles);
     const selectedFiles = ServerContext.useStoreState((state) => state.files.selectedFiles);
-    const selectedFilesLength = selectedFiles.length;
 
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const [searchTerm, setSearchTerm] = useState('');
+    // useMemo so the debounce timer/identity is stable across renders.
+    const debouncedSearchTerm = useMemo(() => debounce(setSearchTerm, 50), []);
+
+    const [sortColumn, setSortColumn] = useState<SortColumn>('name');
+    const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+
+    const { visibleColumns, toggleColumn } = useColumnVisibility();
+
+    // Avoid resorting + refiltering the full directory listing on every render
+    // (e.g. each keystroke in the search input rebuilds it ~once now instead of
+    // on every parent re-render that bubbles through).
+    const filesArray = useMemo(
+        () =>
+            sortFiles(files ?? [], sortColumn, sortDirection).filter((file) =>
+                file.name.toLowerCase().includes(searchTerm.toLowerCase()),
+            ),
+        [files, sortColumn, sortDirection, searchTerm],
+    );
+    const visibleFileNames = useMemo(() => filesArray.map((file) => file.name), [filesArray]);
+    const allVisibleFilesSelected = areAllVisibleFilesSelected(visibleFileNames, selectedFiles);
 
     useEffect(() => {
         clearFlashes('files');
@@ -219,7 +239,7 @@ const FileManagerContainer = () => {
             const key = e.key.toLowerCase();
             if (key === 'a') {
                 e.preventDefault();
-                setSelectedFiles(files?.map((file) => file.name) || []);
+                setSelectedFiles(visibleFileNames);
             } else if (key === 'd') {
                 if (selectedFiles.length === 0) return;
                 e.preventDefault();
@@ -254,24 +274,11 @@ const FileManagerContainer = () => {
 
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
-    }, [files, directory, selectedFiles, uuid, mutate, setSelectedFiles, requestDuplicate]);
+    }, [visibleFileNames, directory, selectedFiles, uuid, mutate, setSelectedFiles, requestDuplicate]);
 
     const onSelectAllClick = () => {
-        setSelectedFiles(
-            selectedFilesLength === (files?.length === 0 ? -1 : files?.length)
-                ? []
-                : files?.map((file) => file.name) || [],
-        );
+        setSelectedFiles(toggleVisibleFileSelection(visibleFileNames, selectedFiles));
     };
-
-    const [searchTerm, setSearchTerm] = useState('');
-    // useMemo so the debounce timer/identity is stable across renders.
-    const debouncedSearchTerm = useMemo(() => debounce(setSearchTerm, 50), []);
-
-    const [sortColumn, setSortColumn] = useState<SortColumn>('name');
-    const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-
-    const { visibleColumns, toggleColumn } = useColumnVisibility();
 
     const handleSort = (column: SortColumn) => {
         if (sortColumn === column) {
@@ -281,17 +288,6 @@ const FileManagerContainer = () => {
             setSortDirection('asc');
         }
     };
-
-    // Avoid resorting + refiltering the full directory listing on every render
-    // (e.g. each keystroke in the search input rebuilds it ~once now instead of
-    // on every parent re-render that bubbles through).
-    const filesArray = useMemo(
-        () =>
-            sortFiles(files ?? [], sortColumn, sortDirection).filter((file) =>
-                file.name.toLowerCase().includes(searchTerm.toLowerCase()),
-            ),
-        [files, sortColumn, sortDirection, searchTerm],
-    );
 
     // Mirror the currently visible (sorted + filtered) order into the shared
     // selection state so shift-click in SelectFileCheckbox can compute a range.
@@ -508,7 +504,7 @@ const FileManagerContainer = () => {
                         <div className='sticky top-0 z-10 flex items-center w-full mb-1 pl-[11px] pr-1.5 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
                             <Checkbox
                                 className='ml-4 flex-none'
-                                checked={selectedFilesLength === (files?.length === 0 ? -1 : files?.length)}
+                                checked={allVisibleFilesSelected}
                                 onCheckedChange={() => onSelectAllClick()}
                             />
                             <div className='flex flex-1 items-center pl-7 pr-4'>

@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Suspense } from 'react';
 import styled, { css, keyframes } from 'styled-components';
 
@@ -9,7 +10,7 @@ interface Props {
     size?: SpinnerSize;
     visible?: boolean;
     centered?: boolean;
-    isBlue?: boolean;
+    isWhite?: boolean;
     children?: React.ReactNode;
 }
 
@@ -25,24 +26,21 @@ const spin = keyframes`
 const SpinnerComponent = styled.div<Props>`
     width: 32px;
     height: 32px;
-    border-width: 3px;
+    border-bottom: 3px solid ${(props) => (props.isWhite ? '#ffffff' : 'var(--color-brand)')};
     border-radius: 50%;
-    animation: ${spin} 1s cubic-bezier(0.55, 0.25, 0.25, 0.7) infinite;
+    animation: ${spin} 1s linear infinite;
     aspect-ratio: 1 / 1;
 
     ${(props) =>
         props.size === 'small'
-            ? `width: 16px; height: 16px; border-width: 2px;`
+            ? `width: 16px; height: 16px; border-bottom-width: 2px;`
             : props.size === 'large'
               ? css`
-                    width: 64px;
-                    height: 64px;
-                    border-width: 6px;
+                    width: 48px;
+                    height: 48px;
+                    border-bottom-width: 3px;
                 `
               : null};
-
-    border-color: ${(props) => (!props.isBlue ? 'rgba(255, 255, 255, 0.2)' : 'hsla(212, 92%, 43%, 0.2)')};
-    border-top-color: ${(props) => (!props.isBlue ? 'rgb(255, 255, 255)' : 'hsl(212, 92%, 43%)')};
 `;
 
 const Spinner: Spinner = ({ centered, visible = true, ...props }) =>

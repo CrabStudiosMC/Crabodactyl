@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import ActionButton from '@/components/elements/ActionButton';
 import Spinner from '@/components/elements/Spinner';
 
@@ -20,7 +21,7 @@ const ConfirmationDialog = ({ confirm = 'Okay', children, onConfirmed, loading, 
                 </ActionButton>
                 <ActionButton variant='danger' onClick={onConfirmed} disabled={loading}>
                     <div className='flex items-center gap-2'>
-                        {loading && <Spinner size='small' />}
+                        {loading && <Spinner size='small' isWhite />}
                         <span>{confirm}</span>
                     </div>
                 </ActionButton>

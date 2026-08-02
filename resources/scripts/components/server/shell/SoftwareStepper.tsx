@@ -40,17 +40,17 @@ const SoftwareStepper = ({ steps, currentStepId }: Props) => {
                     return (
                         <Fragment key={step.id}>
                             <div
-                                className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center border ${
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                                     isComplete || isActive
                                         ? 'bg-brand border-brand text-white'
                                         : 'bg-[#ffffff08] border-[#ffffff18]'
                                 }`}
                             >
-                                {isComplete && <Check width={14} height={14} fill='currentColor' />}
+                                {isComplete && <Check width={11} height={11} fill='currentColor' />}
                             </div>
 
                             {i < steps.length - 1 && (
-                                <div className='flex-1 h-1.5 bg-[#ffffff10] rounded-full overflow-hidden'>
+                                <div className='h-1 flex-1 overflow-hidden rounded-full bg-[#ffffff10]'>
                                     {segmentFilled && (
                                         <div
                                             className='relative h-full rounded-full'
@@ -94,21 +94,21 @@ const SoftwareStepper = ({ steps, currentStepId }: Props) => {
             </div>
 
             {/* Labels */}
-            <div className='mt-1.5 flex justify-between'>
+            <div className='mt-2 flex justify-between'>
                 {steps.map((step, i) => {
                     const isComplete = i < currentIndex;
                     const isActive = i === currentIndex;
                     return (
                         <span
                             key={step.id}
-                            className={`text-[11px] uppercase tracking-wide font-semibold transition-colors ${
+                            className={`text-[10px] uppercase tracking-wide font-semibold transition-colors ${
                                 isActive ? 'text-zinc-100' : isComplete ? 'text-zinc-300' : 'text-zinc-500'
                             }`}
                             style={{
                                 width: '56px',
                                 textAlign: i === 0 ? 'left' : i === steps.length - 1 ? 'right' : 'center',
-                                marginLeft: i === 0 ? '-14px' : undefined,
-                                marginRight: i === steps.length - 1 ? '-14px' : undefined,
+                                marginLeft: i === 0 ? '-18px' : undefined,
+                                marginRight: i === steps.length - 1 ? '-18px' : undefined,
                             }}
                         >
                             {step.label}

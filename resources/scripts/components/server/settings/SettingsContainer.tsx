@@ -9,20 +9,21 @@ import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
+import SaveIndicator, { SaveState } from '@/components/elements/SaveIndicator';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import ReinstallServerBox from '@/components/server/settings/ReinstallServerBox';
 import { SoftwareSkeleton, StartupSkeleton } from '@/components/server/settings/SettingsSkeletons';
-
-// Kept lazy (as they were when they had their own routes) so the egg-switcher
-// wizard and startup editor stay out of the eager settings chunk.
-const ShellContainer = lazy(() => import('@/components/server/shell/ShellContainer'));
-const StartupContainer = lazy(() => import('@/components/server/startup/StartupContainer'));
 
 import { ip } from '@/lib/formatters';
 
 import { ServerContext } from '@/state/server';
 
 import RenameServerBox from './RenameServerBox';
+
+// Kept lazy (as they were when they had their own routes) so the egg-switcher
+// wizard and startup editor stay out of the eager settings chunk.
+const ShellContainer = lazy(() => import('@/components/server/shell/ShellContainer'));
+const StartupContainer = lazy(() => import('@/components/server/startup/StartupContainer'));
 
 const CopyValue = ({ value, mono = true }: { value: string; mono?: boolean }) => {
     const [copied, setCopied] = useState(false);
@@ -48,7 +49,12 @@ const CopyValue = ({ value, mono = true }: { value: string; mono?: boolean }) =>
             {copied ? (
                 <CopyCheck width={12} height={12} fill='currentColor' className='text-green-400 shrink-0' />
             ) : (
-                <Copy width={12} height={12} fill='currentColor' className='text-zinc-500 group-hover:text-zinc-300 shrink-0' />
+                <Copy
+                    width={12}
+                    height={12}
+                    fill='currentColor'
+                    className='text-zinc-500 group-hover:text-zinc-300 shrink-0'
+                />
             )}
         </button>
     );
@@ -87,6 +93,8 @@ const SettingsCard = ({
 );
 
 const SettingsContainer = () => {
+    const [startupSaveState, setStartupSaveState] = useState<SaveState>('idle');
+    const [softwareSaveState, setSoftwareSaveState] = useState<SaveState>('idle');
     const username = useStoreState((state) => state.user.data!.username);
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
@@ -107,17 +115,17 @@ const SettingsContainer = () => {
 
             <div className='flex flex-col gap-6'>
                 <Can matchAny action={['startup.read', 'startup.update', 'startup.docker-image']}>
-                    <SettingsCard title='Startup'>
+                    <SettingsCard title='Startup' action={<SaveIndicator state={startupSaveState} />}>
                         <Suspense fallback={<StartupSkeleton />}>
-                            <StartupContainer embedded />
+                            <StartupContainer embedded onSaveStateChange={setStartupSaveState} />
                         </Suspense>
                     </SettingsCard>
                 </Can>
 
                 <Can action={'startup.software'}>
-                    <SettingsCard title='Software'>
+                    <SettingsCard title='Software' action={<SaveIndicator state={softwareSaveState} />}>
                         <Suspense fallback={<SoftwareSkeleton />}>
-                            <ShellContainer embedded />
+                            <ShellContainer embedded onSaveStateChange={setSoftwareSaveState} />
                         </Suspense>
                     </SettingsCard>
                 </Can>

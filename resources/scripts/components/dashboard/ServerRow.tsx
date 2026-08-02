@@ -25,7 +25,11 @@ const STATUS_DOT: Record<ServerStatusKey, { label: string; dotClass: string; pul
     offline: { label: 'Offline', dotClass: 'bg-red-400 shadow-[0_0_8px_rgba(199,67,67,0.7)]', pulse: false },
     installing: { label: 'Installing', dotClass: 'bg-blue-400 shadow-[0_0_8px_rgba(67,129,199,0.7)]', pulse: true },
     suspended: { label: 'Suspended', dotClass: 'bg-red-400 shadow-[0_0_8px_rgba(199,67,67,0.7)]', pulse: false },
-    maintenance: { label: 'Node under maintenance', dotClass: 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.7)]', pulse: true },
+    maintenance: {
+        label: 'Node under maintenance',
+        dotClass: 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.7)]',
+        pulse: true,
+    },
     unknown: { label: 'Unknown', dotClass: 'bg-zinc-500', pulse: false },
 };
 
@@ -70,7 +74,9 @@ const Stat = ({
 }) => (
     <div className='flex flex-col gap-1.5 min-w-[160px]'>
         <span className='text-[10px] uppercase tracking-wider font-semibold text-zinc-500'>{label}</span>
-        <span className={`text-sm font-semibold tabular-nums ${alarm ? 'text-red-300' : 'text-zinc-100'}`}>{value}</span>
+        <span className={`text-sm font-semibold tabular-nums ${alarm ? 'text-red-300' : 'text-zinc-100'}`}>
+            {value}
+        </span>
         {bar}
     </div>
 );
@@ -129,11 +135,16 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
               ? 'unknown'
               : isInstalling
                 ? 'installing'
-                : stats?.status ?? 'unknown';
+                : (stats?.status ?? 'unknown');
 
     const isRunning = stats?.status === 'running';
     const primary = server.allocations.find((alloc) => alloc.isDefault);
     const address = primary ? `${primary.alias || ip(primary.ip)}:${primary.port}` : 'No allocation';
+    const statusLabel = server.isTransferring
+        ? 'Transferring'
+        : server.status === 'restoring_backup'
+          ? 'Restoring backup'
+          : STATUS_DOT[displayStatus].label;
 
     return (
         <Link
@@ -141,24 +152,30 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
             to={`/server/${server.id}`}
             className={`${className ?? ''} group block bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm hover:border-[#ffffff25] hover:from-[#ffffff0c] transition-all duration-150 no-underline`}
         >
-            <div className='flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5 px-5 py-3'>
-                {/* Identity */}
-                <div className='flex-1 min-w-0'>
-                    <div className='flex items-center gap-2.5 min-w-0'>
-                        <StatusDot status={displayStatus} />
-                        <p className='text-base font-semibold text-zinc-100 truncate'>{server.name}</p>
+            <div className='flex flex-col gap-4 px-5 py-3 2xl:flex-row 2xl:items-center 2xl:gap-5'>
+                <div className='grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 sm:grid-cols-[minmax(220px,320px)_minmax(140px,1fr)] sm:items-center sm:gap-5 2xl:grid-cols-[minmax(220px,240px)_minmax(140px,1fr)]'>
+                    {/* Identity */}
+                    <div className='min-w-0'>
+                        <div className='flex min-w-0 items-center gap-2.5'>
+                            <StatusDot status={displayStatus} />
+                            <p className='truncate text-base font-semibold text-zinc-100'>{server.name}</p>
+                        </div>
+                        <p className='mt-1.5 truncate font-mono text-xs text-zinc-500'>{address}</p>
                     </div>
-                    <p className='text-xs text-zinc-500 mt-1.5 truncate'>
-                        <span className='font-mono'>{address}</span>
-                        {isRunning && stats && stats.uptime > 0 && (
-                            <>
-                                <span className='mx-2 text-zinc-700'>·</span>
-                                <span>
-                                    up <UptimeDuration uptime={stats.uptime} />
+
+                    <div className='flex min-w-0 flex-col items-end gap-1.5 text-right 2xl:items-start 2xl:text-left'>
+                        <span className='hidden text-[10px] font-semibold uppercase tracking-wider text-zinc-500 sm:block'>
+                            Status
+                        </span>
+                        <span className='whitespace-nowrap text-sm font-semibold text-zinc-200'>
+                            {statusLabel}
+                            {isRunning && stats && stats.uptime > 0 && (
+                                <span className='ml-1 hidden font-normal tabular-nums text-zinc-500 sm:inline'>
+                                    (up <UptimeDuration uptime={stats.uptime} />)
                                 </span>
-                            </>
-                        )}
-                    </p>
+                            )}
+                        </span>
+                    </div>
                 </div>
 
                 {/* Stats */}

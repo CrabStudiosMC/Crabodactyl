@@ -117,19 +117,26 @@ const MassActionsBar = () => {
                             'pointer-events-none fixed bottom-0 left-0 right-0 mb-6 flex justify-center w-full z-50'
                         }
                     >
-                        <div className={`flex items-center space-x-4 pointer-events-auto rounded-sm p-4 bg-black/50`}>
-                            <ActionButton onClick={() => setShowMove(true)} disabled={loading}>
-                                {loading && loadingMessage.includes('Moving') && <Spinner size='small' />}
-                                Move
-                            </ActionButton>
-                            <ActionButton onClick={onClickCompress} disabled={loading}>
-                                {loading && loadingMessage.includes('Archiving') && <Spinner size='small' />}
-                                Archive
-                            </ActionButton>
-                            <ActionButton variant='danger' onClick={() => setShowConfirm(true)} disabled={loading}>
-                                {loading && loadingMessage.includes('Deleting') && <Spinner size='small' />}
-                                Delete
-                            </ActionButton>
+                        <div className='pointer-events-auto flex flex-col items-center gap-3 rounded-sm bg-black/50 p-4'>
+                            <span className='text-sm font-semibold text-zinc-200' aria-live='polite'>
+                                {selectedFiles.length} {selectedFiles.length === 1 ? 'item' : 'items'} selected
+                            </span>
+                            <div className='flex items-center gap-2 sm:gap-4'>
+                                <ActionButton onClick={() => setShowMove(true)} disabled={loading}>
+                                    {loading && loadingMessage.includes('Moving') && <Spinner size='small' isWhite />}
+                                    Move
+                                </ActionButton>
+                                <ActionButton onClick={onClickCompress} disabled={loading}>
+                                    {loading && loadingMessage.includes('Archiving') && (
+                                        <Spinner size='small' isWhite />
+                                    )}
+                                    Archive
+                                </ActionButton>
+                                <ActionButton variant='danger' onClick={() => setShowConfirm(true)} disabled={loading}>
+                                    {loading && loadingMessage.includes('Deleting') && <Spinner size='small' isWhite />}
+                                    Delete
+                                </ActionButton>
+                            </div>
                         </div>
                     </div>
                 </FadeTransition>

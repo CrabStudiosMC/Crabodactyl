@@ -70,7 +70,9 @@ const ImportScheduleModal = ({ visible, onDismissed, uuid }: Props) => {
             const fresh = await getServerSchedules(uuid);
             setSchedules(fresh);
 
-            toast.success(`Imported "${exported.schedule.name}" with ${exported.tasks.length} task${exported.tasks.length === 1 ? '' : 's'}.`);
+            toast.success(
+                `Imported "${exported.schedule.name}" with ${exported.tasks.length} task${exported.tasks.length === 1 ? '' : 's'}.`,
+            );
             reset();
             onDismissed();
         } catch (e) {
@@ -138,7 +140,7 @@ const ImportScheduleModal = ({ visible, onDismissed, uuid }: Props) => {
                         Cancel
                     </ActionButton>
                     <ActionButton variant='primary' onClick={doImport} disabled={isSubmitting || !text.trim()}>
-                        {isSubmitting && <Spinner size='small' />}
+                        {isSubmitting && <Spinner size='small' isWhite />}
                         {isSubmitting ? 'Importing…' : 'Import'}
                     </ActionButton>
                 </div>

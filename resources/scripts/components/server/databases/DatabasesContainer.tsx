@@ -12,6 +12,8 @@ import Field from '@/components/elements/Field';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import Modal from '@/components/elements/Modal';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
+import Spinner from '@/components/elements/Spinner';
+import TableEmptyState from '@/components/elements/TableEmptyState';
 import DatabaseRow from '@/components/server/databases/DatabaseRow';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -103,44 +105,41 @@ const DatabasesContainer = () => {
     }, []);
 
     return (
-        <ServerContentBlock className='p-0!' title={'Databases'}>
+        <ServerContentBlock title={'Databases'}>
             <FlashMessageRender byKey={'databases'} />
-            <div className='px-2 sm:px-14 pt-2 sm:pt-14'>
-                <MainPageHeader
-                    direction='column'
-                    title={'Databases'}
-                    titleChildren={
-                        <Can action={'database.create'}>
-                            <div className='flex flex-col sm:flex-row items-center justify-end gap-4'>
-                                {databaseLimit === null && (
-                                    <p className='text-sm text-zinc-300 text-center sm:text-right'>
-                                        {databases.length} databases (unlimited)
-                                    </p>
-                                )}
-                                {databaseLimit > 0 && (
-                                    <p className='text-sm text-zinc-300 text-center sm:text-right'>
-                                        {databases.length} of {databaseLimit} databases
-                                    </p>
-                                )}
-                                {databaseLimit === 0 && (
-                                    <p className='text-sm text-red-400 text-center sm:text-right'>Databases disabled</p>
-                                )}
-                                {(databaseLimit === null ||
-                                    (databaseLimit > 0 && databaseLimit !== databases.length)) && (
-                                    <ActionButton variant='primary' onClick={() => setCreateModalVisible(true)}>
-                                        New Database
-                                    </ActionButton>
-                                )}
-                            </div>
-                        </Can>
-                    }
-                >
-                    <p className='text-sm text-neutral-400 leading-relaxed'>
-                        Create and manage databases for your server. Configure access, manage users, and view connection
-                        details.
-                    </p>
-                </MainPageHeader>
-            </div>
+            <MainPageHeader
+                direction='column'
+                title={'Databases'}
+                titleChildren={
+                    <Can action={'database.create'}>
+                        <div className='flex flex-col sm:flex-row items-center justify-end gap-4'>
+                            {databaseLimit === null && (
+                                <p className='text-sm text-zinc-300 text-center sm:text-right'>
+                                    {databases.length} databases (unlimited)
+                                </p>
+                            )}
+                            {databaseLimit > 0 && (
+                                <p className='text-sm text-zinc-300 text-center sm:text-right'>
+                                    {databases.length} of {databaseLimit} databases
+                                </p>
+                            )}
+                            {databaseLimit === 0 && (
+                                <p className='text-sm text-red-400 text-center sm:text-right'>Databases disabled</p>
+                            )}
+                            {(databaseLimit === null || (databaseLimit > 0 && databaseLimit !== databases.length)) && (
+                                <ActionButton variant='primary' onClick={() => setCreateModalVisible(true)}>
+                                    New Database
+                                </ActionButton>
+                            )}
+                        </div>
+                    </Can>
+                }
+            >
+                <p className='text-sm text-neutral-400 leading-relaxed'>
+                    Create and manage databases for your server. Configure access, manage users, and view connection
+                    details.
+                </p>
+            </MainPageHeader>
 
             <Formik
                 onSubmit={submitDatabase}
@@ -230,12 +229,12 @@ const DatabasesContainer = () => {
 
             {!databases.length && loading ? (
                 <div className='flex items-center justify-center py-12'>
-                    <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-brand'></div>
+                    <Spinner />
                 </div>
             ) : databases.length > 0 ? (
                 <div
                     data-pyro-databases
-                    className='sm:mx-14 mx-2 border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'
+                    className='border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'
                 >
                     {/* Table header — desktop only; mobile rows already self-label. */}
                     <div className='hidden md:flex items-center w-full px-4 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
@@ -252,21 +251,15 @@ const DatabasesContainer = () => {
                     </For>
                 </div>
             ) : (
-                <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>
-                    <div className='text-center'>
-                        <div className='w-16 h-16 mx-auto mb-4 rounded-full bg-[#ffffff11] flex items-center justify-center'>
-                            <Database className='w-8 h-8 text-zinc-400' fill='currentColor' />
-                        </div>
-                        <h3 className='text-lg font-medium text-zinc-200 mb-2'>
-                            {databaseLimit === 0 ? 'Databases unavailable' : 'No databases found'}
-                        </h3>
-                        <p className='text-sm text-zinc-400 max-w-sm'>
-                            {databaseLimit === 0
-                                ? 'Databases cannot be created for this server.'
-                                : 'Your server does not have any databases. Create one to get started.'}
-                        </p>
-                    </div>
-                </div>
+                <TableEmptyState
+                    icon={<Database width={22} height={22} className='text-zinc-400' fill='currentColor' />}
+                    title={databaseLimit === 0 ? 'Databases unavailable' : 'No databases found'}
+                    description={
+                        databaseLimit === 0
+                            ? 'Databases cannot be created for this server.'
+                            : 'Your server does not have any databases. Create one to get started.'
+                    }
+                />
             )}
         </ServerContentBlock>
     );

@@ -307,6 +307,15 @@
 }
 
 /*
+  Native buttons should communicate that they are clickable. Links already
+  receive a pointer cursor from the browser, while button elements do not.
+*/
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+}
+
+/*
   Disabled interactive elements must never show the pointer cursor, even when
   the element also carries a `cursor-pointer` utility. Deliberately unlayered:
   unlayered rules win over every @layer (including utilities), so this beats

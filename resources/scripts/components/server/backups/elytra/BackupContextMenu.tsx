@@ -78,10 +78,7 @@ const BackupContextMenu = ({ backup }: Props) => {
 
         const toastId = toast.loading(
             <span className='flex items-center gap-2'>
-                <span
-                    aria-hidden
-                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                />
+                <Spinner size='small' />
                 <span>Deleting {backup.name}…</span>
             </span>,
             { icon: <span aria-hidden /> },
@@ -347,7 +344,7 @@ const BackupContextMenu = ({ backup }: Props) => {
                         variant='danger'
                         disabled={countdown > 0 || loading}
                     >
-                        {loading && <Spinner size='small' />}
+                        {loading && <Spinner size='small' isWhite />}
                         {loading
                             ? 'Restoring...'
                             : countdown > 0
@@ -417,7 +414,7 @@ const BackupContextMenu = ({ backup }: Props) => {
                         onClick={doDeletion}
                         disabled={loading || deleteConfirm.trim() !== DELETE_PHRASE}
                     >
-                        {loading && <Spinner size='small' />}
+                        {loading && <Spinner size='small' isWhite />}
                         {loading ? 'Deleting…' : 'Delete backup'}
                     </ActionButton>
                 </Dialog.Footer>

@@ -2,25 +2,20 @@ import { Box } from '@gravity-ui/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import ActionButton from '@/components/elements/ActionButton';
+import Modal from '@/components/elements/Modal';
+import Spinner from '@/components/elements/Spinner';
+import { TableEmptyStateContent } from '@/components/elements/TableEmptyState';
+
 import hashFiles from '@/api/server/files/hashFiles';
 import loadDirectory, { FileObject } from '@/api/server/files/loadDirectory';
 
 import { ServerContext } from '@/state/server';
 
-import ActionButton from '@/components/elements/ActionButton';
-import Modal from '@/components/elements/Modal';
-
 import InstalledModRow, { InstalledRow } from './InstalledModRow';
 import { ModrinthService } from './config';
 import { getAvailableLoaders, getLoaderType } from './eggfeatures';
-import {
-    ManifestEntry,
-    PluginManifest,
-    readManifest,
-    removeEntry,
-    upsertEntry,
-    writeManifest,
-} from './pluginManifest';
+import { ManifestEntry, PluginManifest, readManifest, removeEntry, upsertEntry, writeManifest } from './pluginManifest';
 import { useInstallMod } from './useInstallMod';
 
 interface DiskJar {
@@ -119,8 +114,7 @@ const InstalledList = () => {
             //    project info) via /version_files. We resolve every distinct
             //    sha1 we know about in one batched call.
             const allSha1s = Array.from(new Set(Object.values(knownSha1)));
-            const versionByHash =
-                allSha1s.length > 0 ? await ModrinthService.getVersionsFromHashes(allSha1s) : {};
+            const versionByHash = allSha1s.length > 0 ? await ModrinthService.getVersionsFromHashes(allSha1s) : {};
 
             // 5b. Resolve project display name + icon. Version lookups carry
             //     neither, so bulk-fetch the projects for every id we know about.
@@ -131,8 +125,7 @@ const InstalledList = () => {
             for (const m of manifest.mods) {
                 if (m.projectId) projectIds.add(m.projectId);
             }
-            const projectInfo =
-                projectIds.size > 0 ? await ModrinthService.getProjects(Array.from(projectIds)) : {};
+            const projectInfo = projectIds.size > 0 ? await ModrinthService.getProjects(Array.from(projectIds)) : {};
 
             // 6. Rebuild the manifest cache: upsert identified jars, drop entries
             //    whose file no longer exists on disk. Written back ONCE below.
@@ -238,11 +231,7 @@ const InstalledList = () => {
             const serverGameVersions = autoVersion ? [autoVersion] : [];
             if (allSha1s.length > 0 && serverLoaders.length > 0 && serverGameVersions.length > 0) {
                 try {
-                    const updates = await ModrinthService.checkUpdates(
-                        allSha1s,
-                        serverLoaders,
-                        serverGameVersions,
-                    );
+                    const updates = await ModrinthService.checkUpdates(allSha1s, serverLoaders, serverGameVersions);
                     for (const row of builtRows) {
                         if (row.unmanaged) continue;
                         const sha1 = knownSha1[row.path];
@@ -303,10 +292,7 @@ const InstalledList = () => {
         const total = updatable.length;
         const toastId = toast.loading(
             <span className='flex items-center gap-2'>
-                <span
-                    aria-hidden
-                    className='w-4 h-4 shrink-0 rounded-full border-2 border-white/20 border-t-white animate-spin'
-                />
+                <Spinner size='small' />
                 <span>
                     Updating {total} {total === 1 ? 'mod' : 'mods'}…
                 </span>
@@ -344,7 +330,7 @@ const InstalledList = () => {
     if (loading) {
         return (
             <div className='flex flex-col items-center justify-center py-16 gap-3'>
-                <div className='animate-spin rounded-full h-7 w-7 border-2 border-zinc-700 border-t-brand'></div>
+                <Spinner />
                 <p className='text-xs text-zinc-500'>Scanning installed jars…</p>
             </div>
         );
@@ -367,15 +353,11 @@ const InstalledList = () => {
 
     if (rows.length === 0) {
         return (
-            <div className='flex flex-col items-center justify-center py-16 px-4'>
-                <div className='w-14 h-14 mb-4 rounded-full bg-[#ffffff08] flex items-center justify-center'>
-                    <Box width={22} height={22} className='text-zinc-400' fill='currentColor' />
-                </div>
-                <h3 className='text-base font-medium text-zinc-200'>No plugins installed</h3>
-                <p className='text-sm text-zinc-400 mt-1 max-w-sm text-center'>
-                    Install something from the Browse tab and it will show up here.
-                </p>
-            </div>
+            <TableEmptyStateContent
+                icon={<Box width={22} height={22} className='text-zinc-400' fill='currentColor' />}
+                title='No plugins installed'
+                description='Install something from the Browse tab and it will show up here.'
+            />
         );
     }
 

@@ -70,8 +70,8 @@ const ForgotPasswordContainer = () => {
                         </div>
                     </Link>
                     <div aria-hidden className='my-8 bg-[#ffffff33] min-h-[1px]'></div>
-                    <h2 className='text-xl font-extrabold mb-2'>Reset Password</h2>
-                    <div className='text-sm mb-6'>We&apos;ll send you an email with a link to reset your password.</div>
+                    <h2 className='mb-2 text-xl font-extrabold'>Reset Password</h2>
+                    <p className='mb-6 text-sm'>We&apos;ll send you an email with a link to reset your password.</p>
                     <Field id='email' label={'Email'} name={'email'} type={'email'} />
 
                     <Captcha
@@ -98,9 +98,7 @@ const ForgotPasswordContainer = () => {
                     </div>
 
                     <div aria-hidden className='my-8 bg-[#ffffff33] min-h-[1px]'></div>
-                    <div
-                        className={`text-center w-full rounded-lg border-0 ring-0 outline-hidden capitalize font-bold text-sm py-2 `}
-                    >
+                    <div className='w-full py-2 text-center'>
                         <Link
                             to='/auth/login'
                             className='block w-full text-center py-2.5 px-4 text-xs font-medium tracking-wide uppercase text-white hover:text-white/80 transition-colors duration-200 border border-white/20 rounded-full hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/30'

@@ -3,6 +3,8 @@ import { Box } from '@gravity-ui/icons';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import Spinner from '@/components/elements/Spinner';
+
 import { ModCard } from './ModCard';
 import { ModrinthService, useGlobalStateContext } from './config';
 
@@ -48,7 +50,7 @@ export const ModList = () => {
     if (isLoading && mods.length === 0) {
         return (
             <div className='flex items-center justify-center py-16'>
-                <div className='animate-spin rounded-full h-7 w-7 border-2 border-zinc-700 border-t-brand'></div>
+                <Spinner />
             </div>
         );
     }

@@ -1,5 +1,8 @@
+// Modified by Crabodactyl.
 import { ChevronDownIcon } from '@radix-ui/react-icons';
 import { useEffect, useRef, useState } from 'react';
+
+import Spinner from '@/components/elements/Spinner';
 
 import Button from '../../elements/ButtonV2';
 
@@ -184,7 +187,7 @@ const DropdownButton = ({ versions, onVersionSelect, className = '' }: DropdownB
             </div>
             {isLoading && (
                 <div className='absolute inset-0 flex items-center justify-center bg-gray-900/50 rounded-lg'>
-                    <div className='w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin' />
+                    <Spinner />
                 </div>
             )}
         </div>

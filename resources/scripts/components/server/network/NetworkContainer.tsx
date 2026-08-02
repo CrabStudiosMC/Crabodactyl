@@ -9,6 +9,7 @@ import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
+import Spinner from '@/components/elements/Spinner';
 import AllocationRow from '@/components/server/network/AllocationRow';
 import NetworkStatsTiles from '@/components/server/network/NetworkStatsTiles';
 
@@ -76,9 +77,7 @@ const NetworkContainer = () => {
                                         {data.length} of {allocationLimit} ports
                                     </span>
                                 )}
-                                {allocationLimit === 0 && (
-                                    <span className='text-sm text-red-400'>Ports disabled</span>
-                                )}
+                                {allocationLimit === 0 && <span className='text-sm text-red-400'>Ports disabled</span>}
                                 {(allocationLimit === null ||
                                     (allocationLimit > 0 && allocationLimit > data.length)) && (
                                     <ActionButton variant='primary' onClick={onCreateAllocation}>
@@ -101,7 +100,7 @@ const NetworkContainer = () => {
             {!data ? (
                 <div className='flex items-center justify-center py-12'>
                     <div className='flex flex-col items-center gap-3'>
-                        <div className='animate-spin rounded-full h-6 w-6 border-b-2 border-brand'></div>
+                        <Spinner />
                         <p className='text-sm text-neutral-400'>Loading allocations...</p>
                     </div>
                 </div>

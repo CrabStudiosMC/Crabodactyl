@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import ActionButton from '@/components/elements/ActionButton';
 import Modal from '@/components/elements/Modal';
+import Spinner from '@/components/elements/Spinner';
 
 import { Mod, ModrinthService } from './config';
 import { ModrinthVersion, useInstallMod } from './useInstallMod';
@@ -117,7 +118,7 @@ const VersionPickerModal = ({ mod, onClose, onPick }: Props) => {
 
                 {loading ? (
                     <div className='flex items-center justify-center py-10'>
-                        <div className='animate-spin rounded-full h-6 w-6 border-2 border-zinc-700 border-t-brand'></div>
+                        <Spinner />
                     </div>
                 ) : error ? (
                     <p className='text-sm text-red-400 py-6 text-center'>{error}</p>
