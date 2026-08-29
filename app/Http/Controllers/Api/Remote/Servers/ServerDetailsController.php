@@ -7,10 +7,11 @@ use Illuminate\Http\Request;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
+use Pterodactyl\Models\ElytraJob;
 use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Http\Controllers\Controller;
-use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Pterodactyl\Services\Eggs\EggConfigurationService;
+use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Pterodactyl\Repositories\Eloquent\ServerRepository;
 use Pterodactyl\Http\Resources\Daemon\ServerConfigurationCollection;
 use Pterodactyl\Services\Servers\ServerConfigurationStructureService;
@@ -98,6 +99,17 @@ class ServerDetailsController extends Controller
             ])
             ->where('node_id', $node->id)
             ->where('status', Server::STATUS_RESTORING_BACKUP)
+            // A daemon restart no longer proves a restore failed: Elytra persists
+            // prepared/committed filesystem checkpoints and reconciles them after
+            // startup. Keep the Panel conflict state until that durable job sends
+            // its canonical terminal callback.
+            ->whereDoesntHave('elytraJobs', fn ($query) => $query
+                ->where('job_type', 'backup_restore')
+                ->whereIn('status', [
+                    ElytraJob::STATUS_PENDING,
+                    ElytraJob::STATUS_SUBMITTED,
+                    ElytraJob::STATUS_RUNNING,
+                ]))
             ->get();
 
         $this->connection->transaction(function () use ($node, $servers) {
@@ -117,10 +129,16 @@ class ServerDetailsController extends Controller
                 }
             }
 
-            // Update any server marked as installing or restoring as being in a normal state
-            // at this point in the process.
+            // Legacy installing states have no durable recovery contract and can
+            // still be reset wholesale. Only the restore rows selected above are
+            // safe to clear; a second broad update would accidentally include the
+            // active durable restores that were deliberately excluded.
             Server::query()->where('node_id', $node->id)
-                ->whereIn('status', [Server::STATUS_INSTALLING, Server::STATUS_RESTORING_BACKUP])
+                ->where('status', Server::STATUS_INSTALLING)
+                ->update(['status' => null]);
+
+            Server::query()->whereKey($servers->modelKeys())
+                ->where('status', Server::STATUS_RESTORING_BACKUP)
                 ->update(['status' => null]);
         });
 

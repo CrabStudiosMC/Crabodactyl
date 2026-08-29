@@ -54,18 +54,24 @@ const BackupContextMenu = ({ backup }: Props) => {
     const { deleteBackup, restoreBackup, renameBackup, toggleBackupLock, refresh } = useUnifiedBackups();
     const hasTwoFactor = useStoreState((state: ApplicationStore) => state.user.data?.useTotp || false);
 
-    const doDownload = () => {
+    const doDownload = async () => {
         setLoading(true);
         clearFlashes('backups');
-        getServerBackupDownloadUrl(uuid, backup.uuid)
-            .then((url) => {
-                // @ts-expect-error this is valid
-                window.location = url;
-            })
-            .catch((error) => {
-                clearAndAddHttpError({ key: 'backups', error });
-            })
-            .then(() => setLoading(false));
+
+        try {
+            const url = await getServerBackupDownloadUrl(uuid, backup.uuid);
+
+            toast.info('Downloading backup...');
+
+            // Navigate directly to Elytra so the archive is streamed to the
+            // browser. Fetching it through Axios or constructing a Blob would
+            // buffer a potentially very large backup in browser memory.
+            window.location.assign(url);
+        } catch (error) {
+            clearAndAddHttpError({ key: 'backups', error });
+        } finally {
+            setLoading(false);
+        }
     };
 
     const doDeletion = async () => {
@@ -143,6 +149,7 @@ const BackupContextMenu = ({ backup }: Props) => {
         try {
             await http.post(`/api/client/servers/elytra/${uuid}/backups/${backup.uuid}/restore`, {
                 password: restorePassword,
+                truncate_directory: true,
                 ...(hasTwoFactor ? { totp_code: restoreTotpCode } : {}),
             });
 

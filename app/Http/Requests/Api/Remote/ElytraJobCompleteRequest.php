@@ -16,8 +16,12 @@ class ElytraJobCompleteRequest extends FormRequest
     {
         return [
             'successful' => 'required|boolean',
+            // New daemons include the stable Panel request ID and a monotonic callback sequence.
+            // Both remain optional while older daemon versions are rolling through the fleet.
+            'request_id' => 'nullable|string|uuid',
+            'sequence' => 'nullable|integer|min:0',
             'job_type' => 'required|string',
-            'status' => 'nullable|string|in:pending,running,completed,failed',
+            'status' => 'nullable|string|in:pending,running,completed,failed,cancelled',
             'message' => 'nullable|string',
             'error_message' => 'nullable|string',
             'progress' => 'nullable|integer|min:0|max:100',

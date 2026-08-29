@@ -3,12 +3,11 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Remote;
 
+use Illuminate\Http\Request;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
-use Pterodactyl\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Crypt;
+use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 
 class RusticConfigController extends Controller
@@ -103,6 +102,7 @@ class RusticConfigController extends Controller
     {
         if ($type === 'local') {
             $basePath = config('backups.disks.rustic_local.repository_base_path', '/var/lib/pterodactyl/rustic-repos');
+
             return rtrim($basePath, '/') . '/' . $server->uuid;
         }
 
@@ -119,7 +119,6 @@ class RusticConfigController extends Controller
         return sprintf('%s/%s/%s', $bucket, $prefix, $server->uuid);
     }
 
-
     /**
      * Get S3 credentials for rustic S3 backups from global configuration.
      */
@@ -134,7 +133,7 @@ class RusticConfigController extends Controller
         return [
             'access_key_id' => $config['key'] ?? '',
             'secret_access_key' => $config['secret'] ?? '',
-            'session_token' => '', // Not typically used for rustic
+            'session_token' => $config['session_token'] ?? '',
             'region' => $config['region'] ?? 'us-east-1',
             'bucket' => $config['bucket'],
             'endpoint' => $config['endpoint'] ?? '',

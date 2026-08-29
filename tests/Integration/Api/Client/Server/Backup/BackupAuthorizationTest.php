@@ -6,12 +6,63 @@ namespace Pterodactyl\Tests\Integration\Api\Client\Server\Backup;
 use Carbon\CarbonImmutable;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Subuser;
+use Pterodactyl\Models\Permission;
+use Illuminate\Support\Facades\Event;
+use Pterodactyl\Events\ActivityLogged;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Services\Backups\DownloadLinkService;
 use Pterodactyl\Tests\Integration\Api\Client\ClientApiIntegrationTestCase;
 
 class BackupAuthorizationTest extends ClientApiIntegrationTestCase
 {
+    public function testSubuserWithDownloadPermissionCanRequestSignedUrl(): void
+    {
+        [$user, $server] = $this->generateTestAccount([Permission::ACTION_BACKUP_DOWNLOAD]);
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'completed_at' => CarbonImmutable::now(),
+        ]);
+
+        $this->mock(DownloadLinkService::class)
+            ->expects('handle')
+            ->once()
+            ->withArgs(fn (Backup $candidate, $actor) => $candidate->is($backup) && $actor->is($user))
+            ->andReturn('https://node.example.test/download/backup?token=signed');
+
+        $this->actingAs($user)
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download'))
+            ->assertOk()
+            ->assertJsonPath('object', 'signed_url')
+            ->assertJsonPath('attributes.url', 'https://node.example.test/download/backup?token=signed');
+
+        Event::assertDispatched(ActivityLogged::class, function (ActivityLogged $event) use ($backup) {
+            return $event->is('backup:download')
+                && $event->model->properties->get('backup_name') === $backup->name
+                && $event->model->properties->get('download_requested') === true;
+        });
+        Event::assertNotDispatched(ActivityLogged::class, fn (ActivityLogged $event) => $event->is('backup:download-requested'));
+    }
+
+    public function testSubuserWithoutDownloadPermissionCannotRequestSignedUrl(): void
+    {
+        [$user, $server] = $this->generateTestAccount([Permission::ACTION_BACKUP_READ]);
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'completed_at' => CarbonImmutable::now(),
+        ]);
+
+        $this->mock(DownloadLinkService::class)->expects('handle')->never();
+
+        $this->actingAs($user)
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download'))
+            ->assertForbidden();
+
+        Event::assertNotDispatched(
+            ActivityLogged::class,
+            fn (ActivityLogged $event) => $event->is('backup:download')
+        );
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('methodDataProvider')]
     public function testAccessToAServersBackupIsRestrictedProperly(string $method, string $endpoint)
     {

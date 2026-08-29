@@ -3,10 +3,11 @@
 namespace Pterodactyl\Services\Schedules;
 
 use Carbon\CarbonImmutable;
-use Pterodactyl\Models\Schedule;
-use Pterodactyl\Models\ScheduleRun;
-use Pterodactyl\Models\ElytraJob;
 use Pterodactyl\Models\Server;
+use Pterodactyl\Models\Schedule;
+use Pterodactyl\Models\ElytraJob;
+use Illuminate\Support\Facades\DB;
+use Pterodactyl\Models\ScheduleRun;
 use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Exceptions\DisplayException;
 
@@ -29,6 +30,7 @@ class ScheduleRunService
                 if ($trigger === ScheduleRun::TRIGGER_MANUAL) {
                     throw new DisplayException('This schedule is already running.');
                 }
+
                 return null;
             }
 
@@ -65,22 +67,27 @@ class ScheduleRunService
         });
     }
 
-    public function finalizeIfReady(int $runId): void
+    public function finalizeIfReady(int $runId, ?int $completingElytraJobId = null): void
     {
-        $this->connection->transaction(function () use ($runId) {
+        $this->connection->transaction(function () use ($runId, $completingElytraJobId) {
             $run = ScheduleRun::query()->lockForUpdate()->find($runId);
             if ($run === null || $run->isTerminal()) {
                 return;
             }
 
-            $hasPending = ElytraJob::query()
+            $pendingQuery = ElytraJob::query()
                 ->where('job_data->schedule_run_id', $runId)
                 ->whereNotIn('status', [
                     ElytraJob::STATUS_COMPLETED,
                     ElytraJob::STATUS_FAILED,
                     ElytraJob::STATUS_CANCELLED,
-                ])
-                ->exists();
+                ]);
+
+            if ($completingElytraJobId !== null) {
+                $pendingQuery->where('id', '!=', $completingElytraJobId);
+            }
+
+            $hasPending = $pendingQuery->exists();
 
             if ($hasPending) {
                 return;
@@ -100,26 +107,33 @@ class ScheduleRunService
 
     private function publishRunUpdated(ScheduleRun $run, Server $server): void
     {
-        $payload = [
-            'schedule_id' => $run->schedule_id,
-            'run' => [
-                'id' => $run->id,
-                'status' => $run->status,
-                'trigger' => $run->trigger,
-                'error_message' => $run->error_message,
-                'started_at' => $run->started_at?->toAtomString(),
-                'finished_at' => $run->finished_at?->toAtomString(),
-            ],
-        ];
+        DB::afterCommit(function () use ($run, $server): void {
+            $fresh = $run->fresh();
+            if ($fresh === null) {
+                return;
+            }
 
-        try {
-            $server->events()->publish('schedule run updated', json_encode($payload));
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::debug('schedule run websocket publish failed', [
-                'schedule_run_id' => $run->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+            $payload = [
+                'schedule_id' => $fresh->schedule_id,
+                'run' => [
+                    'id' => $fresh->id,
+                    'status' => $fresh->status,
+                    'trigger' => $fresh->trigger,
+                    'error_message' => $fresh->error_message,
+                    'started_at' => $fresh->started_at?->toAtomString(),
+                    'finished_at' => $fresh->finished_at?->toAtomString(),
+                ],
+            ];
+
+            try {
+                $server->events()->publish('schedule run updated', json_encode($payload));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::debug('schedule run websocket publish failed', [
+                    'schedule_run_id' => $fresh->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        });
     }
 
     public function reapStale(): int
@@ -141,7 +155,7 @@ class ScheduleRunService
             ));
             $run->refresh();
             if ($before !== $run->status) {
-                $reaped++;
+                ++$reaped;
             }
         }
 

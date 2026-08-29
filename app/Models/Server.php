@@ -55,6 +55,8 @@ use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
  * @property int|null $allocations_count
  * @property \Illuminate\Database\Eloquent\Collection|\Pterodactyl\Models\Backup[] $backups
  * @property int|null $backups_count
+ * @property \Illuminate\Database\Eloquent\Collection|\Pterodactyl\Models\ElytraJob[] $elytraJobs
+ * @property int|null $elytra_jobs_count
  * @property \Illuminate\Database\Eloquent\Collection|\Pterodactyl\Models\Database[] $databases
  * @property int|null $databases_count
  * @property Egg|null $egg
@@ -375,6 +377,14 @@ class Server extends Model
     public function backups(): HasMany
     {
         return $this->hasMany(Backup::class);
+    }
+
+    /**
+     * Gets the durable daemon jobs associated with this server.
+     */
+    public function elytraJobs(): HasMany
+    {
+        return $this->hasMany(ElytraJob::class);
     }
 
     /**

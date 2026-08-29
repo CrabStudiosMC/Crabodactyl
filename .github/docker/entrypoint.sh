@@ -1,4 +1,5 @@
 #!/bin/ash -e
+# Modified by Crabodactyl.
 cd /app
 
 mkdir -p /var/log/panel/logs/ /var/log/supervisord/ /var/log/nginx/ /var/log/php7/ \
@@ -143,7 +144,7 @@ fi
     fi
     # Make a location and node for the panel
     php artisan p:location:make -n --short local --long Local
-    php artisan p:node:make -n --name local --description "Development Node" --locationId 1 --fqdn localhost --internal-fqdn $ELYTRA_INTERNAL_IP --public 1 --scheme http --proxy 0 --maxMemory 1024 --maxDisk 10240 --overallocateMemory 0 --overallocateDisk 0 --daemonType elytra
+    php artisan p:node:make -n --name local --description "Development Node" --locationId 1 --fqdn localhost --internal-fqdn "${ELYTRA_INTERNAL_IP:-elytra}" --public 1 --scheme http --proxy 0 --maxMemory 4096 --maxDisk 20480 --overallocateMemory 0 --overallocateDisk 0 --daemonBase "${ELYTRA_DAEMON_BASE:-/var/lib/elytra/volumes}" --backupDisk "${APP_BACKUP_DRIVER:-rustic_local}"
 
     echo "Adding dummy allocations..."
     if [ "$DB_CONNECTION" = "mysql" ] || [ "$DB_CONNECTION" = "mariadb" ]; then
@@ -167,6 +168,19 @@ fi
     mkdir -p $(dirname $ELYTRA_CONFIG)
     echo "Fetching and modifying Elytra configuration file..."
     CONFIG=$(php artisan p:node:configuration 1)
+
+    # The browser-facing APP_URL is not necessarily reachable from the daemon
+    # container. Allow local Compose setups to provide the internal Panel URL.
+    if [ -n "$ELYTRA_PANEL_LOCATION" ]; then
+      CONFIG=$(echo "$CONFIG" | sed "s|^remote:.*|remote: $ELYTRA_PANEL_LOCATION|")
+    fi
+
+    # Keep Elytra's game-container network away from other local Compose
+    # projects. Both values must describe the same Docker bridge network.
+    if [ -n "$ELYTRA_DOCKER_NETWORK_SUBNET" ]; then
+      ELYTRA_DOCKER_NETWORK_GATEWAY="${ELYTRA_DOCKER_NETWORK_GATEWAY:-${ELYTRA_DOCKER_NETWORK_SUBNET%.*}.1}"
+      CONFIG=$(printf "%s\ndocker:\n  network:\n    interface: %s\n    interfaces:\n      v4:\n        subnet: %s\n        gateway: %s" "$CONFIG" "$ELYTRA_DOCKER_NETWORK_GATEWAY" "$ELYTRA_DOCKER_NETWORK_SUBNET" "$ELYTRA_DOCKER_NETWORK_GATEWAY")
+    fi
 
     # Allow all origins for CORS
     CONFIG=$(printf "%s\nallowed_origins: ['*']" "$CONFIG")

@@ -68,6 +68,7 @@ return [
             // S3 credentials
             'key' => env('RUSTIC_S3_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
             'secret' => env('RUSTIC_S3_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
+            'session_token' => env('RUSTIC_S3_SESSION_TOKEN', env('AWS_SESSION_TOKEN', '')),
 
             // Hot/cold storage configuration
             'use_cold_storage' => env('RUSTIC_S3_USE_COLD_STORAGE', false),

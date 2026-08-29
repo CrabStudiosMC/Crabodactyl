@@ -3,30 +3,35 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Services\Elytra\Jobs;
 
+use Ramsey\Uuid\Uuid;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
-use Pterodactyl\Contracts\Elytra\Job;
 use Pterodactyl\Models\Backup;
-use Pterodactyl\Models\ElytraJob;
-use Pterodactyl\Models\Permission;
-use Pterodactyl\Models\ScheduleRun;
 use Pterodactyl\Models\Server;
+use Pterodactyl\Facades\Activity;
+use Pterodactyl\Models\ElytraJob;
+use Illuminate\Support\Facades\DB;
+use Pterodactyl\Models\Permission;
+use Illuminate\Support\Facades\Log;
+use Pterodactyl\Models\ScheduleRun;
+use Pterodactyl\Contracts\Elytra\Job;
+use Illuminate\Support\Facades\Validator;
+use Pterodactyl\Contracts\Elytra\PreparesJobData;
+use Pterodactyl\Services\Elytra\ElytraJobService;
+use Pterodactyl\Services\Backups\ServerStateService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\DownloadLinkService;
-use Pterodactyl\Services\Backups\ServerStateService;
-use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Services\Schedules\ScheduleRunService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
 
-class BackupJob implements Job
+class BackupJob implements Job, PreparesJobData
 {
     public function __construct(
         private ServerStateService $serverStateService,
         private BackupTransformer $backupTransformer,
         private DownloadLinkService $downloadLinkService,
-    ) {}
+    ) {
+    }
 
     public static function getSupportedJobTypes(): array
     {
@@ -106,6 +111,17 @@ class BackupJob implements Job
         return $validator->validated();
     }
 
+    public function prepareJobData(Server $server, array $jobData): array
+    {
+        if (($jobData['operation'] ?? null) !== 'delete_all') {
+            return $jobData;
+        }
+
+        $jobData['backups'] = $this->snapshotDeleteAllTargets($server);
+
+        return $jobData;
+    }
+
     public function submitToElytra(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $jobData = $job->job_data;
@@ -142,25 +158,12 @@ class BackupJob implements Job
         $jobType = $job->job_type;
         $operation = $job->job_data['operation'] ?? $this->getOperationFromJobType($jobType);
 
-        Log::debug("processStatusUpdate called", [
+        Log::debug('processStatusUpdate called', [
             'job_id' => $job->id,
             'job_type' => $jobType,
             'operation' => $operation,
             'successful' => $successful,
             'has_repository_size' => isset($statusData['repository_size']),
-        ]);
-
-        $errorMessage = $successful ? null : ($statusData['error_message'] ?? 'Unknown error');
-        if ($errorMessage) {
-            $errorMessage = $this->sanitizeBackupError($errorMessage);
-        }
-
-        $job->update([
-            'status' => $successful ? ElytraJob::STATUS_COMPLETED : ElytraJob::STATUS_FAILED,
-            'progress' => $successful ? 100 : $job->progress,
-            'status_message' => $statusData['message'] ?? ($successful ? 'Completed successfully' : 'Failed'),
-            'error_message' => $errorMessage,
-            'completed_at' => CarbonImmutable::now(),
         ]);
 
         match ($operation) {
@@ -171,7 +174,7 @@ class BackupJob implements Job
             'download' => $this->handleDownloadCompletion($job, $statusData),
             'delete_all' => $this->handleDeleteAllCompletion($job, $statusData),
             'prune' => $this->handlePruneCompletion($job, $statusData),
-            default => Log::warning("Unknown backup operation for status update: {$operation}"),
+            default => throw new \UnexpectedValueException("Unknown backup operation for status update: {$operation}"),
         };
     }
 
@@ -218,29 +221,32 @@ class BackupJob implements Job
     {
         $jobData = $job->job_data;
 
-        $backupUuid = $this->generateBackupUuid();
-
-        $job->update([
-            'job_data' => array_merge($jobData, ['backup_uuid' => $backupUuid]),
-        ]);
+        // Normally prepared by ElytraJobService before the first network attempt. Keep this
+        // fallback for older callers while persisting every generated value before submitting.
+        $jobData['backup_uuid'] = $jobData['backup_uuid'] ?? $this->generateBackupUuid();
+        $jobData['name'] = $jobData['name'] ?? $this->generateBackupName();
+        $jobData['ignored'] = $jobData['ignored'] ?? '';
+        $jobData['adapter'] = $jobData['adapter'] ?? Backup::ADAPTER_RUSTIC_LOCAL;
+        $job->update(['job_data' => $jobData]);
+        $backupUuid = $jobData['backup_uuid'];
 
         $elytraJobData = [
             'server_id' => $server->uuid,
             'backup_uuid' => $backupUuid,
-            'name' => $jobData['name'] ?? $this->generateBackupName(),
-            'ignore' => $jobData['ignored'] ?? '',
-            'adapter_type' => $jobData['adapter'] ?? Backup::ADAPTER_RUSTIC_LOCAL,
+            'name' => $jobData['name'],
+            'ignore' => $jobData['ignored'],
+            'adapter_type' => $jobData['adapter'],
         ];
 
-        Log::info("Submitting backup creation job to Elytra", [
+        Log::info('Submitting backup creation job to Elytra', [
             'server_id' => $server->id,
             'backup_uuid' => $backupUuid,
             'job_data' => $elytraJobData,
         ]);
 
-        $response = $elytraRepository->setServer($server)->createJob('backup_create', $elytraJobData);
+        $response = $elytraRepository->setServer($server)->createJob('backup_create', $elytraJobData, $job->uuid);
 
-        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
 
     private function submitDeleteJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
@@ -255,9 +261,9 @@ class BackupJob implements Job
             'adapter_type' => $backup->getElytraAdapterType(),
         ];
 
-        $response = $elytraRepository->setServer($server)->createJob('backup_delete', $elytraJobData);
+        $response = $elytraRepository->setServer($server)->createJob('backup_delete', $elytraJobData, $job->uuid);
 
-        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
 
     private function submitBulkDeleteJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
@@ -303,9 +309,9 @@ class BackupJob implements Job
             'groups' => $groups,
         ];
 
-        $response = $elytraRepository->setServer($server)->createJob('backup_bulk_delete', $elytraJobData);
+        $response = $elytraRepository->setServer($server)->createJob('backup_bulk_delete', $elytraJobData, $job->uuid);
 
-        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
 
     private function submitRestoreJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
@@ -324,9 +330,9 @@ class BackupJob implements Job
             'download_url' => $jobData['download_url'] ?? null,
         ];
 
-        $response = $elytraRepository->setServer($server)->createJob('backup_restore', $elytraJobData);
+        $response = $elytraRepository->setServer($server)->createJob('backup_restore', $elytraJobData, $job->uuid);
 
-        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
 
     private function submitDownloadJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
@@ -343,9 +349,9 @@ class BackupJob implements Job
             'adapter_type' => $jobData['adapter'],
         ];
 
-        $response = $elytraRepository->setServer($server)->createJob('backup_prune', $elytraJobData);
+        $response = $elytraRepository->setServer($server)->createJob('backup_prune', $elytraJobData, $job->uuid);
 
-        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
 
     private function handleCreateCompletion(ElytraJob $job, array $statusData): void
@@ -354,7 +360,8 @@ class BackupJob implements Job
         $backupUuid = $jobData['backup_uuid'] ?? null;
 
         if (!$backupUuid) {
-            Log::error("No backup UUID in job data for completed backup job", ['job_id' => $job->id]);
+            Log::error('No backup UUID in job data for completed backup job', ['job_id' => $job->id]);
+
             return;
         }
 
@@ -383,7 +390,7 @@ class BackupJob implements Job
             try {
                 $serverState = $this->serverStateService->captureServerState($server);
             } catch (\Exception $e) {
-                Log::warning("Could not capture server state for backup", [
+                Log::warning('Could not capture server state for backup', [
                     'backup_uuid' => $backupUuid,
                     'error' => $e->getMessage(),
                 ]);
@@ -398,14 +405,14 @@ class BackupJob implements Job
             if ($isRusticBackup && isset($statusData['repository_size'])) {
                 $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
 
-                Log::info("Backup record created successfully (rustic)", [
+                Log::info('Backup record created successfully (rustic)', [
                     'backup_id' => $backup->id,
                     'backup_uuid' => $backup->uuid,
                     'disk' => $backup->disk,
                     'repository_size_mb' => round($statusData['repository_size'] / 1024 / 1024, 2),
                 ]);
             } else {
-                Log::info("Backup record created successfully", [
+                Log::info('Backup record created successfully', [
                     'backup_id' => $backup->id,
                     'backup_uuid' => $backup->uuid,
                     'disk' => $backup->disk,
@@ -419,13 +426,13 @@ class BackupJob implements Job
                 // automatic or manual). Otherwise fall back to the global,
                 // automatic-only safety cap.
                 if ($server->hasBackupCountLimit()) {
-                    $this->pruneBackupsForServerLimit($server, $backup);
+                    $this->pruneBackupsForServerLimit($server, $backup, $job->uuid);
                 } else {
-                    $this->pruneOldAutomaticBackups($server, $backup);
+                    $this->pruneOldAutomaticBackups($server, $backup, $job->uuid);
                 }
             }
         } else {
-            Log::error("Backup job failed", [
+            Log::error('Backup job failed', [
                 'backup_uuid' => $backupUuid,
                 'error' => $statusData['error_message'] ?? 'Unknown error',
                 'job_id' => $job->id,
@@ -444,7 +451,9 @@ class BackupJob implements Job
         }
 
         if ($statusData['successful'] ?? false) {
-            $runService->finalizeIfReady($scheduleRunId);
+            // The Elytra job's terminal marker is intentionally persisted after all completion
+            // side effects. Exclude this locked row when checking whether the run is ready.
+            $runService->finalizeIfReady($scheduleRunId, $job->id);
         } else {
             $runService->markFailed(
                 $run,
@@ -455,7 +464,7 @@ class BackupJob implements Job
 
     private function handleDeleteCompletion(ElytraJob $job, array $statusData): void
     {
-        Log::debug("handleDeleteCompletion called", [
+        Log::debug('handleDeleteCompletion called', [
             'job_id' => $job->id,
             'statusData' => $statusData,
         ]);
@@ -468,7 +477,7 @@ class BackupJob implements Job
                 $server = $backup->server;
                 $isRusticBackup = in_array($backup->disk, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3]);
 
-                Log::debug("Backup found for deletion", [
+                Log::debug('Backup found for deletion', [
                     'backup_uuid' => $backup->uuid,
                     'disk' => $backup->disk,
                     'is_rustic' => $isRusticBackup,
@@ -481,7 +490,7 @@ class BackupJob implements Job
                 if ($isRusticBackup && isset($statusData['repository_size'])) {
                     $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
 
-                    Log::info("Updated repository size after backup deletion", [
+                    Log::info('Updated repository size after backup deletion', [
                         'server_uuid' => $server->uuid,
                         'repository_size_mb' => round($statusData['repository_size'] / 1024 / 1024, 2),
                         'adapter_type' => $backup->disk,
@@ -493,7 +502,7 @@ class BackupJob implements Job
 
     private function handleBulkDeleteCompletion(ElytraJob $job, array $statusData): void
     {
-        Log::debug("handleBulkDeleteCompletion called", [
+        Log::debug('handleBulkDeleteCompletion called', [
             'job_id' => $job->id,
             'statusData' => $statusData,
         ]);
@@ -501,10 +510,38 @@ class BackupJob implements Job
         $server = $job->server;
         $results = $statusData['backups'] ?? [];
 
+        // Completion rows are untrusted daemon input. Require one and only one
+        // result for every UUID in the immutable request before applying any
+        // deletion. Otherwise an omitted result could be acknowledged globally,
+        // or a stray UUID could delete a backup that this job never requested.
+        $requested = [];
+        foreach ($job->job_data['groups'] ?? [] as $group) {
+            foreach ($group['backups'] ?? [] as $backup) {
+                if (isset($backup['backup_uuid'])) {
+                    $requested[(string) $backup['backup_uuid']] = true;
+                }
+            }
+        }
+        $reported = [];
+        foreach ($results as $result) {
+            $backupUuid = $result['backup_uuid'] ?? null;
+            if (!is_string($backupUuid) || !isset($requested[$backupUuid]) || isset($reported[$backupUuid])) {
+                throw new \UnexpectedValueException('Elytra returned an invalid bulk backup deletion result set.');
+            }
+            $reported[$backupUuid] = true;
+        }
+        if (array_keys($reported) !== array_keys($requested)) {
+            $missing = array_diff_key($requested, $reported);
+            $extra = array_diff_key($reported, $requested);
+            if ($missing !== [] || $extra !== []) {
+                throw new \UnexpectedValueException('Elytra returned an incomplete bulk backup deletion result set.');
+            }
+        }
+
         $deletedCount = 0;
         foreach ($results as $result) {
             if (!($result['successful'] ?? false)) {
-                Log::warning("Backup left in place after failed bulk deletion", [
+                Log::warning('Backup left in place after failed bulk deletion', [
                     'job_id' => $job->id,
                     'backup_uuid' => $result['backup_uuid'] ?? null,
                     'error' => $result['error'] ?? 'Unknown error',
@@ -524,7 +561,7 @@ class BackupJob implements Job
             }
 
             $backup->delete();
-            $deletedCount++;
+            ++$deletedCount;
         }
 
         // If the daemon reported the updated repository size, reflect it on the server.
@@ -532,7 +569,7 @@ class BackupJob implements Job
             $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
         }
 
-        Log::info("Bulk backup deletion completion processed", [
+        Log::info('Bulk backup deletion completion processed', [
             'job_id' => $job->id,
             'server_uuid' => $server->uuid,
             'deleted_count' => $deletedCount,
@@ -540,29 +577,69 @@ class BackupJob implements Job
         ]);
     }
 
-    private function handleRestoreCompletion(ElytraJob $job, array $statusData): void {}
+    private function handleRestoreCompletion(ElytraJob $job, array $statusData): void
+    {
+        // This handler runs inside ElytraJobService's locked completion
+        // transaction, before the current job receives its terminal marker.
+        // Exclude it explicitly and retain the conflict state if a different
+        // durable restore is still pending/running.
+        $hasOtherRestore = ElytraJob::query()
+            ->where('server_id', $job->server_id)
+            ->where('id', '!=', $job->id)
+            ->where('job_type', 'backup_restore')
+            ->whereIn('status', [
+                ElytraJob::STATUS_PENDING,
+                ElytraJob::STATUS_SUBMITTED,
+                ElytraJob::STATUS_RUNNING,
+            ])
+            ->exists();
 
-    private function handleDownloadCompletion(ElytraJob $job, array $statusData): void {}
+        if (!$hasOtherRestore) {
+            Server::query()
+                ->whereKey($job->server_id)
+                ->where('status', Server::STATUS_RESTORING_BACKUP)
+                ->update(['status' => null]);
+        }
+
+        $backupUuid = $job->job_data['backup_uuid'] ?? null;
+        $backup = $backupUuid
+            ? $job->server->backups()->where('uuid', $backupUuid)->first()
+            : null;
+        if ($backup !== null) {
+            Activity::event(($statusData['successful'] ?? false)
+                ? 'server:backup.restore-complete'
+                : 'server:backup.restore-failed')
+                ->subject($backup, $job->server)
+                ->property('name', $backup->name)
+                ->log();
+        }
+    }
+
+    private function handleDownloadCompletion(ElytraJob $job, array $statusData): void
+    {
+    }
 
     private function handlePruneCompletion(ElytraJob $job, array $statusData): void
     {
         if (!($statusData['successful'] ?? false)) {
-            Log::warning("Prune job failed", [
+            Log::warning('Prune job failed', [
                 'job_id' => $job->id,
                 'error' => $statusData['error_message'] ?? 'unknown',
             ]);
+
             return;
         }
 
         if (!isset($statusData['repository_size'])) {
-            Log::warning("Prune completed without repository_size", ['job_id' => $job->id]);
+            Log::warning('Prune completed without repository_size', ['job_id' => $job->id]);
+
             return;
         }
 
         $server = $job->server;
         $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
 
-        Log::info("Repository pruned, updated size", [
+        Log::info('Repository pruned, updated size', [
             'server_uuid' => $server->uuid,
             'repository_size_mb' => round($statusData['repository_size'] / 1024 / 1024, 2),
         ]);
@@ -570,35 +647,77 @@ class BackupJob implements Job
 
     private function submitDeleteAllJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
-        // Get all backups for this server with necessary information
-        $backups = $server->backups()->get(['uuid', 'disk', 'snapshot_id', 'checksum'])->map(function ($backup) {
-            return [
-                'uuid' => $backup->uuid,
-                'adapter' => $backup->disk,
-                'snapshot_id' => $backup->snapshot_id,
-                'checksum' => $backup->checksum,
-            ];
-        })->toArray();
+        $backups = $this->persistLegacyDeleteAllTargets($server, $job);
 
         $elytraJobData = [
             'server_id' => $server->uuid,
             'backups' => $backups,
         ];
 
-        $response = $elytraRepository->setServer($server)->createJob('backup_delete_all', $elytraJobData);
+        $response = $elytraRepository->setServer($server)->createJob('backup_delete_all', $elytraJobData, $job->uuid);
 
-        return $response['job_id'] ?? throw new \Exception('No job ID returned from Elytra');
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
+    }
+
+    /**
+     * Rows queued by older Panel code do not contain a target snapshot. Resolve that legacy case
+     * exactly once while holding the durable row lock, and persist it before network I/O.
+     */
+    private function persistLegacyDeleteAllTargets(Server $server, ElytraJob $job): array
+    {
+        return DB::transaction(function () use ($server, $job): array {
+            $locked = ElytraJob::query()->whereKey($job->id)->lockForUpdate()->firstOrFail();
+            $jobData = $locked->job_data;
+
+            if (!array_key_exists('backups', $jobData)) {
+                $jobData['backups'] = $this->snapshotDeleteAllTargets($server);
+                $locked->update(['job_data' => $jobData]);
+            }
+
+            $job->setRawAttributes($locked->getAttributes(), true);
+
+            return $jobData['backups'];
+        });
+    }
+
+    private function snapshotDeleteAllTargets(Server $server): array
+    {
+        return $server->backups()
+            ->orderBy('id')
+            ->get(['uuid', 'disk', 'snapshot_id', 'checksum'])
+            ->map(fn (Backup $backup) => [
+                'uuid' => $backup->uuid,
+                'adapter' => $backup->disk,
+                'snapshot_id' => $backup->snapshot_id,
+                'checksum' => $backup->checksum,
+            ])
+            ->values()
+            ->all();
     }
 
     private function handleDeleteAllCompletion(ElytraJob $job, array $statusData): void
     {
         if ($statusData['successful']) {
             $server = $job->server;
+            $targetUuids = collect($job->job_data['backups'] ?? [])
+                ->pluck('uuid')
+                ->filter(fn ($uuid) => is_string($uuid) && $uuid !== '')
+                ->unique()
+                ->values();
 
-            $deletedCount = $server->backups()->delete();
-            $server->update(['repository_backup_bytes' => 0]);
+            // Delete only the immutable request snapshot. A backup created while this daemon job
+            // was running was never deleted remotely and must not be orphaned from the Panel.
+            $deletedCount = $targetUuids->isEmpty()
+                ? 0
+                : $server->backups()->whereIn('uuid', $targetUuids)->delete();
 
-            Log::info("All backups deleted successfully", [
+            if (isset($statusData['repository_size'])) {
+                $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
+            } elseif (!$server->backups()->exists()) {
+                $server->update(['repository_backup_bytes' => 0]);
+            }
+
+            Log::info('All backups deleted successfully', [
                 'server_uuid' => $server->uuid,
                 'deleted_count' => $deletedCount,
             ]);
@@ -646,7 +765,7 @@ class BackupJob implements Job
 
         $files = array_filter(
             array_map('trim', explode("\n", $ignored)),
-            fn($line) => !empty($line)
+            fn ($line) => !empty($line)
         );
 
         return array_values($files);
@@ -665,7 +784,7 @@ class BackupJob implements Job
      * candidate, guarding against a lock/unlock race leaving it as the only
      * unlocked backup and getting deleted moments after it was created.
      */
-    private function pruneBackupsForServerLimit(Server $server, Backup $justCreated): void
+    private function pruneBackupsForServerLimit(Server $server, Backup $justCreated, string $completionRequestId): void
     {
         if (!$server->hasBackupCountLimit()) {
             return;
@@ -692,7 +811,7 @@ class BackupJob implements Job
             return;
         }
 
-        $queuedDeletions = $this->queueBackupDeletions($server, $oldBackups);
+        $queuedDeletions = $this->queueBackupDeletions($server, $oldBackups, $completionRequestId);
 
         Log::info('Per-server backup limit pruning completed', [
             'server_id' => $server->id,
@@ -713,7 +832,7 @@ class BackupJob implements Job
      * The backup that just triggered this rotation is excluded from the deletion
      * candidates so it can never be pruned immediately after being created.
      */
-    private function pruneOldAutomaticBackups(Server $server, Backup $justCreated): void
+    private function pruneOldAutomaticBackups(Server $server, Backup $justCreated, string $completionRequestId): void
     {
         $limit = config('backups.automatic_backup_limit', 32);
 
@@ -746,7 +865,7 @@ class BackupJob implements Job
             return;
         }
 
-        $deletedCount = $this->queueBackupDeletions($server, $oldBackups);
+        $deletedCount = $this->queueBackupDeletions($server, $oldBackups, $completionRequestId);
 
         $lockedCount = $server->backups()
             ->where('is_automatic', true)
@@ -754,7 +873,7 @@ class BackupJob implements Job
             ->where('is_locked', true)
             ->count();
 
-        Log::info("Automatic backup pruning completed", [
+        Log::info('Automatic backup pruning completed', [
             'server_id' => $server->id,
             'unlocked_automatic_backup_count' => $unlockedAutomaticBackupCount,
             'locked_automatic_backup_count' => $lockedCount,
@@ -764,9 +883,10 @@ class BackupJob implements Job
     }
 
     /**
-     * Queue Elytra deletion jobs for the given backups. Returns the number of
-     * deletions that were successfully queued. Failures are logged and skipped so
-     * one bad backup does not abort the rest of the rotation.
+     * Persist Elytra deletion jobs for the given backups. The child jobs are part of the
+     * completion transaction, but their daemon submissions are deferred until after commit.
+     * The deterministic request UUID prevents duplicate callbacks/concurrent rotations from
+     * issuing the same automatic deletion more than once.
      *
      * Deletions are submitted through the ElytraJobService (exactly like a manual
      * delete) rather than via the raw ElytraRepository. This creates a tracked
@@ -776,8 +896,11 @@ class BackupJob implements Job
      * delete the snapshot on the daemon but leave an orphaned panel row behind
      * (the backup would reappear on refresh).
      */
-    private function queueBackupDeletions(Server $server, \Illuminate\Support\Collection $backups): int
-    {
+    private function queueBackupDeletions(
+        Server $server,
+        \Illuminate\Support\Collection $backups,
+        string $completionRequestId,
+    ): int {
         // Resolved lazily to avoid a constructor circular dependency: ElytraJobService
         // discovers this handler during its own construction.
         $jobService = app(ElytraJobService::class);
@@ -786,10 +909,19 @@ class BackupJob implements Job
         // server owner for the tracked ElytraJob record.
         $user = $server->user;
         $queued = 0;
+        $pendingJobUuids = [];
 
         foreach ($backups as $backup) {
             try {
-                $jobService->submitJob(
+                $requestId = (string) Uuid::uuid5(
+                    Uuid::NAMESPACE_URL,
+                    sprintf(
+                        'https://pyrodactyl.dev/elytra/completions/%s/automatic-backup-delete/%s',
+                        $completionRequestId,
+                        $backup->uuid,
+                    ),
+                );
+                $deleteJob = $jobService->queueJob(
                     $server,
                     'backup_delete',
                     [
@@ -798,22 +930,44 @@ class BackupJob implements Job
                         'snapshot_id' => $backup->snapshot_id,
                     ],
                     $user,
+                    $requestId,
                 );
 
-                $queued++;
+                ++$queued;
+                if ($deleteJob->status === ElytraJob::STATUS_PENDING) {
+                    $pendingJobUuids[] = $deleteJob->uuid;
+                }
 
-                Log::info("Queued backup for automatic deletion due to limit", [
+                Log::info('Persisted backup for automatic deletion due to limit', [
                     'server_id' => $server->id,
                     'backup_uuid' => $backup->uuid,
                     'backup_name' => $backup->name,
                 ]);
             } catch (\Exception $e) {
-                Log::error("Failed to queue automatic backup deletion", [
+                Log::error('Failed to queue automatic backup deletion', [
                     'server_id' => $server->id,
                     'backup_uuid' => $backup->uuid,
                     'error' => $e->getMessage(),
                 ]);
             }
+        }
+
+        if ($pendingJobUuids !== []) {
+            DB::afterCommit(function () use ($pendingJobUuids): void {
+                $jobService = app(ElytraJobService::class);
+                foreach (array_unique($pendingJobUuids) as $jobUuid) {
+                    try {
+                        $jobService->submitPersistedJob($jobUuid);
+                    } catch (\Throwable $e) {
+                        // The durable pending row is picked up by the scheduled reconciler if this
+                        // immediate after-commit attempt fails or the process exits before running it.
+                        Log::warning('Deferred automatic backup deletion submission failed', [
+                            'job_id' => $jobUuid,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
+            });
         }
 
         return $queued;
@@ -824,6 +978,7 @@ class BackupJob implements Job
      * Never expose raw errors from backup systems as they may contain credentials or paths.
      *
      * @param string $errorMessage The raw error message from the backup system
+     *
      * @return string Generic error message safe for frontend display
      */
     private function sanitizeBackupError(string $errorMessage): string

@@ -68,33 +68,53 @@ class ElytraRepository
     }
 
     /**
-     * Create a new job on Elytra
+     * Create a durable job on Elytra. This intentionally uses a versioned route which cannot be
+     * matched by daemons that predate request-ID idempotency. Never fall back to the legacy route:
+     * an old daemon may already have performed a destructive side effect before a response is lost.
      *
      * @throws DaemonConnectionException
      */
-    public function createJob(string $jobType, array $jobData): array
+    public function createJob(string $jobType, array $jobData, string $requestId): array
     {
         Assert::isInstanceOf($this->server, Server::class);
 
         try {
-            $response = $this->getHttpClient(['timeout' => 30])->post(
-                sprintf('/api/servers/%s/jobs', $this->server->uuid),
+            $response = $this->getHttpClient()->post(
+                sprintf('/api/v2/servers/%s/jobs', $this->server->uuid),
                 [
+                    'timeout' => 30,
                     'json' => [
                         'job_type' => $jobType,
                         'job_data' => $jobData,
+                        'request_id' => $requestId,
                     ],
                 ]
             );
 
-            return json_decode($response->getBody()->getContents(), true);
+            if ($response->getStatusCode() !== 202) {
+                throw new \UnexpectedValueException('Unexpected status returned for Elytra job creation.');
+            }
+
+            $data = json_decode($response->getBody()->getContents(), true);
+            if (!is_array($data)) {
+                throw new \UnexpectedValueException('Invalid job creation response from Elytra.');
+            }
+
+            if (!isset($data['request_id']) || !is_string($data['request_id']) || !hash_equals($requestId, $data['request_id'])) {
+                throw new \UnexpectedValueException('Elytra returned a mismatched job request ID.');
+            }
+            if (!isset($data['job_id']) || !is_string($data['job_id']) || $data['job_id'] === '') {
+                throw new \UnexpectedValueException('No job ID returned from Elytra.');
+            }
+
+            return $data;
         } catch (TransferException $exception) {
             throw new DaemonConnectionException($exception);
         }
     }
 
     /**
-     * Gets the current status of a job from Elytra
+     * Gets the current status of a job from Elytra.
      *
      * @throws DaemonConnectionException
      */
@@ -103,8 +123,9 @@ class ElytraRepository
         Assert::isInstanceOf($this->server, Server::class);
 
         try {
-            $response = $this->getHttpClient(['timeout' => 5])->get(
-                sprintf('/api/servers/%s/jobs/%s', $this->server->uuid, $jobId)
+            $response = $this->getHttpClient()->get(
+                sprintf('/api/servers/%s/jobs/%s', $this->server->uuid, $jobId),
+                ['timeout' => 5]
             );
 
             return json_decode($response->getBody()->getContents(), true);
@@ -114,7 +135,7 @@ class ElytraRepository
     }
 
     /**
-     * Cancels a running job on Elytra
+     * Cancels a running job on Elytra.
      *
      * @throws DaemonConnectionException
      */
@@ -123,8 +144,9 @@ class ElytraRepository
         Assert::isInstanceOf($this->server, Server::class);
 
         try {
-            $response = $this->getHttpClient(['timeout' => 5])->delete(
-                sprintf('/api/servers/%s/jobs/%s', $this->server->uuid, $jobId)
+            $response = $this->getHttpClient()->delete(
+                sprintf('/api/servers/%s/jobs/%s', $this->server->uuid, $jobId),
+                ['timeout' => 5]
             );
 
             return json_decode($response->getBody()->getContents(), true);
@@ -153,7 +175,7 @@ class ElytraRepository
     }
 
     /**
-     * Update job status on Elytra
+     * Update job status on Elytra.
      *
      * @throws DaemonConnectionException
      */
@@ -172,9 +194,9 @@ class ElytraRepository
                 $data['result'] = $result;
             }
 
-            $response = $this->getHttpClient(['timeout' => 5])->put(
+            $response = $this->getHttpClient()->put(
                 sprintf('/api/servers/%s/jobs/%s', $this->server->uuid, $jobId),
-                ['json' => $data]
+                ['timeout' => 5, 'json' => $data]
             );
 
             return json_decode($response->getBody()->getContents(), true);

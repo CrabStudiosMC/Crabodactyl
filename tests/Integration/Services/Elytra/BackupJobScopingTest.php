@@ -11,6 +11,7 @@ use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Tests\Integration\IntegrationTestCase;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
 
 class BackupJobScopingTest extends IntegrationTestCase
 {
@@ -58,8 +59,8 @@ class BackupJobScopingTest extends IntegrationTestCase
             ->with($elytraJobType, m::on(fn (array $data) => $data['server_id'] === $server->uuid
                 && $data['backup_uuid'] === $backup->uuid
                 && $data['snapshot_id'] === 'trusted-snapshot'
-                && $data['adapter_type'] === Backup::ADAPTER_RUSTIC_S3))
-            ->andReturn(['job_id' => 'elytra-job-id']);
+                && $data['adapter_type'] === Backup::ADAPTER_RUSTIC_S3), m::type('string'))
+            ->andReturn(['job_id' => (string) \Illuminate\Support\Str::uuid()]);
 
         $result = (new ElytraJobService($repository))->submitJob(
             $server,
@@ -127,8 +128,8 @@ class BackupJobScopingTest extends IntegrationTestCase
                         'snapshot_id' => 'trusted-snapshot',
                     ]],
                 ]],
-            ]))
-            ->andReturn(['job_id' => 'elytra-job-id']);
+            ]), m::type('string'))
+            ->andReturn(['job_id' => (string) \Illuminate\Support\Str::uuid()]);
 
         $result = (new ElytraJobService($repository))->submitJob(
             $server,
@@ -193,6 +194,148 @@ class BackupJobScopingTest extends IntegrationTestCase
             'server_id' => $foreignServer->id,
             'deleted_at' => null,
         ]);
+    }
+
+    public function testBulkDeleteCompletionRejectsResultsOutsideTheImmutableRequest(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $requested = Backup::factory()->create(['server_id' => $server->id]);
+        $unrequested = Backup::factory()->create(['server_id' => $server->id]);
+        $job = ElytraJob::create([
+            'server_id' => $server->id,
+            'user_id' => $user->id,
+            'job_type' => 'backup_bulk_delete',
+            'job_data' => [
+                'operation' => 'bulk_delete',
+                'groups' => [[
+                    'adapter_type' => Backup::ADAPTER_RUSTIC_LOCAL,
+                    'backups' => [[
+                        'backup_uuid' => $requested->uuid,
+                        'snapshot_id' => 'requested-snapshot',
+                    ]],
+                ]],
+            ],
+            'status' => ElytraJob::STATUS_RUNNING,
+        ]);
+
+        try {
+            app(BackupJob::class)->processStatusUpdate($job, [
+                'successful' => true,
+                'backups' => [[
+                    'backup_uuid' => $unrequested->uuid,
+                    'successful' => true,
+                ]],
+            ]);
+            $this->fail('An off-request bulk deletion result was accepted.');
+        } catch (\UnexpectedValueException) {
+            // Expected: no side effect may run before the complete result set is validated.
+        }
+
+        $this->assertDatabaseHas('backups', ['id' => $requested->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('backups', ['id' => $unrequested->id, 'deleted_at' => null]);
+    }
+
+    public function testBulkDeleteCompletionRejectsAnIncompleteResultSetBeforeDeletingRows(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $first = Backup::factory()->create(['server_id' => $server->id]);
+        $second = Backup::factory()->create(['server_id' => $server->id]);
+        $job = ElytraJob::create([
+            'server_id' => $server->id,
+            'user_id' => $user->id,
+            'job_type' => 'backup_bulk_delete',
+            'job_data' => [
+                'operation' => 'bulk_delete',
+                'groups' => [[
+                    'adapter_type' => Backup::ADAPTER_RUSTIC_LOCAL,
+                    'backups' => [
+                        ['backup_uuid' => $first->uuid, 'snapshot_id' => 'first-snapshot'],
+                        ['backup_uuid' => $second->uuid, 'snapshot_id' => 'second-snapshot'],
+                    ],
+                ]],
+            ],
+            'status' => ElytraJob::STATUS_RUNNING,
+        ]);
+
+        try {
+            app(BackupJob::class)->processStatusUpdate($job, [
+                'successful' => true,
+                'backups' => [[
+                    'backup_uuid' => $first->uuid,
+                    'successful' => true,
+                ]],
+            ]);
+            $this->fail('An incomplete bulk deletion result was accepted.');
+        } catch (\UnexpectedValueException) {
+            // Expected.
+        }
+
+        $this->assertDatabaseHas('backups', ['id' => $first->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('backups', ['id' => $second->id, 'deleted_at' => null]);
+    }
+
+    public function testDurableRestoreClaimsAndTerminalCallbackReleasesServerConflictState(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'disk' => Backup::ADAPTER_RUSTIC_S3,
+            'snapshot_id' => 'trusted-snapshot',
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->andReturnSelf();
+        $repository->expects('createJob')->once()->andReturn(['job_id' => 'restore-daemon-id']);
+        $service = new ElytraJobService($repository);
+
+        $response = $service->submitJob($server, 'backup_restore', [
+            'operation' => 'restore',
+            'backup_uuid' => $backup->uuid,
+            'truncate_directory' => true,
+        ], $user);
+
+        $job = ElytraJob::query()->where('uuid', $response['job_id'])->firstOrFail();
+        $this->assertSame(Server::STATUS_RESTORING_BACKUP, $server->fresh()->status);
+
+        $service->updateJobStatus('restore-daemon-id', [
+            'request_id' => $job->uuid,
+            'sequence' => 1,
+            'job_type' => 'backup_restore',
+            'status' => ElytraJob::STATUS_COMPLETED,
+            'successful' => true,
+            'restored' => true,
+        ], $server->node);
+
+        $this->assertSame(ElytraJob::STATUS_COMPLETED, $job->fresh()->status);
+        $this->assertNull($server->fresh()->status);
+    }
+
+    public function testUnrelatedSecondRestoreCannotQueueBehindExistingRestoreState(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $first = Backup::factory()->create(['server_id' => $server->id, 'snapshot_id' => 'snapshot-one']);
+        $second = Backup::factory()->create(['server_id' => $server->id, 'snapshot_id' => 'snapshot-two']);
+        $service = new ElytraJobService(m::mock(ElytraRepository::class));
+
+        $firstJob = $service->queueJob($server, 'backup_restore', [
+            'operation' => 'restore',
+            'backup_uuid' => $first->uuid,
+        ], $user);
+
+        try {
+            $service->queueJob($server->fresh(), 'backup_restore', [
+                'operation' => 'restore',
+                'backup_uuid' => $second->uuid,
+            ], $user);
+            $this->fail('A second unrelated restore was queued behind the active restore.');
+        } catch (ServerStateConflictException) {
+            $this->addToAssertionCount(1);
+        } finally {
+            // IntegrationTestCase deliberately shares its database across tests.
+            // Do not leave an active durable job for reconciliation tests later
+            // in the suite to discover.
+            $firstJob->delete();
+            $server->update(['status' => null]);
+        }
     }
 
     public static function singleBackupOperationProvider(): array

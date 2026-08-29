@@ -7,22 +7,21 @@ use Illuminate\Http\Request;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
+use PragmaRX\Google2FA\Google2FA;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Models\Permission;
-use PragmaRX\Google2FA\Google2FA;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Auth\Access\AuthorizationException;
+use Pterodactyl\Enums\Daemon\Adapters;
 use Pterodactyl\Services\Elytra\ElytraJobService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\DownloadLinkService;
-use Pterodactyl\Exceptions\Service\Backup\TooManyBackupsException;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
+use Pterodactyl\Exceptions\Service\Backup\TooManyBackupsException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Backups\StoreBackupRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Backups\RestoreBackupRequest;
-
-use Pterodactyl\Enums\Daemon\Adapters;
 
 class BackupsController extends ClientApiController
 {
@@ -224,9 +223,15 @@ class BackupsController extends ClientApiController
 
         $url = $this->downloadLinkService->handle($backup, $request->user());
 
+        // Issuing a signed URL proves only that a download was requested. Elytra
+        // streams the response directly to the browser, so the Panel has no
+        // trustworthy completion signal to record here.
         Activity::event('backup:download')
             ->subject($server)
-            ->property(['backup_name' => $backup->name])
+            ->property([
+                'backup_name' => $backup->name,
+                'download_requested' => true,
+            ])
             ->log();
 
         return new JsonResponse([

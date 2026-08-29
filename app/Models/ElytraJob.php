@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ class ElytraJob extends Model
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
+        'uuid',
         'server_id',
         'user_id',
         'job_type',
@@ -27,6 +29,11 @@ class ElytraJob extends Model
         'status_message',
         'error_message',
         'elytra_job_id',
+        'callback_sequence',
+        'submission_attempts',
+        'next_retry_at',
+        'cancel_requested_at',
+        'cancellation_attempts',
         'submitted_at',
         'completed_at',
     ];
@@ -34,7 +41,12 @@ class ElytraJob extends Model
     protected $casts = [
         'job_data' => 'array',
         'progress' => 'integer',
+        'callback_sequence' => 'integer',
+        'submission_attempts' => 'integer',
+        'cancellation_attempts' => 'integer',
         'created_at' => 'immutable_datetime',
+        'next_retry_at' => 'immutable_datetime',
+        'cancel_requested_at' => 'immutable_datetime',
         'submitted_at' => 'immutable_datetime',
         'completed_at' => 'immutable_datetime',
         'updated_at' => 'immutable_datetime',

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Contracts\Elytra;
 
 use Pterodactyl\Models\Server;

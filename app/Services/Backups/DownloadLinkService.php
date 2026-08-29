@@ -4,6 +4,7 @@
 namespace Pterodactyl\Services\Backups;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Services\Nodes\NodeJWTService;
@@ -41,7 +42,10 @@ class DownloadLinkService
             ->setScope(NodeJWTService::SCOPE_BACKUP_DOWNLOAD)
             ->handle($backup->server->node, $user->id . $backup->server->uuid);
 
-        return sprintf('%s/download/backup?token=%s', $backup->server->node->getConnectionAddress(), $token->toString());
+        // This URL is returned to the user's browser, so it must use the
+        // externally reachable node address rather than the optional internal
+        // address used for Panel-to-daemon traffic.
+        return sprintf('%s/download/backup?token=%s', $backup->server->node->getBrowserConnectionAddress(), $token->toString());
     }
 
     /**
@@ -64,8 +68,15 @@ class DownloadLinkService
                 throw new \InvalidArgumentException('Rustic backup cannot be downloaded: missing snapshot ID.');
             }
 
-            // Validate snapshot ID format
-            if (strlen($backup->snapshot_id) !== 64 && strlen($backup->snapshot_id) !== 8) {
+            // Existing installations can contain either a Rustic hash (or its
+            // conventional short prefix) or the canonical Panel backup UUID
+            // that was historically stored in snapshot_id. Elytra resolves the
+            // latter through the immutable backup_uuid snapshot tag.
+            $snapshotId = (string) $backup->snapshot_id;
+            $isRusticHash = preg_match('/^(?:[a-f0-9]{8}|[a-f0-9]{64})$/D', $snapshotId) === 1;
+            $isCanonicalUuid = Str::isUuid($snapshotId) && Str::lower($snapshotId) === $snapshotId;
+
+            if (!$isRusticHash && !$isCanonicalUuid) {
                 throw new \InvalidArgumentException('Rustic backup has invalid snapshot ID format.');
             }
         }

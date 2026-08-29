@@ -8,6 +8,10 @@
  * the top level.
  */
 return [
+    'backup' => [
+        'download' => 'Requested a download of the :backup_name backup',
+        'download-requested' => 'Requested a download of the :backup_name backup',
+    ],
     'auth' => [
         'fail' => 'Failed log in',
         'success' => 'Logged in',
