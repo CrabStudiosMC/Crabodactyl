@@ -15,27 +15,31 @@ use Illuminate\Support\Facades\Log;
 use Pterodactyl\Models\ScheduleRun;
 use Pterodactyl\Contracts\Elytra\Job;
 use Illuminate\Support\Facades\Validator;
+use Pterodactyl\Models\BackupRepositoryState;
+use Illuminate\Validation\ValidationException;
 use Pterodactyl\Contracts\Elytra\PreparesJobData;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Services\Backups\ServerStateService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
-use Pterodactyl\Services\Backups\DownloadLinkService;
 use Pterodactyl\Services\Schedules\ScheduleRunService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
+use Pterodactyl\Services\Backups\BackupIntegrityStatusService;
+use Pterodactyl\Exceptions\Service\Backup\BackupLockedException;
+use Pterodactyl\Exceptions\Service\Backup\BackupOperationConflictException;
 
 class BackupJob implements Job, PreparesJobData
 {
     public function __construct(
         private ServerStateService $serverStateService,
         private BackupTransformer $backupTransformer,
-        private DownloadLinkService $downloadLinkService,
+        private BackupIntegrityStatusService $backupIntegrityStatusService,
     ) {
     }
 
     public static function getSupportedJobTypes(): array
     {
-        return ['backup_create', 'backup_delete', 'backup_bulk_delete', 'backup_restore', 'backup_download', 'backup_delete_all', 'backup_prune'];
+        return ['backup_create', 'backup_delete', 'backup_bulk_delete', 'backup_restore', 'backup_delete_all', 'backup_prune', 'backup_integrity'];
     }
 
     public function getRequiredPermissions(string $operation): array
@@ -51,7 +55,7 @@ class BackupJob implements Job, PreparesJobData
             'create' => [Permission::ACTION_BACKUP_CREATE],
             'delete', 'bulk_delete', 'delete_all', 'prune' => [Permission::ACTION_BACKUP_DELETE],
             'restore' => [Permission::ACTION_BACKUP_RESTORE],
-            'download' => [Permission::ACTION_BACKUP_DOWNLOAD],
+            'integrity' => [Permission::ACTION_BACKUP_READ],
             // Unknown/missing operation maps to no permission, so the caller fails closed.
             default => [],
         };
@@ -79,18 +83,20 @@ class BackupJob implements Job, PreparesJobData
                 'groups' => 'required|array',
                 'groups.*.adapter_type' => 'required|string|in:rustic_local,rustic_s3',
                 'groups.*.backups' => 'required|array',
-                'groups.*.backups.*.backup_uuid' => 'required|string|uuid',
-                'groups.*.backups.*.snapshot_id' => 'required|string',
+                // A UUID may occur only once across the complete batch. Elytra
+                // reports one result per UUID, so accepting duplicates would
+                // make a valid daemon completion impossible to reconcile.
+                'groups.*.backups.*.backup_uuid' => 'required|string|uuid|distinct',
+                // Failed backup rows legitimately have no Rustic snapshot. Elytra
+                // treats an empty identifier as an already-absent artifact, while
+                // submitBulkDeleteJob verifies successful rows have a real target.
+                'groups.*.backups.*.snapshot_id' => 'nullable|string|max:64',
             ],
             'restore' => [
                 'operation' => 'required|string|in:restore',
                 'backup_uuid' => 'required|string|uuid',
                 'snapshot_id' => 'nullable|string',
                 'truncate_directory' => 'boolean',
-            ],
-            'download' => [
-                'operation' => 'required|string|in:download',
-                'backup_uuid' => 'required|string|uuid',
             ],
             'delete_all' => [
                 'operation' => 'required|string|in:delete_all',
@@ -99,16 +105,16 @@ class BackupJob implements Job, PreparesJobData
                 'operation' => 'required|string|in:prune',
                 'adapter' => 'required|string|in:rustic_local,rustic_s3',
             ],
-            default => throw new \Exception('Invalid or missing operation'),
+            'integrity' => [
+                'operation' => 'required|string|in:integrity',
+                'mode' => 'required|string|in:index,subset-5,full',
+            ],
+            default => throw ValidationException::withMessages(['job_data.operation' => 'A supported backup operation is required.']),
         };
 
         $validator = Validator::make($jobData, $rules);
 
-        if ($validator->fails()) {
-            throw new \Exception('Invalid job data: ' . implode(', ', $validator->errors()->all()));
-        }
-
-        return $validator->validated();
+        return $validator->validate();
     }
 
     public function prepareJobData(Server $server, array $jobData): array
@@ -132,9 +138,9 @@ class BackupJob implements Job, PreparesJobData
             'delete' => $this->submitDeleteJob($server, $job, $elytraRepository),
             'bulk_delete' => $this->submitBulkDeleteJob($server, $job, $elytraRepository),
             'restore' => $this->submitRestoreJob($server, $job, $elytraRepository),
-            'download' => $this->submitDownloadJob($server, $job, $elytraRepository),
             'delete_all' => $this->submitDeleteAllJob($server, $job, $elytraRepository),
             'prune' => $this->submitPruneJob($server, $job, $elytraRepository),
+            'integrity' => $this->submitIntegrityJob($server, $job, $elytraRepository),
             default => throw new \Exception("Unsupported backup operation: {$operation}"),
         };
     }
@@ -171,9 +177,9 @@ class BackupJob implements Job, PreparesJobData
             'delete' => $this->handleDeleteCompletion($job, $statusData),
             'bulk_delete' => $this->handleBulkDeleteCompletion($job, $statusData),
             'restore' => $this->handleRestoreCompletion($job, $statusData),
-            'download' => $this->handleDownloadCompletion($job, $statusData),
             'delete_all' => $this->handleDeleteAllCompletion($job, $statusData),
             'prune' => $this->handlePruneCompletion($job, $statusData),
+            'integrity' => $this->handleIntegrityCompletion($job, $statusData),
             default => throw new \UnexpectedValueException("Unknown backup operation for status update: {$operation}"),
         };
     }
@@ -210,6 +216,10 @@ class BackupJob implements Job, PreparesJobData
             ]),
             'restore' => $response = array_merge($response, [
                 'truncate_directory' => $jobData['truncate_directory'] ?? false,
+            ]),
+            'integrity' => $response = array_merge($response, [
+                'mode' => $jobData['mode'],
+                'result' => $job->result_data,
             ]),
             default => null,
         };
@@ -253,6 +263,9 @@ class BackupJob implements Job, PreparesJobData
     {
         $jobData = $job->job_data;
         $backup = $server->backups()->where('uuid', $jobData['backup_uuid'])->firstOrFail();
+        if ($backup->is_locked) {
+            throw new BackupLockedException();
+        }
 
         $elytraJobData = [
             'server_id' => $server->uuid,
@@ -287,6 +300,14 @@ class BackupJob implements Job, PreparesJobData
             $backup = $backups->get($backupUuid);
             if (!$backup) {
                 throw (new ModelNotFoundException())->setModel(Backup::class, [$backupUuid]);
+            }
+            if ($backup->is_locked) {
+                throw new BackupLockedException();
+            }
+            if ($backup->is_successful && !$this->isAcceptedRusticSnapshotIdentifier($backup->snapshot_id)) {
+                // This is a deterministic local-data failure, not an ambiguous
+                // daemon response: do not leave the durable job retrying forever.
+                throw new \LogicException("Successful backup {$backup->uuid} does not have a valid Rustic snapshot identifier.");
             }
 
             $trustedGroups[$backup->getElytraAdapterType()][] = [
@@ -335,11 +356,6 @@ class BackupJob implements Job, PreparesJobData
         return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
 
-    private function submitDownloadJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
-    {
-        throw new \Exception('Download jobs not yet implemented');
-    }
-
     private function submitPruneJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $jobData = $job->job_data;
@@ -350,6 +366,16 @@ class BackupJob implements Job, PreparesJobData
         ];
 
         $response = $elytraRepository->setServer($server)->createJob('backup_prune', $elytraJobData, $job->uuid);
+
+        return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
+    }
+
+    private function submitIntegrityJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
+    {
+        $response = $elytraRepository->setServer($server)->createJob('backup_integrity', [
+            'server_id' => $server->uuid,
+            'mode' => $job->job_data['mode'],
+        ], $job->uuid);
 
         return $response['job_id'] ?? throw new \UnexpectedValueException('No job ID returned from Elytra');
     }
@@ -366,10 +392,16 @@ class BackupJob implements Job, PreparesJobData
         }
 
         if ($statusData['successful']) {
-            $server = $job->server;
-
-            $actualAdapter = $this->mapElytraAdapterToModel($statusData['adapter'] ?? 'rustic_local');
-            $isRusticBackup = in_array($actualAdapter, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3]);
+            // Serialize the successful snapshot record with create admission
+            // and delete-all target capture. The durable job is still active at
+            // this point, so delete-all will either run wholly before or wholly
+            // after this backup becomes visible.
+            $server = Server::query()->whereKey($job->server_id)->lockForUpdate()->firstOrFail();
+            $actualAdapter = $this->validatedCreateCompletionAdapter($jobData, $statusData);
+            $snapshotId = $statusData['snapshot_id'] ?? null;
+            if (!$this->isCanonicalRusticSnapshotId($snapshotId)) {
+                throw new \UnexpectedValueException('A successful Rustic backup callback must contain a canonical snapshot_id.');
+            }
 
             $backupData = [
                 'server_id' => $server->id,
@@ -382,7 +414,7 @@ class BackupJob implements Job, PreparesJobData
                 'is_automatic' => $jobData['is_automatic'] ?? false,
                 'checksum' => ($statusData['checksum_type'] ?? 'sha1') . ':' . ($statusData['checksum'] ?? ''),
                 'bytes' => $statusData['size'] ?? 0,
-                'snapshot_id' => $statusData['snapshot_id'] ?? null,
+                'snapshot_id' => $snapshotId,
                 'completed_at' => CarbonImmutable::now(),
             ];
 
@@ -402,33 +434,51 @@ class BackupJob implements Job, PreparesJobData
 
             $backup = Backup::create($backupData);
 
-            if ($isRusticBackup && isset($statusData['repository_size'])) {
-                $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
+            // Creating the state even when Elytra could not calculate a size is
+            // intentional. A newly observed repository starts with an unknown
+            // maintenance baseline rather than being reported as clean merely
+            // because both generation counters default to zero.
+            $this->recordRepositorySizes(
+                $server,
+                isset($statusData['repository_size'])
+                    ? [$actualAdapter => (int) $statusData['repository_size']]
+                    : [],
+                [$actualAdapter],
+            );
 
-                Log::info('Backup record created successfully (rustic)', [
-                    'backup_id' => $backup->id,
-                    'backup_uuid' => $backup->uuid,
-                    'disk' => $backup->disk,
-                    'repository_size_mb' => round($statusData['repository_size'] / 1024 / 1024, 2),
-                ]);
-            } else {
-                Log::info('Backup record created successfully', [
-                    'backup_id' => $backup->id,
-                    'backup_uuid' => $backup->uuid,
-                    'disk' => $backup->disk,
-                    'size_mb' => round($backup->bytes / 1024 / 1024, 2),
-                ]);
-            }
+            Log::info('Backup record created successfully (rustic)', [
+                'backup_id' => $backup->id,
+                'backup_uuid' => $backup->uuid,
+                'disk' => $backup->disk,
+                'repository_size_mb' => isset($statusData['repository_size'])
+                    ? round($statusData['repository_size'] / 1024 / 1024, 2)
+                    : null,
+            ]);
 
             if ($backup->is_automatic) {
                 // A server with an explicit per-server limit rotates against the
                 // *total* backup count (deleting the oldest unlocked backups,
                 // automatic or manual). Otherwise fall back to the global,
                 // automatic-only safety cap.
+                $rotationMaxBackupId = isset($jobData['rotation_max_backup_id'])
+                    ? max(0, (int) $jobData['rotation_max_backup_id'])
+                    : null;
                 if ($server->hasBackupCountLimit()) {
-                    $this->pruneBackupsForServerLimit($server, $backup, $job->uuid);
+                    $this->pruneBackupsForServerLimit(
+                        $server,
+                        $backup,
+                        $job->uuid,
+                        $rotationMaxBackupId,
+                        $job->created_at,
+                    );
                 } else {
-                    $this->pruneOldAutomaticBackups($server, $backup, $job->uuid);
+                    $this->pruneOldAutomaticBackups(
+                        $server,
+                        $backup,
+                        $job->uuid,
+                        $rotationMaxBackupId,
+                        $job->created_at,
+                    );
                 }
             }
         } else {
@@ -486,9 +536,14 @@ class BackupJob implements Job, PreparesJobData
 
                 $backup->delete();
 
-                // If this was a rustic backup and we got the updated repository size, update the server
+                if ($isRusticBackup) {
+                    $this->markRepositoryPruneRequired($server, $backup->disk);
+                }
+
                 if ($isRusticBackup && isset($statusData['repository_size'])) {
-                    $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
+                    $this->recordRepositorySizes($server, [
+                        $backup->disk => (int) $statusData['repository_size'],
+                    ]);
 
                     Log::info('Updated repository size after backup deletion', [
                         'server_uuid' => $server->uuid,
@@ -539,6 +594,7 @@ class BackupJob implements Job, PreparesJobData
         }
 
         $deletedCount = 0;
+        $deletedRusticAdapters = [];
         foreach ($results as $result) {
             if (!($result['successful'] ?? false)) {
                 Log::warning('Backup left in place after failed bulk deletion', [
@@ -560,13 +616,26 @@ class BackupJob implements Job, PreparesJobData
                 continue;
             }
 
+            $isRusticBackup = in_array($backup->disk, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3], true);
             $backup->delete();
+            if ($isRusticBackup) {
+                $deletedRusticAdapters[$backup->disk] = true;
+            }
             ++$deletedCount;
         }
 
-        // If the daemon reported the updated repository size, reflect it on the server.
-        if (isset($statusData['repository_size'])) {
-            $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
+        foreach (array_keys($deletedRusticAdapters) as $adapter) {
+            // One generation represents one completed repository mutation, not one
+            // snapshot. A bulk delete is pruned atomically by a single Rustic run.
+            $this->markRepositoryPruneRequired($server, $adapter);
+        }
+
+        $repositorySizes = $this->repositorySizesFromStatus(
+            $statusData,
+            array_keys($deletedRusticAdapters),
+        );
+        if ($repositorySizes !== []) {
+            $this->recordRepositorySizes($server, $repositorySizes);
         }
 
         Log::info('Bulk backup deletion completion processed', [
@@ -615,8 +684,62 @@ class BackupJob implements Job, PreparesJobData
         }
     }
 
-    private function handleDownloadCompletion(ElytraJob $job, array $statusData): void
+    private function handleIntegrityCompletion(ElytraJob $job, array $statusData): void
     {
+        $resultKeys = ['integrity_status', 'mode', 'checked_at', 'error', 'repositories_checked'];
+        $hasResult = array_intersect($resultKeys, array_keys($statusData)) !== [];
+
+        // An integrity check can be cancelled or fail before it has inspected a
+        // repository. There is no health result to persist in that case. Once
+        // Elytra supplies any result field (and for every successful job), the
+        // complete result contract is required so a partial callback cannot
+        // overwrite a previously trustworthy health assessment.
+        if (!($statusData['successful'] ?? false) && !$hasResult) {
+            return;
+        }
+
+        $validator = Validator::make($statusData, [
+            'integrity_status' => 'required|string|in:ok,error',
+            'mode' => 'required|string|in:index,subset-5,full',
+            'checked_at' => 'required|date',
+            'error' => 'nullable|string|max:4000',
+            'repositories_checked' => 'required|integer|min:0|max:2',
+        ]);
+        if ($validator->fails()) {
+            throw new \UnexpectedValueException('Elytra returned an invalid backup integrity result: ' . implode(', ', $validator->errors()->all()));
+        }
+
+        $validated = $validator->validated();
+        $requestedMode = $job->job_data['mode'] ?? null;
+        if (!is_string($requestedMode) || !hash_equals($requestedMode, $validated['mode'])) {
+            throw new \UnexpectedValueException('Elytra returned an integrity result for a different check mode.');
+        }
+
+        try {
+            $checkedAt = CarbonImmutable::parse($validated['checked_at'])->utc();
+        } catch (\Throwable $exception) {
+            throw new \UnexpectedValueException('Elytra returned an invalid integrity check timestamp.', 0, $exception);
+        }
+
+        $result = [
+            'integrity_status' => $validated['integrity_status'],
+            'mode' => $validated['mode'],
+            'checked_at' => $checkedAt->toIso8601String(),
+            'error' => $validated['integrity_status'] === 'error' ? ($validated['error'] ?? null) : null,
+            'repositories_checked' => (int) $validated['repositories_checked'],
+        ];
+        $job->forceFill(['result_data' => $result])->save();
+
+        // The dedicated integrity-status callback normally writes this first.
+        // The shared recorder makes the fallback race-safe and prevents a later
+        // weak success from hiding a stronger failed check.
+        $this->backupIntegrityStatusService->record(
+            $job->server,
+            $result['integrity_status'],
+            $result['mode'],
+            $checkedAt,
+            $result['error'],
+        );
     }
 
     private function handlePruneCompletion(ElytraJob $job, array $statusData): void
@@ -630,28 +753,93 @@ class BackupJob implements Job, PreparesJobData
             return;
         }
 
-        if (!isset($statusData['repository_size'])) {
-            Log::warning('Prune completed without repository_size', ['job_id' => $job->id]);
+        $server = Server::query()->whereKey($job->server_id)->lockForUpdate()->firstOrFail();
+        $adapter = $job->job_data['adapter'];
+        $repositoryState = BackupRepositoryState::query()->firstOrCreate([
+            'server_id' => $server->id,
+            'adapter' => $adapter,
+        ]);
+        $now = CarbonImmutable::now();
+        $targetGeneration = min(
+            max(0, (int) ($job->job_data['target_prune_generation'] ?? 0)),
+            (int) $repositoryState->prune_generation,
+        );
+        $phase = ($job->job_data['prune_phase'] ?? 'primary') === 'follow_up'
+            ? 'follow_up'
+            : 'primary';
 
-            return;
+        if ($phase === 'follow_up') {
+            $targetDueAt = (int) ($job->job_data['target_follow_up_due_at'] ?? 0);
+            $currentDueAt = $repositoryState->follow_up_prune_due_at?->getTimestamp() ?? 0;
+
+            if ($targetDueAt > 0 && $targetDueAt === $currentDueAt) {
+                // A delete racing this follow-up leaves prune_generation ahead of
+                // pruned_generation. Clearing this exact old marker is safe: the
+                // remaining dirty generation will receive a new primary+follow-up.
+                $repositoryState->follow_up_prune_due_at = null;
+            } else {
+                Log::info('Prune follow-up completed for a superseded marker; preserving current due state', [
+                    'job_id' => $job->id,
+                    'target_follow_up_due_at' => $targetDueAt ?: null,
+                    'current_follow_up_due_at' => $currentDueAt ?: null,
+                ]);
+            }
+        } else {
+            // Never clear a deletion which completed after this primary pass was
+            // queued. Rustic's safe prune is two phase, so every successful primary
+            // pass creates (or moves) the durable second-pass obligation.
+            $repositoryState->pruned_generation = max(
+                (int) $repositoryState->pruned_generation,
+                $targetGeneration,
+            );
+            $repositoryState->follow_up_prune_due_at = $now->addHours(
+                BackupRepositoryState::PRUNE_FOLLOW_UP_DELAY_HOURS,
+            );
+        }
+        $repositoryState->last_pruned_at = $now;
+        if (isset($statusData['repository_size'])) {
+            $repositoryState->repository_bytes = (int) $statusData['repository_size'];
+        }
+        $repositoryState->save();
+
+        if (isset($statusData['repository_size'])) {
+            $this->syncServerRepositoryBytes($server);
+        } else {
+            // Repository-size reporting is best-effort observability. The prune
+            // itself succeeded and must still advance its captured generation.
+            Log::warning('Prune completed without repository_size', ['job_id' => $job->id]);
         }
 
-        $server = $job->server;
-        $server->update(['repository_backup_bytes' => $statusData['repository_size']]);
-
-        Log::info('Repository pruned, updated size', [
+        Log::info('Repository pruned, updated maintenance state', [
             'server_uuid' => $server->uuid,
-            'repository_size_mb' => round($statusData['repository_size'] / 1024 / 1024, 2),
+            'adapter' => $adapter,
+            'phase' => $phase,
+            'target_prune_generation' => $targetGeneration,
+            'follow_up_prune_due_at' => $repositoryState->follow_up_prune_due_at?->toIso8601String(),
+            'repository_size_mb' => isset($statusData['repository_size'])
+                ? round($statusData['repository_size'] / 1024 / 1024, 2)
+                : null,
         ]);
     }
 
     private function submitDeleteAllJob(Server $server, ElytraJob $job, ElytraRepository $elytraRepository): string
     {
         $backups = $this->persistLegacyDeleteAllTargets($server, $job);
+        $rusticBackups = array_values(array_filter(
+            $backups,
+            fn (array $backup) => in_array(
+                $backup['adapter'] ?? null,
+                [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3],
+                true,
+            ),
+        ));
 
         $elytraJobData = [
             'server_id' => $server->uuid,
-            'backups' => $backups,
+            // Failed rows from retired, non-Rustic adapters are captured for
+            // Panel metadata cleanup but must never be presented to Elytra as
+            // Rustic repository evidence.
+            'backups' => $rusticBackups,
         ];
 
         $response = $elytraRepository->setServer($server)->createJob('backup_delete_all', $elytraJobData, $job->uuid);
@@ -674,6 +862,19 @@ class BackupJob implements Job, PreparesJobData
                 $locked->update(['job_data' => $jobData]);
             }
 
+            $targetUuids = collect($jobData['backups'])
+                ->pluck('uuid')
+                ->filter(fn ($uuid) => is_string($uuid) && $uuid !== '')
+                ->unique();
+            if ($targetUuids->isNotEmpty() && $server->backups()
+                ->whereIn('uuid', $targetUuids)
+                ->where('is_locked', true)
+                ->exists()) {
+                // Re-check immediately before daemon submission so a backup
+                // locked after the request snapshot was captured stays protected.
+                throw new BackupLockedException();
+            }
+
             $job->setRawAttributes($locked->getAttributes(), true);
 
             return $jobData['backups'];
@@ -682,6 +883,23 @@ class BackupJob implements Job, PreparesJobData
 
     private function snapshotDeleteAllTargets(Server $server): array
     {
+        if ($server->backups()
+            ->whereNotIn('disk', [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3])
+            ->where('is_successful', true)
+            ->exists()) {
+            // Elytra's delete-all operation destroys Rustic repositories after
+            // forgetting the captured snapshots. A successful legacy adapter
+            // row may still own an archive outside the Rustic repository and
+            // cannot safely be claimed as deleted by this operation. Failed
+            // legacy metadata has no usable backup and is cleaned up only after
+            // the authoritative Rustic purge succeeds.
+            throw new BackupOperationConflictException('Cannot delete all backups while this server has successful backups using a legacy storage adapter that is now retired. Remove those legacy artifacts with the version that created them, then remove their metadata before retrying.');
+        }
+
+        if ($server->backups()->where('is_locked', true)->exists()) {
+            throw new BackupLockedException();
+        }
+
         return $server->backups()
             ->orderBy('id')
             ->get(['uuid', 'disk', 'snapshot_id', 'checksum'])
@@ -717,6 +935,10 @@ class BackupJob implements Job, PreparesJobData
                 $server->update(['repository_backup_bytes' => 0]);
             }
 
+            if (!$server->backups()->exists()) {
+                BackupRepositoryState::query()->where('server_id', $job->server_id)->delete();
+            }
+
             Log::info('All backups deleted successfully', [
                 'server_uuid' => $server->uuid,
                 'deleted_count' => $deletedCount,
@@ -731,11 +953,96 @@ class BackupJob implements Job, PreparesJobData
             'backup_delete' => 'delete',
             'backup_bulk_delete' => 'bulk_delete',
             'backup_restore' => 'restore',
-            'backup_download' => 'download',
             'backup_delete_all' => 'delete_all',
             'backup_prune' => 'prune',
+            'backup_integrity' => 'integrity',
             default => 'unknown',
         };
+    }
+
+    /**
+     * Record that a successful Rustic snapshot deletion left repository cleanup
+     * work. The atomic increment cannot lose a concurrent completion callback.
+     */
+    private function markRepositoryPruneRequired(Server $server, string $adapter): void
+    {
+        // Serialize state creation and increment against other callbacks and
+        // prune submissions for this server.
+        Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+        $state = BackupRepositoryState::query()->firstOrCreate([
+            'server_id' => $server->id,
+            'adapter' => $adapter,
+        ]);
+        $state->increment('prune_generation');
+    }
+
+    /**
+     * Persist physical repository sizes by adapter and refresh the legacy
+     * server-wide scalar from the complete set of known adapter values.
+     *
+     * @param array<string, int> $sizes
+     * @param string[] $ensureAdapters
+     */
+    private function recordRepositorySizes(Server $server, array $sizes, array $ensureAdapters = []): void
+    {
+        $supported = [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3];
+        $adapters = array_values(array_unique(array_merge($ensureAdapters, array_keys($sizes))));
+        $adapters = array_values(array_intersect($adapters, $supported));
+
+        if ($adapters === []) {
+            return;
+        }
+
+        $lockedServer = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+        foreach ($adapters as $adapter) {
+            $state = BackupRepositoryState::query()->firstOrCreate([
+                'server_id' => $lockedServer->id,
+                'adapter' => $adapter,
+            ]);
+            if (array_key_exists($adapter, $sizes)) {
+                $state->update(['repository_bytes' => max(0, (int) $sizes[$adapter])]);
+            }
+        }
+
+        if ($sizes !== []) {
+            $this->syncServerRepositoryBytes($lockedServer);
+            $server->repository_backup_bytes = $lockedServer->repository_backup_bytes;
+        }
+    }
+
+    /**
+     * Accept the new per-adapter callback map while retaining compatibility with
+     * an older daemon's scalar when a bulk operation touched exactly one adapter.
+     * A scalar can never be assigned safely to a mixed-adapter batch.
+     *
+     * @param string[] $affectedAdapters
+     *
+     * @return array<string, int>
+     */
+    private function repositorySizesFromStatus(array $statusData, array $affectedAdapters): array
+    {
+        $affectedAdapters = array_values(array_unique($affectedAdapters));
+        $sizes = [];
+
+        foreach (($statusData['repository_sizes'] ?? []) as $adapter => $bytes) {
+            if (in_array($adapter, $affectedAdapters, true) && is_numeric($bytes) && (int) $bytes >= 0) {
+                $sizes[$adapter] = (int) $bytes;
+            }
+        }
+
+        if ($sizes === [] && count($affectedAdapters) === 1 && isset($statusData['repository_size'])) {
+            $sizes[$affectedAdapters[0]] = (int) $statusData['repository_size'];
+        }
+
+        return $sizes;
+    }
+
+    private function syncServerRepositoryBytes(Server $server): void
+    {
+        $total = $server->calculatedRepositoryBackupBytes();
+        if ((int) $server->repository_backup_bytes !== $total) {
+            $server->update(['repository_backup_bytes' => $total]);
+        }
     }
 
     private function generateBackupUuid(): string
@@ -748,13 +1055,39 @@ class BackupJob implements Job, PreparesJobData
         return 'Backup at ' . now()->format('Y-m-d Hi');
     }
 
-    private function mapElytraAdapterToModel(string $elytraAdapter): string
+    private function validatedCreateCompletionAdapter(array $jobData, array $statusData): string
     {
-        return match ($elytraAdapter) {
-            'rustic_local' => Backup::ADAPTER_RUSTIC_LOCAL,
-            'rustic_s3' => Backup::ADAPTER_RUSTIC_S3,
-            default => Backup::ADAPTER_RUSTIC_LOCAL,
-        };
+        $supported = [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3];
+        $expected = $jobData['adapter'] ?? null;
+        $reported = $statusData['adapter'] ?? null;
+
+        if (!is_string($expected) || !in_array($expected, $supported, true)) {
+            throw new \UnexpectedValueException('Backup creation job does not contain a valid adapter.');
+        }
+        if (!is_string($reported) || !in_array($reported, $supported, true)) {
+            throw new \UnexpectedValueException('Successful backup callback does not contain a valid adapter.');
+        }
+        if ($reported !== $expected) {
+            throw new \UnexpectedValueException('Successful backup callback adapter does not match the requested adapter.');
+        }
+
+        return $expected;
+    }
+
+    private function isCanonicalRusticSnapshotId(mixed $snapshotId): bool
+    {
+        return is_string($snapshotId) && preg_match('/\A[0-9a-f]{64}\z/', $snapshotId) === 1;
+    }
+
+    private function isAcceptedRusticSnapshotIdentifier(mixed $snapshotId): bool
+    {
+        if (!is_string($snapshotId) || $snapshotId === '') {
+            return false;
+        }
+
+        // Existing records may contain a unique eight-character Rustic prefix or
+        // the canonical backup UUID used by the historical Panel integration.
+        return preg_match('/\A(?:[0-9a-f]{8}|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\z/', $snapshotId) === 1;
     }
 
     private function parseIgnoredFiles(string $ignored): array
@@ -784,25 +1117,50 @@ class BackupJob implements Job, PreparesJobData
      * candidate, guarding against a lock/unlock race leaving it as the only
      * unlocked backup and getting deleted moments after it was created.
      */
-    private function pruneBackupsForServerLimit(Server $server, Backup $justCreated, string $completionRequestId): void
-    {
+    private function pruneBackupsForServerLimit(
+        Server $server,
+        Backup $justCreated,
+        string $completionRequestId,
+        ?int $rotationMaxBackupId,
+        CarbonImmutable $admittedAt,
+    ): void {
         if (!$server->hasBackupCountLimit()) {
             return;
         }
 
         $limit = $server->backup_limit;
+        $activeDeletionTargets = $this->activeDeletionTargetUuids($server);
         $successfulCount = $server->backups()->where('is_successful', true)->count();
+        $activeDeletionCount = $activeDeletionTargets === []
+            ? 0
+            : $server->backups()
+                ->where('is_successful', true)
+                ->whereIn('uuid', $activeDeletionTargets)
+                ->count();
+        $effectiveSuccessfulCount = $successfulCount - $activeDeletionCount;
 
-        if ($successfulCount <= $limit) {
+        if ($effectiveSuccessfulCount <= $limit) {
             return;
         }
 
-        $excessCount = $successfulCount - $limit;
+        $excessCount = $effectiveSuccessfulCount - $limit;
 
         $oldBackups = $server->backups()
             ->where('is_successful', true)
             ->where('is_locked', false)
             ->where('id', '!=', $justCreated->id)
+            // Do not rotate a backup produced by another create that was still
+            // in flight when this job reserved capacity. This gives concurrent
+            // automatic creates distinct old candidates rather than allowing
+            // the second completion to delete the first one's fresh snapshot.
+            ->when(
+                $rotationMaxBackupId !== null,
+                fn ($query) => $query->where('id', '<=', $rotationMaxBackupId),
+                // Compatibility for an automatic job queued by an older Panel
+                // immediately before this release was deployed.
+                fn ($query) => $query->where('created_at', '<=', $admittedAt),
+            )
+            ->when($activeDeletionTargets !== [], fn ($query) => $query->whereNotIn('uuid', $activeDeletionTargets))
             ->orderBy('created_at', 'asc')
             ->limit($excessCount)
             ->get();
@@ -817,6 +1175,7 @@ class BackupJob implements Job, PreparesJobData
             'server_id' => $server->id,
             'backup_limit' => $limit,
             'successful_count' => $successfulCount,
+            'active_deletion_count' => $activeDeletionCount,
             'excess_count' => $excessCount,
             'queued_deletions' => $queuedDeletions,
         ]);
@@ -832,31 +1191,52 @@ class BackupJob implements Job, PreparesJobData
      * The backup that just triggered this rotation is excluded from the deletion
      * candidates so it can never be pruned immediately after being created.
      */
-    private function pruneOldAutomaticBackups(Server $server, Backup $justCreated, string $completionRequestId): void
-    {
+    private function pruneOldAutomaticBackups(
+        Server $server,
+        Backup $justCreated,
+        string $completionRequestId,
+        ?int $rotationMaxBackupId,
+        CarbonImmutable $admittedAt,
+    ): void {
         $limit = config('backups.automatic_backup_limit', 32);
 
         if ($limit <= 0) {
             return;
         }
 
+        $activeDeletionTargets = $this->activeDeletionTargetUuids($server);
         $unlockedAutomaticBackupCount = $server->backups()
             ->where('is_automatic', true)
             ->where('is_successful', true)
             ->where('is_locked', false)
             ->count();
+        $activeAutomaticDeletionCount = $activeDeletionTargets === []
+            ? 0
+            : $server->backups()
+                ->where('is_automatic', true)
+                ->where('is_successful', true)
+                ->where('is_locked', false)
+                ->whereIn('uuid', $activeDeletionTargets)
+                ->count();
+        $effectiveAutomaticBackupCount = $unlockedAutomaticBackupCount - $activeAutomaticDeletionCount;
 
-        if ($unlockedAutomaticBackupCount <= $limit) {
+        if ($effectiveAutomaticBackupCount <= $limit) {
             return;
         }
 
-        $excessCount = $unlockedAutomaticBackupCount - $limit;
+        $excessCount = $effectiveAutomaticBackupCount - $limit;
 
         $oldBackups = $server->backups()
             ->where('is_automatic', true)
             ->where('is_successful', true)
             ->where('is_locked', false)
             ->where('id', '!=', $justCreated->id)
+            ->when(
+                $rotationMaxBackupId !== null,
+                fn ($query) => $query->where('id', '<=', $rotationMaxBackupId),
+                fn ($query) => $query->where('created_at', '<=', $admittedAt),
+            )
+            ->when($activeDeletionTargets !== [], fn ($query) => $query->whereNotIn('uuid', $activeDeletionTargets))
             ->orderBy('created_at', 'asc')
             ->limit($excessCount)
             ->get();
@@ -876,6 +1256,7 @@ class BackupJob implements Job, PreparesJobData
         Log::info('Automatic backup pruning completed', [
             'server_id' => $server->id,
             'unlocked_automatic_backup_count' => $unlockedAutomaticBackupCount,
+            'active_automatic_deletion_count' => $activeAutomaticDeletionCount,
             'locked_automatic_backup_count' => $lockedCount,
             'limit' => $limit,
             'queued_deletions' => $deletedCount,
@@ -971,6 +1352,33 @@ class BackupJob implements Job, PreparesJobData
         }
 
         return $queued;
+    }
+
+    /** @return string[] */
+    private function activeDeletionTargetUuids(Server $server): array
+    {
+        return ElytraJob::query()
+            ->where('server_id', $server->id)
+            ->whereIn('job_type', ['backup_delete', 'backup_bulk_delete'])
+            ->whereIn('status', [
+                ElytraJob::STATUS_PENDING,
+                ElytraJob::STATUS_SUBMITTED,
+                ElytraJob::STATUS_RUNNING,
+            ])
+            ->get(['job_type', 'job_data'])
+            ->flatMap(function (ElytraJob $job): array {
+                if ($job->job_type === 'backup_delete') {
+                    return [$job->job_data['backup_uuid'] ?? null];
+                }
+
+                return collect($job->job_data['groups'] ?? [])
+                    ->flatMap(fn (array $group) => collect($group['backups'] ?? [])->pluck('backup_uuid'))
+                    ->all();
+            })
+            ->filter(fn ($uuid) => is_string($uuid) && $uuid !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**

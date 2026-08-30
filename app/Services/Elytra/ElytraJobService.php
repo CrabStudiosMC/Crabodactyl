@@ -13,16 +13,56 @@ use Pterodactyl\Models\ElytraJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Pterodactyl\Contracts\Elytra\Job;
+use Pterodactyl\Models\BackupRepositoryState;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Pterodactyl\Contracts\Elytra\PreparesJobData;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Pterodactyl\Exceptions\Service\Backup\TooManyBackupsException;
 use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
+use Pterodactyl\Exceptions\Service\Backup\BackupOperationConflictException;
 
 class ElytraJobService
 {
+    private const ACTIVE_JOB_STATUSES = [
+        ElytraJob::STATUS_PENDING,
+        ElytraJob::STATUS_SUBMITTED,
+        ElytraJob::STATUS_RUNNING,
+    ];
+
+    /**
+     * Operations that can change a backup repository or the live server files.
+     * Download and integrity-check jobs are deliberately read-only and do not
+     * participate in delete-all admission.
+     */
+    private const BACKUP_MUTATION_JOB_TYPES = [
+        'backup_create',
+        'backup_delete',
+        'backup_bulk_delete',
+        'backup_restore',
+        'backup_delete_all',
+        'backup_prune',
+    ];
+
+    /**
+     * A backup job's durable type and operation are one identity. Admission,
+     * server restore state, callback validation, and daemon dispatch consult
+     * both fields at different stages, so accepting a mismatched pair could
+     * run a destructive operation under the wrong safety policy.
+     */
+    private const BACKUP_JOB_OPERATIONS = [
+        'backup_create' => 'create',
+        'backup_delete' => 'delete',
+        'backup_bulk_delete' => 'bulk_delete',
+        'backup_restore' => 'restore',
+        'backup_delete_all' => 'delete_all',
+        'backup_prune' => 'prune',
+        'backup_integrity' => 'integrity',
+    ];
+
     private array $jobHandlers = [];
 
     public function __construct(
@@ -76,6 +116,7 @@ class ElytraJobService
     ): ElytraJob {
         $handler = $this->getJobHandler($jobType);
         $validatedData = $handler->validateJobData($jobData);
+        $this->assertBackupJobIdentity($jobType, $validatedData);
         $requestedData = $validatedData;
 
         if ($requestId !== null && !Str::isUuid($requestId)) {
@@ -108,7 +149,9 @@ class ElytraJobService
             }
         }
 
-        if ($handler instanceof PreparesJobData) {
+        // delete_all must capture its immutable target list inside the same
+        // server-locked transaction that excludes other backup mutations.
+        if ($handler instanceof PreparesJobData && $jobType !== 'backup_delete_all') {
             $validatedData = $handler->prepareJobData($server, $validatedData);
         }
 
@@ -131,7 +174,137 @@ class ElytraJobService
             'created_at' => CarbonImmutable::now(),
         ];
 
-        return DB::transaction(function () use ($requestId, $attributes, $server, $jobType, $user, $requestedData): ElytraJob {
+        return DB::transaction(function () use ($requestId, $attributes, $server, $jobType, $user, $requestedData, $handler): ElytraJob {
+            $lockedServer = $server;
+            if ($jobType === 'backup_integrity') {
+                // Integrity checks are read-only and must not participate in
+                // mutation admission. They are still expensive enough to need
+                // one per-server admission lock, otherwise two simultaneous UI
+                // requests can both miss an exists() check and saturate S3.
+                $lockedServer = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+                if ($requestId !== null) {
+                    $existing = ElytraJob::query()->where('uuid', $requestId)->first();
+                    if ($existing !== null) {
+                        if (!$this->queuedJobMatches($existing, $lockedServer, $jobType, $user, $requestedData)) {
+                            throw new \LogicException('An Elytra job request ID was reused with a different payload.');
+                        }
+
+                        return $existing;
+                    }
+                }
+
+                $activeIntegrityCheck = ElytraJob::query()
+                    ->where('server_id', $lockedServer->id)
+                    ->where('job_type', 'backup_integrity')
+                    ->whereIn('status', self::ACTIVE_JOB_STATUSES)
+                    ->oldest('id')
+                    ->first();
+                if ($activeIntegrityCheck !== null) {
+                    $activeMode = $activeIntegrityCheck->job_data['mode'] ?? null;
+                    $requestedMode = $attributes['job_data']['mode'];
+                    if (!is_string($activeMode) || !hash_equals($activeMode, $requestedMode)) {
+                        throw new BackupOperationConflictException('A different backup integrity check is already active. Wait for it to finish before requesting this mode.');
+                    }
+
+                    return $activeIntegrityCheck;
+                }
+            }
+
+            if ($this->isBackupMutation($jobType)) {
+                // Every mutation is admitted while holding one common server
+                // row lock. This serializes all entry points, including queue
+                // workers and the generic jobs endpoint, without relying on
+                // their individual pre-checks.
+                $lockedServer = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+                // A concurrent first submission using the same durable request
+                // ID may have won the server lock after the fast-path lookup
+                // above. Treat it as an idempotent replay before considering
+                // capacity or conflicts.
+                if ($requestId !== null) {
+                    $existing = ElytraJob::query()->where('uuid', $requestId)->first();
+                    if ($existing !== null) {
+                        if (!$this->queuedJobMatches($existing, $lockedServer, $jobType, $user, $requestedData)) {
+                            throw new \LogicException('An Elytra job request ID was reused with a different payload.');
+                        }
+                        if ($jobType === 'backup_restore' && !$existing->isCompleted()) {
+                            $this->markServerRestoring($lockedServer, true);
+                        }
+
+                        return $existing;
+                    }
+                }
+
+                $attributes['job_data'] = $this->enforceBackupAdmission(
+                    $lockedServer,
+                    $jobType,
+                    $attributes['job_data'],
+                );
+
+                if ($jobType === 'backup_create') {
+                    // Record repository identity before the daemon can initialize
+                    // it. Even a failed first snapshot may leave an empty or
+                    // partial repository that must remain discoverable after the
+                    // node's default adapter changes.
+                    BackupRepositoryState::query()->firstOrCreate([
+                        'server_id' => $lockedServer->id,
+                        'adapter' => $attributes['job_data']['adapter'],
+                    ]);
+                }
+
+                if ($jobType === 'backup_delete_all' && $handler instanceof PreparesJobData) {
+                    $attributes['job_data'] = $handler->prepareJobData($lockedServer, $attributes['job_data']);
+                }
+            }
+
+            if ($jobType === 'backup_prune') {
+                // Serialize the active-prune decision on the server row. A plain
+                // exists() check would allow concurrent manual and scheduled
+                // requests to both observe an empty queue and create duplicate
+                // jobs for the same repository which then hold the server-wide
+                // repository lease back-to-back.
+                $adapter = $attributes['job_data']['adapter'];
+                $activePrune = ElytraJob::query()
+                    ->where('server_id', $server->id)
+                    ->where('job_type', 'backup_prune')
+                    ->where('job_data->adapter', $adapter)
+                    ->whereIn('status', self::ACTIVE_JOB_STATUSES)
+                    ->oldest('id')
+                    ->first();
+
+                if ($activePrune !== null) {
+                    return $activePrune;
+                }
+
+                // Capture both the deletion generation and the maintenance phase
+                // while holding the same lock used by delete completion and prune
+                // deduplication. A due follow-up may clear only the exact durable
+                // marker it observed; a primary pass may advance only the deletion
+                // generation it observed.
+                $adapter = $attributes['job_data']['adapter'];
+                $repositoryState = BackupRepositoryState::query()->firstOrCreate([
+                    'server_id' => $server->id,
+                    'adapter' => $adapter,
+                ]);
+                $attributes['job_data']['target_prune_generation'] = (int) $repositoryState->prune_generation;
+                $isDirty = $repositoryState->prune_generation > $repositoryState->pruned_generation;
+                $followUpDueAt = $repositoryState->follow_up_prune_due_at;
+                if (!$isDirty && $followUpDueAt !== null && $followUpDueAt->isFuture()) {
+                    throw new BackupOperationConflictException(sprintf('Repository cleanup is waiting for Rustic\'s safety window. Try again after %s.', $followUpDueAt->toIso8601String()));
+                }
+                $isFollowUpDue = !$isDirty
+                    && $followUpDueAt !== null
+                    && $followUpDueAt->lessThanOrEqualTo(CarbonImmutable::now());
+
+                $attributes['job_data']['prune_phase'] = $isFollowUpDue ? 'follow_up' : 'primary';
+                if ($isFollowUpDue) {
+                    // Store a second-resolution value because the database timestamp
+                    // is also second-resolution on supported production databases.
+                    $attributes['job_data']['target_follow_up_due_at'] = $followUpDueAt->getTimestamp();
+                }
+            }
+
             if ($requestId === null) {
                 if ($jobType === 'backup_restore') {
                     $this->markServerRestoring($server, false);
@@ -150,6 +323,148 @@ class ElytraJobService
 
             return $job;
         });
+    }
+
+    /**
+     * @param array<string, mixed> $jobData
+     */
+    private function assertBackupJobIdentity(string $jobType, array $jobData): void
+    {
+        $expectedOperation = self::BACKUP_JOB_OPERATIONS[$jobType] ?? null;
+        if ($expectedOperation === null) {
+            return;
+        }
+
+        if (($jobData['operation'] ?? null) !== $expectedOperation) {
+            throw ValidationException::withMessages(['job_type' => sprintf('The %s job type must use the %s operation.', $jobType, $expectedOperation)]);
+        }
+    }
+
+    private function isBackupMutation(string $jobType): bool
+    {
+        return in_array($jobType, self::BACKUP_MUTATION_JOB_TYPES, true);
+    }
+
+    /**
+     * Enforce repository-wide exclusion and reserve backup-count capacity.
+     * The caller must hold the server row lock until the new ElytraJob row and,
+     * for delete-all, its immutable target list have been persisted.
+     */
+    private function enforceBackupAdmission(Server $server, string $jobType, array $jobData): array
+    {
+        $activeMutations = ElytraJob::query()
+            ->where('server_id', $server->id)
+            ->whereIn('status', self::ACTIVE_JOB_STATUSES);
+
+        if ($jobType === 'backup_delete_all') {
+            if ((clone $activeMutations)->whereIn('job_type', self::BACKUP_MUTATION_JOB_TYPES)->exists()) {
+                throw new BackupOperationConflictException('Cannot delete all backups while another backup operation is active. Wait for it to finish and try again.');
+            }
+        } elseif ((clone $activeMutations)->where('job_type', 'backup_delete_all')->exists()) {
+            throw new BackupOperationConflictException('All backups are currently being deleted. Wait for that operation to finish before starting another backup operation.');
+        }
+
+        if ($jobType !== 'backup_create') {
+            return $jobData;
+        }
+
+        if (!$server->allowsBackups()) {
+            throw new TooManyBackupsException(0, 'Backups are disabled for this server.');
+        }
+
+        $activeCreateCount = (clone $activeMutations)
+            ->where('job_type', 'backup_create')
+            ->count();
+
+        if ($server->hasBackupStorageLimit()) {
+            $storageLimitBytes = $server->getBackupStorageLimitBytes();
+            $repositoryBytes = $server->calculatedRepositoryBackupBytes();
+
+            // Rustic repositories are deduplicated, so the physical size of a
+            // new snapshot cannot be predicted before it completes. Admit at
+            // most one create against a storage-limited repository, then use
+            // the resulting authoritative/conservative repository total for
+            // the next decision. This bounds overshoot to one admitted backup.
+            if ($storageLimitBytes !== null && $repositoryBytes >= $storageLimitBytes) {
+                throw new TooManyBackupsException($server->backup_limit ?? 0, sprintf('Cannot create a new backup, this server has reached its storage limit of %d MB.', $server->backup_storage_limit));
+            }
+
+            if ($activeCreateCount > 0) {
+                throw new BackupOperationConflictException('Another backup is currently being created. Wait for it to finish so repository storage usage can be measured before creating another backup.');
+            }
+        }
+
+        $isAutomatic = (bool) ($jobData['is_automatic'] ?? false);
+        if ($isAutomatic) {
+            // Persist the exact upper boundary of backups that existed when
+            // capacity was reserved. Completion-time rotation must never pick
+            // a snapshot produced by a concurrent create admitted afterwards.
+            $jobData['rotation_max_backup_id'] = (int) ($server->backups()->max('id') ?? 0);
+        }
+
+        if (!$server->hasBackupCountLimit()) {
+            return $jobData;
+        }
+
+        $projectedCount = $server->successfulBackupsCount() + $activeCreateCount + 1;
+        $requiredRotationCount = $projectedCount - $server->backup_limit;
+
+        if ($requiredRotationCount <= 0) {
+            return $jobData;
+        }
+
+        if (!$isAutomatic) {
+            throw new TooManyBackupsException($server->backup_limit);
+        }
+
+        // Do not promise an automatic rotation using a snapshot that another
+        // active deletion already owns. If that deletion succeeds the count
+        // naturally falls; if it fails, the new backup still cannot exceed the
+        // configured limit without a distinct unlocked rotation candidate.
+        $activeDeletionTargets = $this->activeDeletionTargetUuids($server);
+        $deletableBackups = $server->backups()
+            ->where('is_successful', true)
+            ->where('is_locked', false)
+            ->when($activeDeletionTargets !== [], fn ($query) => $query->whereNotIn('uuid', $activeDeletionTargets))
+            ->count();
+
+        if ($deletableBackups < $requiredRotationCount) {
+            throw new TooManyBackupsException($server->backup_limit, 'The backup limit has been reached and there are not enough unlocked backups available for automatic rotation. Unlock or delete a backup and try again.');
+        }
+
+        return $jobData;
+    }
+
+    public function backupHasActiveDeletion(Server $server, string $backupUuid): bool
+    {
+        return in_array($backupUuid, $this->activeDeletionTargetUuids($server), true);
+    }
+
+    /** @return string[] */
+    private function activeDeletionTargetUuids(Server $server): array
+    {
+        return ElytraJob::query()
+            ->where('server_id', $server->id)
+            ->whereIn('job_type', ['backup_delete', 'backup_bulk_delete', 'backup_delete_all'])
+            ->whereIn('status', self::ACTIVE_JOB_STATUSES)
+            ->get(['job_type', 'job_data'])
+            ->flatMap(function (ElytraJob $job): array {
+                if ($job->job_type === 'backup_delete') {
+                    return [$job->job_data['backup_uuid'] ?? null];
+                }
+
+                if ($job->job_type === 'backup_delete_all') {
+                    return collect($job->job_data['backups'] ?? [])->pluck('uuid')->all();
+                }
+
+                return collect($job->job_data['groups'] ?? [])
+                    ->flatMap(fn (array $group) => collect($group['backups'] ?? [])->pluck('backup_uuid'))
+                    ->all();
+            })
+            ->filter(fn ($uuid) => is_string($uuid) && $uuid !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -860,91 +1175,12 @@ class ElytraJobService
                 'sequence' => $sequence,
             ]);
 
-            // Event publication is deliberately outside the transaction. A listener can never
-            // observe terminal state that later rolls back because a completion handler failed.
-            DB::afterCommit(function () use ($job, $statusData): void {
-                try {
-                    $fresh = $job->fresh();
-                    if ($fresh !== null) {
-                        $this->fireJobStatusEvent($fresh, $statusData);
-                    }
-                } catch (\Throwable $e) {
-                    Log::warning('Failed to publish Elytra job status event after commit', [
-                        'job_id' => $job->uuid,
-                        'error' => $e->getMessage(),
-                    ]);
-                }
-            });
+            // Elytra publishes live backup events directly on the server
+            // websocket. Durable Panel state is the recovery source and the UI
+            // polls it while a job is active. Do not attempt a second Panel-side
+            // publish here: Server has no events() transport, and the historical
+            // call was a swallowed no-op in production.
         });
-    }
-
-    private function fireJobStatusEvent(ElytraJob $job, array $statusData): void
-    {
-        $server = $job->server;
-        $eventName = $this->getJobEventName($job->job_type, $job->status);
-
-        $eventData = [
-            'job_id' => $job->uuid,
-            'elytra_job_id' => $job->elytra_job_id,
-            'job_type' => $job->job_type,
-            'status' => $job->status,
-            'progress' => $job->progress,
-            'message' => $job->status_message,
-            'error' => $job->error_message,
-        ];
-
-        if ($job->job_type === 'backup_create') {
-            if (isset($statusData['checksum'])) {
-                $eventData['checksum'] = $statusData['checksum'];
-                $eventData['checksum_type'] = $statusData['checksum_type'] ?? 'sha1';
-            }
-            if (isset($statusData['size'])) {
-                $eventData['file_size'] = $statusData['size'];
-            }
-            if (isset($statusData['snapshot_id'])) {
-                $eventData['snapshot_id'] = $statusData['snapshot_id'];
-            }
-
-            if ($job->job_data && isset($job->job_data['backup_uuid'])) {
-                $eventData['uuid'] = $job->job_data['backup_uuid'];
-            }
-        }
-
-        $server->events()->publish($eventName, json_encode($eventData));
-
-        Log::debug('Fired WebSocket event for job status', [
-            'event' => $eventName,
-            'server' => $server->uuid,
-            'job_id' => $job->uuid,
-            'status' => $job->status,
-        ]);
-    }
-
-    private function getJobEventName(string $jobType, string $status): string
-    {
-        return match ([$jobType, $status]) {
-            ['backup_create', 'pending'] => 'backup.started',
-            ['backup_create', 'running'] => 'backup.progress',
-            ['backup_create', 'completed'] => 'backup.completed',
-            ['backup_create', 'failed'] => 'backup.failed',
-
-            ['backup_delete', 'pending'] => 'backup.delete.started',
-            ['backup_delete', 'running'] => 'backup.delete.progress',
-            ['backup_delete', 'completed'] => 'backup.delete.completed',
-            ['backup_delete', 'failed'] => 'backup.delete.failed',
-
-            ['backup_restore', 'pending'] => 'backup.restore.started',
-            ['backup_restore', 'running'] => 'backup.restore.progress',
-            ['backup_restore', 'completed'] => 'backup.restore.completed',
-            ['backup_restore', 'failed'] => 'backup.restore.failed',
-
-            ['backup_prune', 'pending'] => 'backup.prune.started',
-            ['backup_prune', 'running'] => 'backup.prune.progress',
-            ['backup_prune', 'completed'] => 'backup.prune.completed',
-            ['backup_prune', 'failed'] => 'backup.prune.failed',
-
-            default => "job.{$status}",
-        };
     }
 
     public function getJobHandler(string $jobType): Job

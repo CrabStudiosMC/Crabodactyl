@@ -11,6 +11,7 @@ use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Tests\Integration\IntegrationTestCase;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Pterodactyl\Exceptions\Service\Backup\BackupLockedException;
 use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
 
 class BackupJobScopingTest extends IntegrationTestCase
@@ -80,8 +81,10 @@ class BackupJobScopingTest extends IntegrationTestCase
     {
         [$user, $server] = $this->generateTestAccount();
         $foreignServer = $this->createServerModel(['owner_id' => $user->id]);
-        $localBackup = Backup::factory()->create(['server_id' => $server->id, 'snapshot_id' => 'local-snapshot']);
-        $foreignBackup = Backup::factory()->create(['server_id' => $foreignServer->id, 'snapshot_id' => 'foreign-snapshot']);
+        $localSnapshot = str_repeat('a', 64);
+        $foreignSnapshot = str_repeat('b', 64);
+        $localBackup = Backup::factory()->create(['server_id' => $server->id, 'snapshot_id' => $localSnapshot]);
+        $foreignBackup = Backup::factory()->create(['server_id' => $foreignServer->id, 'snapshot_id' => $foreignSnapshot]);
         $repository = m::mock(ElytraRepository::class);
         $repository->shouldNotReceive('setServer');
         $repository->shouldNotReceive('createJob');
@@ -96,8 +99,8 @@ class BackupJobScopingTest extends IntegrationTestCase
                 'groups' => [[
                     'adapter_type' => Backup::ADAPTER_RUSTIC_LOCAL,
                     'backups' => [
-                        ['backup_uuid' => $localBackup->uuid, 'snapshot_id' => 'local-snapshot'],
-                        ['backup_uuid' => $foreignBackup->uuid, 'snapshot_id' => 'foreign-snapshot'],
+                        ['backup_uuid' => $localBackup->uuid, 'snapshot_id' => $localSnapshot],
+                        ['backup_uuid' => $foreignBackup->uuid, 'snapshot_id' => $foreignSnapshot],
                     ],
                 ]],
             ],
@@ -108,10 +111,11 @@ class BackupJobScopingTest extends IntegrationTestCase
     public function testBulkDeleteRebuildsDaemonGroupsFromSameServerBackups(): void
     {
         [$user, $server] = $this->generateTestAccount();
+        $snapshotId = str_repeat('c', 64);
         $backup = Backup::factory()->create([
             'server_id' => $server->id,
             'disk' => Backup::ADAPTER_RUSTIC_S3,
-            'snapshot_id' => 'trusted-snapshot',
+            'snapshot_id' => $snapshotId,
         ]);
         $repository = m::mock(ElytraRepository::class);
         $repository->expects('setServer')
@@ -125,7 +129,7 @@ class BackupJobScopingTest extends IntegrationTestCase
                     'adapter_type' => Backup::ADAPTER_RUSTIC_S3,
                     'backups' => [[
                         'backup_uuid' => $backup->uuid,
-                        'snapshot_id' => 'trusted-snapshot',
+                        'snapshot_id' => $snapshotId,
                     ]],
                 ]],
             ]), m::type('string'))
@@ -148,6 +152,99 @@ class BackupJobScopingTest extends IntegrationTestCase
         );
 
         $this->assertSame('submitted', $result['status']);
+    }
+
+    public function testBulkDeleteAllowsAFailedBackupWithoutASnapshot(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'is_successful' => false,
+            'snapshot_id' => null,
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->andReturnSelf();
+        $repository->expects('createJob')
+            ->once()
+            ->with('backup_bulk_delete', m::on(fn (array $data) => $data['groups'][0]['backups'][0] === [
+                'backup_uuid' => $backup->uuid,
+                'snapshot_id' => '',
+            ]), m::type('string'))
+            ->andReturn(['job_id' => (string) \Illuminate\Support\Str::uuid()]);
+
+        $result = (new ElytraJobService($repository))->submitJob($server, 'backup_bulk_delete', [
+            'operation' => 'bulk_delete',
+            'groups' => [[
+                'adapter_type' => Backup::ADAPTER_RUSTIC_LOCAL,
+                'backups' => [['backup_uuid' => $backup->uuid, 'snapshot_id' => null]],
+            ]],
+        ], $user);
+
+        $this->assertSame(ElytraJob::STATUS_SUBMITTED, $result['status']);
+    }
+
+    public function testBulkDeleteRejectsASuccessfulBackupWithoutASnapshotBeforeTheDaemonCall(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'is_successful' => true,
+            'snapshot_id' => null,
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->shouldNotReceive('setServer');
+        $repository->shouldNotReceive('createJob');
+
+        $this->expectException(\LogicException::class);
+        (new ElytraJobService($repository))->submitJob($server, 'backup_bulk_delete', [
+            'operation' => 'bulk_delete',
+            'groups' => [[
+                'adapter_type' => Backup::ADAPTER_RUSTIC_LOCAL,
+                'backups' => [['backup_uuid' => $backup->uuid, 'snapshot_id' => null]],
+            ]],
+        ], $user);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('lockedDeleteOperationProvider')]
+    public function testLockedBackupsAreRejectedBeforeAnyDaemonDelete(string $jobType, array $jobData): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'is_locked' => true,
+            'snapshot_id' => str_repeat('d', 64),
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->shouldNotReceive('setServer');
+        $repository->shouldNotReceive('createJob');
+        $jobData = array_replace_recursive($jobData, [
+            'backup_uuid' => $backup->uuid,
+        ]);
+        if ($jobType === 'backup_bulk_delete') {
+            $jobData['groups'][0]['backups'][0] = [
+                'backup_uuid' => $backup->uuid,
+                'snapshot_id' => $backup->snapshot_id,
+            ];
+            unset($jobData['backup_uuid']);
+        }
+
+        $this->expectException(BackupLockedException::class);
+        (new ElytraJobService($repository))->submitJob($server, $jobType, $jobData, $user);
+    }
+
+    public static function lockedDeleteOperationProvider(): array
+    {
+        return [
+            'single delete' => ['backup_delete', ['operation' => 'delete']],
+            'bulk delete' => ['backup_bulk_delete', [
+                'operation' => 'bulk_delete',
+                'groups' => [[
+                    'adapter_type' => Backup::ADAPTER_RUSTIC_LOCAL,
+                    'backups' => [[]],
+                ]],
+            ]],
+            'delete all' => ['backup_delete_all', ['operation' => 'delete_all']],
+        ];
     }
 
     public function testJobFormattingDoesNotExposeAForeignBackup(): void

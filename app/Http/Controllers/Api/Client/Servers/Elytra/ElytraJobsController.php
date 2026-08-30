@@ -4,22 +4,21 @@
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Illuminate\Http\Request;
+use Pterodactyl\Models\ApiKey;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
-use PragmaRX\Google2FA\Google2FA;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Models\Permission;
-use Illuminate\Support\Facades\Crypt;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Pterodactyl\Services\Users\AccountIdentityConfirmationService;
 
 class ElytraJobsController extends ClientApiController
 {
     public function __construct(
         private ElytraJobService $elytraJobService,
-        private Google2FA $google2FA,
+        private AccountIdentityConfirmationService $identityConfirmationService,
     ) {
         parent::__construct();
     }
@@ -81,10 +80,10 @@ class ElytraJobsController extends ClientApiController
             }
         }
 
-        // Restore overwrites/truncates live server files. Match the dedicated restore endpoint
-        // and require password (+ TOTP) re-confirmation for interactive web sessions so this
-        // generic endpoint is not a weaker path around that gate.
-        if ($operation === 'restore') {
+        // Restore overwrites live files and delete-all destroys the complete
+        // backup repository. Match the dedicated endpoints so this generic
+        // route cannot bypass their password and TOTP confirmation boundary.
+        if (in_array($operation, ['restore', 'delete_all'], true)) {
             $this->requireDestructiveConfirmation($request);
         }
 
@@ -156,30 +155,20 @@ class ElytraJobsController extends ClientApiController
     /**
      * Require password (and TOTP, when enabled) re-confirmation for a destructive operation
      * issued from an interactive web session. API-key callers are exempt, matching the
-     * dedicated backup-restore endpoint (BackupsController::restore).
+     * dedicated backup restore and repository-delete endpoints.
      */
     private function requireDestructiveConfirmation(Request $request): void
     {
-        // Only require password/2FA for web session requests, not API keys.
-        if ($request->user()->currentAccessToken()) {
+        // Cookie-authenticated Sanctum requests carry a TransientToken. Only
+        // an actual scoped ApiKey is exempt from interactive confirmation.
+        if ($request->user()->currentAccessToken() instanceof ApiKey) {
             return;
         }
 
-        $password = $request->input('password');
-        if (empty($password) || !password_verify($password, $request->user()->password)) {
-            throw new BadRequestHttpException('The password provided was not valid.');
-        }
-
-        if ($request->user()->use_totp) {
-            $totpCode = $request->input('totp_code');
-            if (empty($totpCode)) {
-                throw new BadRequestHttpException('Two-factor authentication code is required.');
-            }
-
-            $secret = Crypt::decrypt($request->user()->totp_secret);
-            if (!$this->google2FA->verifyKey($secret, $totpCode)) {
-                throw new BadRequestHttpException('The two-factor authentication code provided was not valid.');
-            }
-        }
+        $this->identityConfirmationService->handle(
+            $request->user(),
+            $request->input('password'),
+            $request->input('totp_code'),
+        );
     }
 }

@@ -24,6 +24,7 @@ class ElytraJob extends Model
         'user_id',
         'job_type',
         'job_data',
+        'result_data',
         'status',
         'progress',
         'status_message',
@@ -40,6 +41,7 @@ class ElytraJob extends Model
 
     protected $casts = [
         'job_data' => 'array',
+        'result_data' => 'array',
         'progress' => 'integer',
         'callback_sequence' => 'integer',
         'submission_attempts' => 'integer',
@@ -112,7 +114,7 @@ class ElytraJob extends Model
             'backup_create' => 'create',
             'backup_delete' => 'delete',
             'backup_restore' => 'restore',
-            'backup_download' => 'download',
+            'backup_integrity' => 'integrity',
             default => 'unknown',
         };
     }

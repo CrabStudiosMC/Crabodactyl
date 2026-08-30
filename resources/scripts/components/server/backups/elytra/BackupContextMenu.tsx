@@ -291,8 +291,9 @@ const BackupContextMenu = ({ backup }: Props) => {
                                     Destructive Action - Complete Server Restore
                                 </h4>
                                 <p className='text-xs text-red-300'>
-                                    All current files and server configuration will be deleted and replaced with the
-                                    backup data. This action cannot be undone.
+                                    All current server files will be deleted and replaced with the backup data. The
+                                    server&apos;s egg, startup command, image, and variables are not changed. This
+                                    action cannot be undone.
                                 </p>
                             </div>
                         </div>

@@ -6,9 +6,7 @@ namespace Pterodactyl\Repositories\Elytra;
 use GuzzleHttp\Client;
 use Pterodactyl\Models\Node;
 use Webmozart\Assert\Assert;
-use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
-use Psr\Http\Message\ResponseInterface;
 use GuzzleHttp\Exception\TransferException;
 use Illuminate\Contracts\Foundation\Application;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
@@ -150,25 +148,6 @@ class ElytraRepository
             );
 
             return json_decode($response->getBody()->getContents(), true);
-        } catch (TransferException $exception) {
-            throw new DaemonConnectionException($exception);
-        }
-    }
-
-    /**
-     * Asks the daemon to run a rustic integrity check against the server's backup repositories.
-     *
-     * @throws DaemonConnectionException
-     */
-    public function triggerIntegrityCheck(string $mode = 'index'): ResponseInterface
-    {
-        Assert::isInstanceOf($this->server, Server::class);
-
-        try {
-            return $this->getHttpClient()->post(
-                sprintf('/api/servers/%s/backup/integrity-check', $this->server->uuid),
-                ['json' => ['mode' => $mode]]
-            );
         } catch (TransferException $exception) {
             throw new DaemonConnectionException($exception);
         }

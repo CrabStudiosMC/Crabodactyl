@@ -1,7 +1,8 @@
 // Modified by Crabodactyl.
 import { ArrowDownToLine, Copy, CopyCheck } from '@gravity-ui/icons';
+import { useStoreState } from 'easy-peasy';
 import { Form, Formik, Field as FormikField, FormikHelpers, useFormikContext } from 'formik';
-import { createContext, lazy, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, lazy, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { boolean, object, string } from 'yup';
 
@@ -18,23 +19,39 @@ import Pagination from '@/components/elements/Pagination';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
 import TableEmptyState from '@/components/elements/TableEmptyState';
-import { PageListContainer } from '@/components/elements/pages/PageList';
 import { SocketEvent } from '@/components/server/events';
 
 import { httpErrorToHuman } from '@/api/http';
+import deleteAllServerBackups, {
+    getActiveDeleteAllBackupsJobs,
+    getDeleteAllBackupsJob,
+} from '@/api/server/backups/deleteAllServerBackups';
 import { Context as ServerBackupContext } from '@/api/swr/getServerBackups';
 import getServerBackups from '@/api/swr/getServerBackups';
 
+import { ApplicationStore } from '@/state';
 import { ServerContext } from '@/state/server';
 
+import { usePermissions } from '@/plugins/usePermissions';
 import useWebsocketEvent from '@/plugins/useWebsocketEvent';
 
 import MaintenanceStatusButton from './BackupIntegrityStatus';
+import {
+    DELETE_ALL_CONFIRMATION_PHRASE,
+    DeleteAllJobIdentity,
+    DeleteAllJobUpdate,
+    deleteAllIdentityFromJob,
+    deleteAllUpdateMatchesJob,
+    isActiveDeleteAllStatus,
+    isDeleteAllConfirmationValid,
+    parseDeleteAllJobUpdate,
+} from './deleteAllState';
 import { cancelTrack, completeDelete, trackDelete } from './deleteToastTracker';
 import { cancelPruneTrack, completePrune, failPrune, trackPrune } from './pruneToastTracker';
 import { useUnifiedBackups } from './useUnifiedBackups';
 
 const BackupItemElytra = lazy(() => import('./elytra/BackupItem'));
+const BULK_DELETE_PHRASE = 'DELETE';
 
 // Context to share live backup progress across components
 export const LiveProgressContext = createContext<
@@ -125,6 +142,15 @@ const BackupContainer = () => {
     const { page, setPage } = useContext(ServerBackupContext);
     const liveProgress = useContext(LiveProgressContext);
     const [createModalVisible, setCreateModalVisible] = useState(false);
+    const [deleteAllModalVisible, setDeleteAllModalVisible] = useState(false);
+    const [isDeletingAll, setIsDeletingAll] = useState(false);
+    const [isHydratingDeleteAll, setIsHydratingDeleteAll] = useState(true);
+    const [deleteAllConfirm, setDeleteAllConfirm] = useState('');
+    const [deleteAllPassword, setDeleteAllPassword] = useState('');
+    const [deleteAllTotpCode, setDeleteAllTotpCode] = useState('');
+    const deleteAllJobRef = useRef<DeleteAllJobIdentity | null>(null);
+    const deleteAllPhaseRef = useRef<'idle' | 'hydrating' | 'submitting' | 'active'>('idle');
+    const pendingDeleteAllUpdateRef = useRef<DeleteAllJobUpdate | null>(null);
 
     // Bulk operations state
     const [selectedBackups, setSelectedBackups] = useState<Set<string>>(new Set());
@@ -133,8 +159,6 @@ const BackupContainer = () => {
     const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState('');
     const [isPruning, setIsPruning] = useState(false);
     const [bulkPhraseCopied, setBulkPhraseCopied] = useState(false);
-
-    const BULK_DELETE_PHRASE = 'DELETE';
 
     const copyBulkPhrase = async () => {
         try {
@@ -152,6 +176,23 @@ const BackupContainer = () => {
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const backupLimit = ServerContext.useStoreState((state) => state.server.data!.featureLimits.backups);
     const backupStorageLimit = ServerContext.useStoreState((state) => state.server.data!.featureLimits.backupStorageMb);
+    const hasTwoFactor = useStoreState((state: ApplicationStore) => state.user.data?.useTotp || false);
+    const [canDeleteBackups] = usePermissions(['backup.delete']);
+    const deleteAllToastId = `backup:delete-all:${uuid}`;
+
+    const showDeleteAllLoadingToast = useCallback(() => {
+        toast.loading(
+            <span className='flex items-center gap-2'>
+                <Spinner size='small' />
+                <span>Deleting backup repository…</span>
+            </span>,
+            { id: deleteAllToastId, icon: <span aria-hidden /> },
+        );
+    }, [deleteAllToastId]);
+
+    const clearSelection = useCallback(() => {
+        setSelectedBackups(new Set());
+    }, []);
 
     // Check if any backup operation is in progress
     const hasActiveOperation = Object.values(liveProgress).some((op) => !op.completed);
@@ -163,16 +204,29 @@ const BackupContainer = () => {
     const backupsDisabled = backupLimit === 0;
     const atCountLimit = backupLimit !== null && backupLimit !== 0 && backupCount >= backupLimit;
     const overStorageLimit = Boolean(backupStorageLimit) && Boolean(storage?.is_over_limit);
-    const createDisabled = backupsDisabled || atCountLimit || overStorageLimit || hasActiveOperation;
+    const createDisabled =
+        backupsDisabled ||
+        atCountLimit ||
+        overStorageLimit ||
+        hasActiveOperation ||
+        isPruning ||
+        isDeletingAll ||
+        isBulkDeleting;
     const createDisabledReason = backupsDisabled
         ? 'Backups are disabled for this server.'
         : atCountLimit
           ? "You've reached this server's backup limit. Unlock or delete a backup to free up space."
           : overStorageLimit
             ? "You've reached this server's backup storage limit. Delete a backup to free up space."
-            : hasActiveOperation
-              ? 'Please wait for the current backup operation to finish.'
-              : '';
+            : isDeletingAll
+              ? 'Please wait for the backup repository deletion to finish.'
+              : isPruning
+                ? 'Please wait for repository maintenance to finish.'
+                : isBulkDeleting
+                  ? 'Please wait for the selected backups to be deleted.'
+                  : hasActiveOperation
+                    ? 'Please wait for the current backup operation to finish.'
+                    : '';
 
     const submitBackup = async (values: BackupValues, { setSubmitting }: FormikHelpers<BackupValues>) => {
         try {
@@ -185,10 +239,166 @@ const BackupContainer = () => {
         }
     };
 
-    useWebsocketEvent(SocketEvent.BACKUP_STATUS, (raw: any) => {
-        let parsed;
+    const processDeleteAllUpdate = useCallback(
+        (update: DeleteAllJobUpdate, bufferDuringTransition = true) => {
+            if (
+                bufferDuringTransition &&
+                (deleteAllPhaseRef.current === 'hydrating' || deleteAllPhaseRef.current === 'submitting')
+            ) {
+                pendingDeleteAllUpdateRef.current = update;
+                return;
+            }
+            if (!deleteAllUpdateMatchesJob(update, deleteAllJobRef.current)) return;
+
+            if (isActiveDeleteAllStatus(update.status)) {
+                deleteAllJobRef.current = {
+                    panelJobId: update.panelJobId ?? deleteAllJobRef.current?.panelJobId ?? null,
+                    elytraJobId: update.elytraJobId ?? deleteAllJobRef.current?.elytraJobId ?? null,
+                };
+                deleteAllPhaseRef.current = 'active';
+                setIsDeletingAll(true);
+                showDeleteAllLoadingToast();
+
+                return;
+            }
+
+            const wasTracked = deleteAllPhaseRef.current !== 'idle' || deleteAllJobRef.current !== null;
+            deleteAllPhaseRef.current = 'idle';
+            deleteAllJobRef.current = null;
+            pendingDeleteAllUpdateRef.current = null;
+            setIsDeletingAll(false);
+
+            if (wasTracked) {
+                if (update.status === 'completed') {
+                    toast.success('Backup repository deleted', { id: deleteAllToastId });
+                    clearSelection();
+                } else {
+                    toast.error(update.error || update.message || 'Backup repository deletion failed', {
+                        id: deleteAllToastId,
+                    });
+                }
+            }
+
+            // Elytra can publish its terminal websocket event just before the
+            // Panel commits the asynchronous completion callback.
+            void refresh();
+            window.setTimeout(() => void refresh(), 1500);
+        },
+        [clearSelection, deleteAllToastId, refresh, showDeleteAllLoadingToast],
+    );
+
+    useEffect(() => {
+        let cancelled = false;
+        deleteAllPhaseRef.current = 'hydrating';
+        deleteAllJobRef.current = null;
+        pendingDeleteAllUpdateRef.current = null;
+        setIsDeletingAll(false);
+        setIsHydratingDeleteAll(true);
+
+        const drainBufferedUpdate = () => {
+            const pendingUpdate = pendingDeleteAllUpdateRef.current;
+            pendingDeleteAllUpdateRef.current = null;
+            if (pendingUpdate !== null) processDeleteAllUpdate(pendingUpdate, false);
+        };
+
+        getActiveDeleteAllBackupsJobs(uuid)
+            .then((jobs) => {
+                if (cancelled) return;
+                const active = jobs.find((job) => ['pending', 'submitted', 'running'].includes(job.status));
+                if (active) {
+                    deleteAllJobRef.current = deleteAllIdentityFromJob(active);
+                    deleteAllPhaseRef.current = 'active';
+                    setIsDeletingAll(true);
+                    showDeleteAllLoadingToast();
+                } else {
+                    deleteAllPhaseRef.current = 'idle';
+                }
+                drainBufferedUpdate();
+            })
+            .catch(() => {
+                // The server-side admission guard remains authoritative. A
+                // transient hydration failure should not make the page unusable.
+                if (cancelled) return;
+                deleteAllPhaseRef.current = 'idle';
+                drainBufferedUpdate();
+            })
+            .finally(() => {
+                if (!cancelled) setIsHydratingDeleteAll(false);
+            });
+
+        return () => {
+            cancelled = true;
+            toast.dismiss(deleteAllToastId);
+        };
+    }, [deleteAllToastId, processDeleteAllUpdate, showDeleteAllLoadingToast, uuid]);
+
+    // Elytra normally sends the terminal backup.status frame directly, but a
+    // browser can reconnect after that frame and before the Panel callback has
+    // committed. Poll the durable Panel job while this repository-wide action
+    // is active so a reload or dropped websocket cannot leave the UI stuck.
+    useEffect(() => {
+        if (!isDeletingAll || deleteAllPhaseRef.current !== 'active') return;
+
+        let cancelled = false;
+        let timer: number | undefined;
+
+        const poll = async () => {
+            try {
+                const panelJobId = deleteAllJobRef.current?.panelJobId;
+                if (panelJobId !== null && panelJobId !== undefined) {
+                    const job = await getDeleteAllBackupsJob(uuid, panelJobId);
+                    if (!cancelled && deleteAllPhaseRef.current === 'active') {
+                        processDeleteAllUpdate(
+                            {
+                                ...deleteAllIdentityFromJob(job),
+                                status: job.status,
+                                message: job.message ?? null,
+                                error: job.error ?? null,
+                            },
+                            false,
+                        );
+                    }
+                } else {
+                    const [active] = await getActiveDeleteAllBackupsJobs(uuid);
+                    if (!cancelled && active && deleteAllPhaseRef.current === 'active') {
+                        processDeleteAllUpdate(
+                            {
+                                ...deleteAllIdentityFromJob(active),
+                                status: active.status,
+                                message: active.message ?? null,
+                                error: active.error ?? null,
+                            },
+                            false,
+                        );
+                    }
+                }
+            } catch {
+                // A transient request failure is not terminal; the websocket
+                // and the next poll remain available to reconcile the job.
+            }
+
+            if (!cancelled && deleteAllPhaseRef.current === 'active') {
+                timer = window.setTimeout(poll, 3000);
+            }
+        };
+
+        timer = window.setTimeout(poll, 3000);
+        return () => {
+            cancelled = true;
+            if (timer !== undefined) window.clearTimeout(timer);
+        };
+    }, [isDeletingAll, processDeleteAllUpdate, uuid]);
+
+    useWebsocketEvent(SocketEvent.BACKUP_STATUS, (raw: unknown) => {
+        const deleteAllUpdate = parseDeleteAllJobUpdate(raw);
+        if (deleteAllUpdate !== null) {
+            processDeleteAllUpdate(deleteAllUpdate);
+            return;
+        }
+
+        let parsed: Record<string, unknown>;
         try {
-            parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Record<string, unknown>;
         } catch {
             return;
         }
@@ -198,8 +408,68 @@ const BackupContainer = () => {
         }
     });
 
+    const resetDeleteAllForm = () => {
+        setDeleteAllModalVisible(false);
+        setDeleteAllConfirm('');
+        setDeleteAllPassword('');
+        setDeleteAllTotpCode('');
+    };
+
+    const handleDeleteAll = async () => {
+        if (isDeletingAll || isHydratingDeleteAll || hasActiveOperation || isPruning || isBulkDeleting) return;
+        if (!isDeleteAllConfirmationValid(deleteAllConfirm)) {
+            toast.error(`Type "${DELETE_ALL_CONFIRMATION_PHRASE}" to confirm.`);
+            return;
+        }
+        if (deleteAllPassword === '') {
+            toast.error('Your account password is required.');
+            return;
+        }
+        if (hasTwoFactor && deleteAllTotpCode.length !== 6) {
+            toast.error('A valid six-digit two-factor authentication code is required.');
+            return;
+        }
+
+        deleteAllJobRef.current = null;
+        pendingDeleteAllUpdateRef.current = null;
+        deleteAllPhaseRef.current = 'submitting';
+        setIsDeletingAll(true);
+        showDeleteAllLoadingToast();
+
+        try {
+            const job = await deleteAllServerBackups(uuid, deleteAllPassword, hasTwoFactor, deleteAllTotpCode);
+            deleteAllJobRef.current = deleteAllIdentityFromJob(job);
+            deleteAllPhaseRef.current = 'active';
+            resetDeleteAllForm();
+
+            const pendingUpdate = pendingDeleteAllUpdateRef.current;
+            pendingDeleteAllUpdateRef.current = null;
+            if (isActiveDeleteAllStatus(job.status)) {
+                if (pendingUpdate !== null) processDeleteAllUpdate(pendingUpdate, false);
+            } else {
+                processDeleteAllUpdate(
+                    {
+                        ...deleteAllIdentityFromJob(job),
+                        status: job.status,
+                        message: job.message ?? null,
+                        error: job.error ?? null,
+                    },
+                    false,
+                );
+            }
+        } catch (error) {
+            deleteAllPhaseRef.current = 'idle';
+            deleteAllJobRef.current = null;
+            pendingDeleteAllUpdateRef.current = null;
+            setIsDeletingAll(false);
+            toast.error(httpErrorToHuman(error) || 'Failed to start backup repository deletion', {
+                id: deleteAllToastId,
+            });
+        }
+    };
+
     const handlePrune = async () => {
-        if (isPruning) return;
+        if (isPruning || isDeletingAll || isBulkDeleting || hasActiveOperation) return;
         setIsPruning(true);
 
         const toastId = toast.loading(
@@ -242,10 +512,6 @@ const BackupContainer = () => {
         }
     };
 
-    const clearSelection = () => {
-        setSelectedBackups(new Set());
-    };
-
     // Any terminal, panel-backed, unlocked backup can be bulk-deleted — failed
     // ones included. The bulk-delete endpoint sends an empty snapshot_id for a
     // backup with no artifact, which the daemon treats as an idempotent no-op.
@@ -255,6 +521,7 @@ const BackupContainer = () => {
     );
 
     const handleBulkDelete = async () => {
+        if (isBulkDeleting || isDeletingAll || isPruning || hasActiveOperation) return;
         if (bulkDeleteConfirm.trim() !== BULK_DELETE_PHRASE) {
             toast.error(`Type "${BULK_DELETE_PHRASE}" to confirm.`);
             return;
@@ -339,14 +606,26 @@ const BackupContainer = () => {
                 direction='column'
                 title={'Backups'}
                 titleChildren={
-                    <Can action={'backup.create'}>
-                        <div className='flex items-center justify-end gap-2'>
-                            <MaintenanceStatusButton
-                                storage={storage}
-                                canPrune={(storage?.repository_usage_mb ?? 0) > 0}
-                                isPruning={isPruning}
-                                onPrune={handlePrune}
-                            />
+                    <div className='flex flex-wrap items-center justify-end gap-2'>
+                        <MaintenanceStatusButton
+                            storage={storage}
+                            canPrune={
+                                canDeleteBackups === true &&
+                                (storage?.has_repository ?? (storage?.repository_usage_mb ?? 0) > 0)
+                            }
+                            canDeleteRepository={canDeleteBackups === true}
+                            isPruning={isPruning}
+                            deleteRepositoryDisabled={
+                                isHydratingDeleteAll ||
+                                hasActiveOperation ||
+                                isPruning ||
+                                isDeletingAll ||
+                                isBulkDeleting
+                            }
+                            onPrune={handlePrune}
+                            onDeleteRepository={() => setDeleteAllModalVisible(true)}
+                        />
+                        <Can action={'backup.create'}>
                             <div
                                 title={createDisabled ? createDisabledReason : undefined}
                                 className={createDisabled ? 'cursor-not-allowed' : undefined}
@@ -359,8 +638,8 @@ const BackupContainer = () => {
                                     New Backup
                                 </ActionButton>
                             </div>
-                        </div>
-                    </Can>
+                        </Can>
+                    </div>
                 }
             >
                 <p className='text-sm text-neutral-400 leading-relaxed'>
@@ -380,6 +659,108 @@ const BackupContainer = () => {
                 >
                     <ModalContent visible={createModalVisible} onDismissed={() => setCreateModalVisible(false)} />
                 </Formik>
+            )}
+
+            {deleteAllModalVisible && (
+                <Modal
+                    visible={deleteAllModalVisible}
+                    dismissable={!isDeletingAll}
+                    onDismissed={() => {
+                        if (!isDeletingAll) resetDeleteAllForm();
+                    }}
+                    title='Delete Backup Repository'
+                >
+                    <div className='w-full space-y-4'>
+                        <div className='rounded-lg border border-red-500/30 bg-red-500/10 p-4 space-y-2'>
+                            <p className='text-sm font-semibold text-red-300'>
+                                This permanently destroys backup history.
+                            </p>
+                            <p className='text-sm text-zinc-300'>
+                                If no backup is locked, Elytra will delete every backup for this server and purge this
+                                server&apos;s local or S3 Rustic repository, including object versions, delete markers,
+                                and incomplete uploads. Provider retention or Object Lock policies can block the purge.
+                            </p>
+                            <p className='text-sm text-zinc-300'>
+                                The live game server files, startup settings, egg, image, and variables are not changed.
+                                Locked backups must be unlocked first. There is no undo.
+                            </p>
+                        </div>
+
+                        <div className='space-y-1.5'>
+                            <label htmlFor='delete-all-confirm' className='block text-xs text-zinc-400'>
+                                Type <code className='font-mono text-red-300'>{DELETE_ALL_CONFIRMATION_PHRASE}</code> to
+                                confirm
+                            </label>
+                            <input
+                                id='delete-all-confirm'
+                                type='text'
+                                autoComplete='off'
+                                spellCheck={false}
+                                autoFocus
+                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-red-400 font-mono'
+                                value={deleteAllConfirm}
+                                onChange={(event) => setDeleteAllConfirm(event.target.value)}
+                                disabled={isDeletingAll}
+                            />
+                        </div>
+
+                        <div className='space-y-1.5'>
+                            <label htmlFor='delete-all-password' className='block text-xs text-zinc-400'>
+                                Account password
+                            </label>
+                            <input
+                                id='delete-all-password'
+                                type='password'
+                                autoComplete='current-password'
+                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-red-400'
+                                value={deleteAllPassword}
+                                onChange={(event) => setDeleteAllPassword(event.target.value)}
+                                disabled={isDeletingAll}
+                            />
+                        </div>
+
+                        {hasTwoFactor && (
+                            <div className='space-y-1.5'>
+                                <label htmlFor='delete-all-totp' className='block text-xs text-zinc-400'>
+                                    Two-factor authentication code
+                                </label>
+                                <input
+                                    id='delete-all-totp'
+                                    type='text'
+                                    inputMode='numeric'
+                                    autoComplete='one-time-code'
+                                    maxLength={6}
+                                    className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-red-400 font-mono'
+                                    value={deleteAllTotpCode}
+                                    onChange={(event) =>
+                                        setDeleteAllTotpCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))
+                                    }
+                                    disabled={isDeletingAll}
+                                />
+                            </div>
+                        )}
+
+                        <div className='flex justify-end gap-3 pb-6 pt-2'>
+                            <ActionButton variant='secondary' onClick={resetDeleteAllForm} disabled={isDeletingAll}>
+                                Cancel
+                            </ActionButton>
+                            <ActionButton
+                                variant='danger'
+                                onClick={handleDeleteAll}
+                                disabled={
+                                    isDeletingAll ||
+                                    isHydratingDeleteAll ||
+                                    !isDeleteAllConfirmationValid(deleteAllConfirm) ||
+                                    deleteAllPassword === '' ||
+                                    (hasTwoFactor && deleteAllTotpCode.length !== 6)
+                                }
+                            >
+                                {isDeletingAll && <Spinner size='small' isWhite />}
+                                {isDeletingAll ? 'Starting deletion…' : 'Delete Backup Repository'}
+                            </ActionButton>
+                        </div>
+                    </div>
+                </Modal>
             )}
 
             {/* Bulk delete modal */}
@@ -531,6 +912,9 @@ const BackupContainer = () => {
                                             variant='danger'
                                             size='sm'
                                             onClick={() => setBulkDeleteModalVisible(true)}
+                                            disabled={
+                                                isBulkDeleting || isDeletingAll || isPruning || hasActiveOperation
+                                            }
                                         >
                                             Delete {selectedBackups.size}
                                         </ActionButton>
@@ -699,6 +1083,10 @@ const BackupContainerWrapper = () => {
                 if (pruneStatus === 'completed') {
                     completePrune(uuid);
                     mutate();
+                    // Elytra's websocket can arrive just before its asynchronous
+                    // completion callback commits the new repository state.
+                    // Revalidate once more after that short race window.
+                    window.setTimeout(() => mutate(), 1500);
                 } else if (pruneStatus === 'failed') {
                     failPrune(uuid, data?.error || data?.message || 'Prune failed');
                 }

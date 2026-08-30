@@ -55,6 +55,7 @@ use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
  * @property int|null $allocations_count
  * @property \Illuminate\Database\Eloquent\Collection|\Pterodactyl\Models\Backup[] $backups
  * @property int|null $backups_count
+ * @property \Illuminate\Database\Eloquent\Collection<int, \Pterodactyl\Models\BackupRepositoryState> $backupRepositoryStates
  * @property \Illuminate\Database\Eloquent\Collection|\Pterodactyl\Models\ElytraJob[] $elytraJobs
  * @property int|null $elytra_jobs_count
  * @property \Illuminate\Database\Eloquent\Collection|\Pterodactyl\Models\Database[] $databases
@@ -377,6 +378,46 @@ class Server extends Model
     public function backups(): HasMany
     {
         return $this->hasMany(Backup::class);
+    }
+
+    /** @return HasMany<BackupRepositoryState, $this> */
+    public function backupRepositoryStates(): HasMany
+    {
+        return $this->hasMany(BackupRepositoryState::class);
+    }
+
+    /**
+     * Return the best available physical repository total.
+     *
+     * New callbacks report one repository at a time, so their per-adapter values
+     * are authoritative only after every known adapter has been observed. Until
+     * then the historical server scalar remains a conservative compatibility
+     * floor instead of disappearing when the first adapter is tracked.
+     */
+    public function calculatedRepositoryBackupBytes(): int
+    {
+        $states = $this->backupRepositoryStates()
+            ->get(['adapter', 'repository_bytes']);
+        $knownStates = $states->filter(fn (BackupRepositoryState $state) => $state->repository_bytes !== null);
+
+        if ($knownStates->isEmpty()) {
+            return (int) $this->repository_backup_bytes;
+        }
+
+        $knownBytes = (int) $knownStates->sum('repository_bytes');
+        $knownAdapters = $knownStates->pluck('adapter')->all();
+        $hasUnreportedLiveAdapter = $this->backups()
+            ->where('is_successful', true)
+            ->whereIn('disk', [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3])
+            ->whereNotIn('disk', $knownAdapters)
+            ->exists();
+        $hasUnknownRepository = $states->contains(
+            fn (BackupRepositoryState $state) => $state->repository_bytes === null
+        ) || $hasUnreportedLiveAdapter;
+
+        return $hasUnknownRepository
+            ? max((int) $this->repository_backup_bytes, $knownBytes)
+            : $knownBytes;
     }
 
     /**

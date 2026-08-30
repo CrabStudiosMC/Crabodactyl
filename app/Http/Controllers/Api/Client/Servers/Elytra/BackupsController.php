@@ -4,22 +4,23 @@
 namespace Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 
 use Illuminate\Http\Request;
+use Pterodactyl\Models\ApiKey;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
-use PragmaRX\Google2FA\Google2FA;
 use Pterodactyl\Facades\Activity;
+use Illuminate\Support\Facades\DB;
 use Pterodactyl\Models\Permission;
-use Illuminate\Support\Facades\Crypt;
 use Pterodactyl\Enums\Daemon\Adapters;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Illuminate\Auth\Access\AuthorizationException;
-use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Services\Backups\DownloadLinkService;
 use Pterodactyl\Transformers\Api\Client\BackupTransformer;
+use Pterodactyl\Exceptions\Service\Backup\BackupLockedException;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
-use Pterodactyl\Exceptions\Service\Backup\TooManyBackupsException;
+use Pterodactyl\Services\Users\AccountIdentityConfirmationService;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Pterodactyl\Exceptions\Service\Backup\BackupOperationConflictException;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Backups\StoreBackupRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Backups\RestoreBackupRequest;
 
@@ -29,8 +30,7 @@ class BackupsController extends ClientApiController
         private ElytraJobService $elytraJobService,
         private DownloadLinkService $downloadLinkService,
         private BackupTransformer $transformer,
-        private Google2FA $google2FA,
-        private ElytraRepository $elytraRepository,
+        private AccountIdentityConfirmationService $identityConfirmationService,
     ) {
         parent::__construct();
     }
@@ -54,9 +54,43 @@ class BackupsController extends ClientApiController
 
         $rusticSumMb = round($rusticBackupSum / 1024 / 1024, 2);
 
-        $repositoryUsageMb = round($server->repository_backup_bytes / 1024 / 1024, 2);
+        $repositoryUsageBytes = $server->calculatedRepositoryBackupBytes();
+        $repositoryUsageMb = round($repositoryUsageBytes / 1024 / 1024, 2);
+        $hasStorageLimit = $server->hasBackupStorageLimit();
+        $storageLimitMb = $hasStorageLimit ? $server->backup_storage_limit : null;
+        $storageLimitBytes = $server->getBackupStorageLimitBytes();
+        $storageUsagePercentage = $storageLimitBytes !== null
+            ? round(($repositoryUsageBytes / $storageLimitBytes) * 100, 1)
+            : null;
+        $storageAvailableMb = $storageLimitBytes !== null
+            ? round(max(0, $storageLimitBytes - $repositoryUsageBytes) / 1024 / 1024, 2)
+            : null;
+        // Preserve the existing compatibility key while treating equality as
+        // exhausted capacity: central admission rejects at-or-above the limit.
+        $isAtOrOverStorageLimit = $storageLimitBytes !== null
+            && $repositoryUsageBytes >= $storageLimitBytes;
 
-        $overheadMb = max(0, $repositoryUsageMb - $rusticSumMb);
+        $repositoryStates = $server->backupRepositoryStates()->get();
+        $repositoryAdapters = $server->backups()
+            ->where('is_successful', true)
+            ->whereIn('disk', Adapters::all_elytra())
+            ->distinct()
+            ->pluck('disk');
+        $hasRepository = $repositoryUsageMb > 0 || $repositoryAdapters->isNotEmpty() || $repositoryStates->isNotEmpty();
+        $needsPruning = $repositoryStates->contains(
+            fn ($state) => $state->needsMaintenance()
+        );
+        // Existing repositories predate deletion-generation tracking. Keep them
+        // out of automatic pruning, but surface the unknown state so operators
+        // can establish a clean baseline with an intentional manual prune.
+        $hasUnknownRepository = $hasRepository && (
+            $repositoryStates->isEmpty()
+            || $repositoryAdapters->diff($repositoryStates->pluck('adapter'))->isNotEmpty()
+            || $repositoryStates->contains(
+                fn ($state) => !$state->hasEstablishedBaseline() && !$state->needsMaintenance()
+            )
+        );
+        $pruneState = $needsPruning ? 'recommended' : ($hasUnknownRepository ? 'unknown' : 'clean');
 
         $totalUsedMb = $repositoryUsageMb;
 
@@ -68,20 +102,29 @@ class BackupsController extends ClientApiController
                     'used_mb' => $totalUsedMb,
                     'repository_usage_mb' => $repositoryUsageMb,
                     'rustic_backup_sum_mb' => $rusticSumMb,
-                    'overhead_mb' => $overheadMb,
-                    'overhead_percent' => $rusticSumMb > 0 ? round(($overheadMb / $rusticSumMb) * 100, 1) : 0,
-                    'needs_pruning' => $overheadMb > $rusticSumMb * 0.1,
-                    'limit_mb' => null,
-                    'has_limit' => false,
-                    'usage_percentage' => null,
-                    'available_mb' => null,
-                    'is_over_limit' => false,
+                    // Kept as nullable compatibility keys for older clients. A
+                    // deduplicated repository has no defensible per-snapshot
+                    // subtraction from which to derive reclaimable bytes.
+                    'overhead_mb' => null,
+                    'overhead_percent' => null,
+                    'needs_pruning' => $needsPruning,
+                    'prune_state' => $pruneState,
+                    'follow_up_prune_due_at' => $repositoryStates
+                        ->pluck('follow_up_prune_due_at')
+                        ->filter()
+                        ->min()?->toIso8601String(),
+                    'has_repository' => $hasRepository,
+                    'limit_mb' => $storageLimitMb,
+                    'has_limit' => $hasStorageLimit,
+                    'usage_percentage' => $storageUsagePercentage,
+                    'available_mb' => $storageAvailableMb,
+                    'is_over_limit' => $isAtOrOverStorageLimit,
                 ],
                 'limits' => [
                     'count_limit' => $server->hasBackupCountLimit() ? $server->backup_limit : null,
                     'has_count_limit' => $server->hasBackupCountLimit(),
-                    'storage_limit_mb' => $server->hasBackupStorageLimit() ? $server->backup_storage_limit : null,
-                    'has_storage_limit' => $server->hasBackupStorageLimit(),
+                    'storage_limit_mb' => $storageLimitMb,
+                    'has_storage_limit' => $hasStorageLimit,
                 ],
             ])
             ->toArray();
@@ -91,19 +134,6 @@ class BackupsController extends ClientApiController
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_CREATE, $server)) {
             throw new AuthorizationException();
-        }
-
-        // Backups can be disabled entirely for a server by setting the limit to 0.
-        if (!$server->allowsBackups()) {
-            throw new TooManyBackupsException(0, 'Backups are disabled for this server.');
-        }
-
-        // Manual backups are never auto-rotated (only scheduled/automatic backups
-        // delete the oldest unlocked backup to make room). Reject the request when
-        // the server is already at its backup limit so the user must free space by
-        // unlocking or deleting a backup first.
-        if ($server->hasBackupCountLimit() && $server->successfulBackupsCount() >= $server->backup_limit) {
-            throw new TooManyBackupsException($server->backup_limit);
         }
 
         $result = $this->elytraJobService->submitJob(
@@ -143,6 +173,9 @@ class BackupsController extends ClientApiController
         if (!$request->user()->can(Permission::ACTION_BACKUP_DELETE, $server)) {
             throw new AuthorizationException();
         }
+        if ($backup->is_locked) {
+            throw new BackupLockedException();
+        }
 
         $result = $this->elytraJobService->submitJob(
             $server,
@@ -169,27 +202,7 @@ class BackupsController extends ClientApiController
             throw new AuthorizationException();
         }
 
-        // Only require password/2FA for web session requests, not API keys
-        if (!$request->user()->currentAccessToken()) {
-            // Require password confirmation for this destructive operation
-            $password = $request->input('password');
-            if (empty($password) || !password_verify($password, $request->user()->password)) {
-                throw new BadRequestHttpException('The password provided was not valid.');
-            }
-
-            // If user has 2FA enabled, require TOTP code
-            if ($request->user()->use_totp) {
-                $totpCode = $request->input('totp_code');
-                if (empty($totpCode)) {
-                    throw new BadRequestHttpException('Two-factor authentication code is required.');
-                }
-
-                $secret = Crypt::decrypt($request->user()->totp_secret);
-                if (!$this->google2FA->verifyKey($secret, $totpCode)) {
-                    throw new BadRequestHttpException('The two-factor authentication code provided was not valid.');
-                }
-            }
-        }
+        $this->requireWebSessionIdentityConfirmation($request);
 
         $result = $this->elytraJobService->submitJob(
             $server,
@@ -272,9 +285,19 @@ class BackupsController extends ClientApiController
             throw new AuthorizationException();
         }
 
-        $backup->update([
-            'is_locked' => !$backup->is_locked,
-        ]);
+        $backup = DB::transaction(function () use ($server, $backup): Backup {
+            // Serialize lock changes with delete-all target capture. This keeps
+            // a backup locked before capture out of the destructive request and
+            // lets the submission-time lock recheck protect later changes.
+            Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+            $lockedBackup = Backup::query()->whereKey($backup->id)->lockForUpdate()->firstOrFail();
+            if ($this->elytraJobService->backupHasActiveDeletion($server, $lockedBackup->uuid)) {
+                throw new BackupOperationConflictException('This backup is already queued for deletion, so its lock can no longer be changed.');
+            }
+            $lockedBackup->update(['is_locked' => !$lockedBackup->is_locked]);
+
+            return $lockedBackup->refresh();
+        });
 
         Activity::event('backup:lock')
             ->subject($server)
@@ -294,12 +317,20 @@ class BackupsController extends ClientApiController
             throw new AuthorizationException();
         }
 
+        // This operation permanently destroys the server's complete Rustic
+        // repository, including data not represented by a current Panel row.
+        // A UI prompt alone is not an authorization boundary, so web sessions
+        // must prove the account password (and TOTP when enabled) server-side.
+        $this->requireWebSessionIdentityConfirmation($request);
+
         $backupCount = $server->backups()->count();
 
-        if ($backupCount === 0) {
-            return new JsonResponse([
-                'error' => 'No backups to delete.',
-            ], 400);
+        // An empty panel backup table does not prove that the backing repository
+        // is empty. Older deployments could leave an orphaned Rustic repository
+        // after the final row was removed, so keep this operation idempotent and
+        // let Elytra purge the server's exact configured repository roots.
+        if ($server->backups()->where('is_locked', true)->exists()) {
+            throw new BackupLockedException();
         }
 
         $result = $this->elytraJobService->submitJob(
@@ -317,6 +348,23 @@ class BackupsController extends ClientApiController
             ->log();
 
         return new JsonResponse($result);
+    }
+
+    private function requireWebSessionIdentityConfirmation(Request $request): void
+    {
+        // An actual ApiKey is an explicit credential carrying scoped backup
+        // permissions. Sanctum represents cookie-authenticated browser users
+        // with a TransientToken, so checking only for a non-null token would
+        // accidentally exempt every normal web session from confirmation.
+        if ($request->user()->currentAccessToken() instanceof ApiKey) {
+            return;
+        }
+
+        $this->identityConfirmationService->handle(
+            $request->user(),
+            $request->input('password'),
+            $request->input('totp_code'),
+        );
     }
 
     public function bulkDelete(Request $request, Server $server): JsonResponse
@@ -406,12 +454,6 @@ class BackupsController extends ClientApiController
         ]);
     }
 
-    /**
-     * Ask the daemon to run a rustic integrity check against this server's
-     * repositories now. Returns the daemon's immediate result; the daemon
-     * will also have asynchronously POSTed the same result to the panel's
-     * remote callback so the persisted status reflects the new state.
-     */
     public function prune(Request $request, Server $server): JsonResponse
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_DELETE, $server)) {
@@ -450,6 +492,21 @@ class BackupsController extends ClientApiController
 
     private function resolveRusticAdapter(Server $server): ?string
     {
+        $maintenanceAdapters = $server->backupRepositoryStates()
+            ->where(function ($query) {
+                $query->whereColumn('prune_generation', '>', 'pruned_generation')
+                    ->orWhereNotNull('follow_up_prune_due_at');
+            })
+            ->pluck('adapter')
+            ->all();
+        $nodeDisk = $server->node->backupDisk ?? null;
+        if (in_array($nodeDisk, $maintenanceAdapters, true)) {
+            return $nodeDisk;
+        }
+        if ($maintenanceAdapters !== []) {
+            return $maintenanceAdapters[0];
+        }
+
         $disks = $server->backups()
             ->whereIn('disk', [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3])
             ->pluck('disk')
@@ -460,12 +517,11 @@ class BackupsController extends ClientApiController
             return $disks->first();
         }
 
-        $nodeDisk = $server->node->backupDisk ?? null;
         if (in_array($nodeDisk, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3], true)) {
             return $nodeDisk;
         }
 
-        return $disks->first();
+        return $disks->first() ?? $server->backupRepositoryStates()->value('adapter');
     }
 
     public function runIntegrityCheck(Request $request, Server $server): JsonResponse
@@ -479,18 +535,25 @@ class BackupsController extends ClientApiController
             throw new BadRequestHttpException('Invalid integrity check mode.');
         }
 
-        $response = $this->elytraRepository
-            ->setServer($server)
-            ->triggerIntegrityCheck($mode);
-
-        $payload = json_decode($response->getBody()->getContents(), true) ?: [];
+        $result = $this->elytraJobService->submitJob(
+            $server,
+            'backup_integrity',
+            [
+                'operation' => 'integrity',
+                'mode' => $mode,
+            ],
+            $request->user()
+        );
 
         Activity::event('backup:integrity-check')
             ->subject($server)
-            ->property('mode', $mode)
-            ->property('status', $payload['status'] ?? 'unknown')
+            ->property([
+                'mode' => $mode,
+                'job_id' => $result['job_id'],
+                'status' => $result['status'],
+            ])
             ->log();
 
-        return new JsonResponse($payload);
+        return new JsonResponse($result, JsonResponse::HTTP_ACCEPTED);
     }
 }

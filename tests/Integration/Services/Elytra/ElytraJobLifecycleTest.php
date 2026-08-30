@@ -3,6 +3,7 @@
 namespace Pterodactyl\Tests\Integration\Services\Elytra;
 
 use Mockery as m;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use GuzzleHttp\Psr7\Request;
 use Pterodactyl\Models\Node;
@@ -14,6 +15,8 @@ use Pterodactyl\Models\ElytraJob;
 use Pterodactyl\Contracts\Elytra\Job;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
+use Pterodactyl\Models\BackupRepositoryState;
+use Pterodactyl\Services\Elytra\Jobs\BackupJob;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Tests\Integration\IntegrationTestCase;
@@ -23,6 +26,185 @@ use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 
 class ElytraJobLifecycleTest extends IntegrationTestCase
 {
+    #[\PHPUnit\Framework\Attributes\DataProvider('activeJobStatusProvider')]
+    public function testBackupPruneSubmissionReusesAnActiveJobForTheServer(string $status): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        BackupRepositoryState::create([
+            'server_id' => $server->id,
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            'prune_generation' => 9,
+        ]);
+        $active = ElytraJob::create([
+            'server_id' => $server->id,
+            'user_id' => $user->id,
+            'job_type' => 'backup_prune',
+            'job_data' => [
+                'operation' => 'prune',
+                'adapter' => Backup::ADAPTER_RUSTIC_S3,
+                'target_prune_generation' => 6,
+            ],
+            'status' => $status,
+            'next_retry_at' => $status === ElytraJob::STATUS_PENDING ? now()->addMinute() : null,
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->shouldNotReceive('setServer');
+        $repository->shouldNotReceive('createJob');
+
+        $result = (new ElytraJobService($repository))->submitJob($server, 'backup_prune', [
+            'operation' => 'prune',
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+        ], $user);
+
+        $this->assertSame($active->uuid, $result['job_id']);
+        $this->assertSame($status, $result['status']);
+        $this->assertSame(6, $active->fresh()->job_data['target_prune_generation']);
+        $this->assertSame(1, ElytraJob::query()
+            ->where('server_id', $server->id)
+            ->where('job_type', 'backup_prune')
+            ->count());
+    }
+
+    public static function activeJobStatusProvider(): array
+    {
+        return [
+            'pending' => [ElytraJob::STATUS_PENDING],
+            'submitted' => [ElytraJob::STATUS_SUBMITTED],
+            'running' => [ElytraJob::STATUS_RUNNING],
+        ];
+    }
+
+    public function testBackupPruneDeduplicationIsScopedToTheRepositoryAdapter(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        ElytraJob::create([
+            'server_id' => $server->id,
+            'user_id' => $user->id,
+            'job_type' => 'backup_prune',
+            'job_data' => [
+                'operation' => 'prune',
+                'adapter' => Backup::ADAPTER_RUSTIC_LOCAL,
+                'target_prune_generation' => 1,
+            ],
+            'status' => ElytraJob::STATUS_RUNNING,
+        ]);
+        BackupRepositoryState::create([
+            'server_id' => $server->id,
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            'prune_generation' => 2,
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->andReturnSelf();
+        $repository->expects('createJob')->once()->andReturn(['job_id' => (string) Str::uuid()]);
+
+        $result = (new ElytraJobService($repository))->submitJob($server, 'backup_prune', [
+            'operation' => 'prune',
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+        ], $user);
+
+        $this->assertSame(ElytraJob::STATUS_SUBMITTED, $result['status']);
+        $jobData = ElytraJob::query()->where('uuid', $result['job_id'])->firstOrFail()->job_data;
+        $this->assertSame(2, $jobData['target_prune_generation']);
+        $this->assertSame('primary', $jobData['prune_phase']);
+    }
+
+    public function testBackupPruneSubmissionCreatesANewJobAfterThePreviousJobIsTerminal(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        BackupRepositoryState::create([
+            'server_id' => $server->id,
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            'prune_generation' => 9,
+        ]);
+        $previous = ElytraJob::create([
+            'server_id' => $server->id,
+            'user_id' => $user->id,
+            'job_type' => 'backup_prune',
+            'job_data' => [
+                'operation' => 'prune',
+                'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            ],
+            'status' => ElytraJob::STATUS_COMPLETED,
+            'completed_at' => now(),
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')
+            ->with(m::on(fn (Server $value) => $value->is($server)))
+            ->andReturnSelf();
+        $repository->expects('createJob')
+            ->once()
+            ->with('backup_prune', m::type('array'), m::type('string'))
+            ->andReturn(['job_id' => (string) Str::uuid()]);
+
+        $result = (new ElytraJobService($repository))->submitJob($server, 'backup_prune', [
+            'operation' => 'prune',
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+        ], $user);
+
+        $this->assertNotSame($previous->uuid, $result['job_id']);
+        $this->assertSame(ElytraJob::STATUS_SUBMITTED, $result['status']);
+        $jobData = ElytraJob::query()->where('uuid', $result['job_id'])->firstOrFail()->job_data;
+        $this->assertSame(9, $jobData['target_prune_generation']);
+        $this->assertSame('primary', $jobData['prune_phase']);
+        $this->assertSame(2, ElytraJob::query()
+            ->where('server_id', $server->id)
+            ->where('job_type', 'backup_prune')
+            ->count());
+    }
+
+    public function testBackupPruneSubmissionCapturesDueFollowUpMarker(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $dueAt = CarbonImmutable::now()->subMinute()->startOfSecond();
+        BackupRepositoryState::create([
+            'server_id' => $server->id,
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            'prune_generation' => 5,
+            'pruned_generation' => 5,
+            'last_pruned_at' => CarbonImmutable::now()->subDay(),
+            'follow_up_prune_due_at' => $dueAt,
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->andReturnSelf();
+        $repository->expects('createJob')->once()->andReturn(['job_id' => (string) Str::uuid()]);
+
+        $result = (new ElytraJobService($repository))->submitJob($server, 'backup_prune', [
+            'operation' => 'prune',
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+        ], $user);
+
+        $jobData = ElytraJob::query()->where('uuid', $result['job_id'])->firstOrFail()->job_data;
+        $this->assertSame('follow_up', $jobData['prune_phase']);
+        $this->assertSame(5, $jobData['target_prune_generation']);
+        $this->assertSame($dueAt->getTimestamp(), $jobData['target_follow_up_due_at']);
+    }
+
+    public function testDirtyGenerationTakesPriorityOverAnAlreadyDueFollowUp(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        BackupRepositoryState::create([
+            'server_id' => $server->id,
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            'prune_generation' => 6,
+            'pruned_generation' => 5,
+            'last_pruned_at' => CarbonImmutable::now()->subDay(),
+            'follow_up_prune_due_at' => CarbonImmutable::now()->subMinute(),
+        ]);
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->andReturnSelf();
+        $repository->expects('createJob')->once()->andReturn(['job_id' => (string) Str::uuid()]);
+
+        $result = (new ElytraJobService($repository))->submitJob($server, 'backup_prune', [
+            'operation' => 'prune',
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+        ], $user);
+
+        $jobData = ElytraJob::query()->where('uuid', $result['job_id'])->firstOrFail()->job_data;
+        $this->assertSame('primary', $jobData['prune_phase']);
+        $this->assertArrayNotHasKey('target_follow_up_due_at', $jobData);
+        $this->assertSame(6, $jobData['target_prune_generation']);
+    }
+
     public function testBackupSubmissionRetriesTheSameRequestAndPersistedBackupUuidAfterResponseLoss(): void
     {
         [$user, $server] = $this->generateTestAccount();
@@ -299,6 +481,37 @@ class ElytraJobLifecycleTest extends IntegrationTestCase
         ];
     }
 
+    public function testRejectedManualBaselinePruneRemainsUnknown(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->andReturnSelf();
+        $repository->expects('createJob')->once()->andThrow(new DaemonConnectionException(new ClientException(
+            'prune rejected',
+            new Request('POST', 'http://elytra.test/api/v2/servers/server/jobs'),
+            new Response(400, ['Content-Type' => 'application/json'], '{"error":"invalid repository"}'),
+        )));
+
+        try {
+            (new ElytraJobService($repository))->submitJob($server, 'backup_prune', [
+                'operation' => 'prune',
+                'adapter' => Backup::ADAPTER_RUSTIC_S3,
+            ], $user);
+            $this->fail('The rejected prune did not throw.');
+        } catch (DaemonConnectionException $exception) {
+            $this->assertSame(400, $exception->getStatusCode());
+        }
+
+        $state = BackupRepositoryState::query()->where([
+            'server_id' => $server->id,
+            'adapter' => Backup::ADAPTER_RUSTIC_S3,
+        ])->firstOrFail();
+        $this->assertSame(0, $state->prune_generation);
+        $this->assertSame(0, $state->pruned_generation);
+        $this->assertFalse($state->hasEstablishedBaseline());
+        $this->assertNull($state->follow_up_prune_due_at);
+    }
+
     public function testNeverSubmittedRestoreCancelsLocallyAndRunsRestoreCleanup(): void
     {
         [$user, $server] = $this->generateTestAccount();
@@ -462,11 +675,50 @@ class ElytraJobLifecycleTest extends IntegrationTestCase
         $this->assertSame($persistedTargets, $job->fresh()->job_data['backups']);
         $this->assertSame(ElytraJob::STATUS_SUBMITTED, $job->fresh()->status);
 
-        app(\Pterodactyl\Services\Elytra\Jobs\BackupJob::class)->processStatusUpdate($job->fresh(), [
+        app(BackupJob::class)->processStatusUpdate($job->fresh(), [
             'successful' => true,
         ]);
         $this->assertSoftDeleted('backups', ['id' => $first->id]);
         $this->assertDatabaseHas('backups', ['id' => $newBackup->id, 'deleted_at' => null]);
+    }
+
+    public function testDeleteAllCleansFailedLegacyMetadataWithoutSendingItToRustic(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $rustic = Backup::factory()->create([
+            'server_id' => $server->id,
+            'disk' => Backup::ADAPTER_RUSTIC_S3,
+            'snapshot_id' => str_repeat('a', 64),
+        ]);
+        $failedLegacy = Backup::factory()->create([
+            'server_id' => $server->id,
+            'is_successful' => false,
+            'completed_at' => null,
+            'snapshot_id' => null,
+        ]);
+        Backup::query()->whereKey($failedLegacy->id)->update(['disk' => 's3']);
+
+        $repository = m::mock(ElytraRepository::class);
+        $repository->expects('setServer')->once()->withArgs(fn ($candidate) => $candidate->is($server))->andReturnSelf();
+        $repository->expects('createJob')->once()->withArgs(function (string $type, array $data, string $requestId) use ($server, $rustic): bool {
+            return $type === 'backup_delete_all'
+                && $data['server_id'] === $server->uuid
+                && array_column($data['backups'], 'uuid') === [$rustic->uuid]
+                && Str::isUuid($requestId);
+        })->andReturn(['job_id' => 'legacy-metadata-delete-all']);
+
+        $service = new ElytraJobService($repository);
+        $result = $service->submitJob($server, 'backup_delete_all', ['operation' => 'delete_all'], $user);
+        $job = ElytraJob::query()->where('uuid', $result['job_id'])->firstOrFail();
+
+        $this->assertSame(
+            [$rustic->uuid, $failedLegacy->uuid],
+            array_column($job->job_data['backups'], 'uuid'),
+        );
+
+        app(BackupJob::class)->processStatusUpdate($job, ['successful' => true]);
+        $this->assertSoftDeleted('backups', ['id' => $rustic->id]);
+        $this->assertSoftDeleted('backups', ['id' => $failedLegacy->id]);
     }
 
     private function createLifecycleJob(Server $server, User $user): ElytraJob

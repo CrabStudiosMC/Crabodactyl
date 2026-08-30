@@ -38,8 +38,10 @@ class RusticConfigController extends Controller
         }
 
         // Only advertise a rustic repo for this server if the server's node is
-        // currently configured for this adapter, or if the server still owns
-        // backups created with it (legacy snapshots after a node switch).
+        // currently configured for this adapter, still owns backups created
+        // with it, or has durable maintenance/accounting state for the repository.
+        // The latter keeps the final old-adapter repository reachable after its
+        // last snapshot row is removed but before both prune passes complete.
         // The daemon's integrity check opens every repo with a non-empty
         // RepositoryPath, so returning an empty payload here is what stops it
         // from checking adapters this server doesn't actually use.
@@ -71,7 +73,8 @@ class RusticConfigController extends Controller
     /**
      * Determine whether the server actually uses the rustic adapter of the
      * given short type ('local' | 's3'), either because its node is set to
-     * that adapter or because it owns at least one backup created with it.
+     * that adapter, owns at least one backup created with it, or still has a
+     * durable repository state which requires maintenance/accounting access.
      */
     private function serverUsesRusticAdapter(Server $server, string $type): bool
     {
@@ -81,7 +84,8 @@ class RusticConfigController extends Controller
             return true;
         }
 
-        return $server->backups()->where('disk', $disk)->exists();
+        return $server->backups()->where('disk', $disk)->exists()
+            || $server->backupRepositoryStates()->where('adapter', $disk)->exists();
     }
 
     /**

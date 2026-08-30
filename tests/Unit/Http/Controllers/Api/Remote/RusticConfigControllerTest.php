@@ -4,10 +4,34 @@ namespace Pterodactyl\Tests\Unit\Http\Controllers\Api\Remote;
 
 use Pterodactyl\Models\Server;
 use Pterodactyl\Tests\TestCase;
+use Pterodactyl\Models\Daemons\Elytra;
 use Pterodactyl\Http\Controllers\Api\Remote\RusticConfigController;
 
 class RusticConfigControllerTest extends TestCase
 {
+    public function testGeneratedElytraConfigurationUsesRepositoryBasePathAndMaintenanceTimeouts(): void
+    {
+        config()->set('backups.disks.rustic_local', [
+            'binary_path' => '/usr/local/bin/rustic',
+            'repository_base_path' => '/mnt/backup-repositories',
+            'prune_timeout' => 14400,
+            'prune_cleanup_timeout' => 1800,
+            'delete_all_timeout' => 43200,
+            'integrity_check_timeout' => 28800,
+        ]);
+        config()->set('backups.disks.rustic_s3', []);
+
+        $daemon = new Elytra();
+        $method = new \ReflectionMethod($daemon, 'getBackupConfiguration');
+        $configuration = $method->invoke($daemon);
+
+        $this->assertSame('/mnt/backup-repositories', $configuration['local']['repository_path']);
+        $this->assertSame(14400, $configuration['prune_timeout']);
+        $this->assertSame(1800, $configuration['prune_cleanup_timeout']);
+        $this->assertSame(43200, $configuration['delete_all_timeout']);
+        $this->assertSame(28800, $configuration['integrity_check_timeout']);
+    }
+
     public function testS3ConfigurationPreservesCustomPrefixAndTemporaryCredentials(): void
     {
         config()->set('backups.disks.rustic_s3', [
@@ -21,7 +45,7 @@ class RusticConfigControllerTest extends TestCase
             'force_path_style' => true,
         ]);
 
-        $server = new Server(['uuid' => '5109824c-7d9e-456d-83c7-7c7b5c0b0822']);
+        $server = (new Server())->forceFill(['uuid' => '5109824c-7d9e-456d-83c7-7c7b5c0b0822']);
         $controller = new RusticConfigController();
 
         $path = new \ReflectionMethod($controller, 'getRepositoryPath');

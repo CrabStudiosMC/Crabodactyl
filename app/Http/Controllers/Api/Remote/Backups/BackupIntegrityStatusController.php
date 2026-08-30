@@ -4,13 +4,18 @@ namespace Pterodactyl\Http\Controllers\Api\Remote\Backups;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
 use Pterodactyl\Models\Server;
+use Illuminate\Http\JsonResponse;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
+use Pterodactyl\Services\Backups\BackupIntegrityStatusService;
 
 class BackupIntegrityStatusController extends Controller
 {
+    public function __construct(private BackupIntegrityStatusService $backupIntegrityStatusService)
+    {
+    }
+
     public function update(Request $request, string $uuid): JsonResponse
     {
         /** @var \Pterodactyl\Models\Node $node */
@@ -18,7 +23,7 @@ class BackupIntegrityStatusController extends Controller
 
         $validated = $request->validate([
             'status' => 'required|in:ok,error',
-            'mode' => 'required|string|max:32',
+            'mode' => 'required|string|in:index,subset-5,full',
             'checked_at' => 'required|date',
             'error' => 'nullable|string|max:4000',
         ]);
@@ -29,12 +34,13 @@ class BackupIntegrityStatusController extends Controller
             throw new HttpForbiddenException('You do not have permission to update this server.');
         }
 
-        $server->forceFill([
-            'backup_integrity_status' => $validated['status'],
-            'backup_integrity_mode' => $validated['mode'],
-            'backup_integrity_checked_at' => CarbonImmutable::parse($validated['checked_at']),
-            'backup_integrity_error' => $validated['status'] === 'error' ? ($validated['error'] ?? null) : null,
-        ])->save();
+        $this->backupIntegrityStatusService->record(
+            $server,
+            $validated['status'],
+            $validated['mode'],
+            CarbonImmutable::parse($validated['checked_at']),
+            $validated['error'] ?? null,
+        );
 
         return new JsonResponse([], JsonResponse::HTTP_NO_CONTENT);
     }

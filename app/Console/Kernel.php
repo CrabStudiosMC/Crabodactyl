@@ -45,6 +45,8 @@ class Kernel extends ConsoleKernel
             $schedule->command(PruneCommand::class, ['--model' => [ActivityLog::class]])->daily();
         }
 
-        $schedule->command(PruneRusticReposCommand::class)->dailyAt('03:30')->withoutOverlapping();
+        // Hourly polling keeps the durable second prune pass close to Rustic's
+        // one-day grace without ever forcing unsafe immediate pack deletion.
+        $schedule->command(PruneRusticReposCommand::class)->hourly()->withoutOverlapping();
     }
 }

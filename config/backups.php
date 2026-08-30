@@ -4,9 +4,10 @@
 use Pterodactyl\Models\Backup;
 
 return [
-    // The backup driver to use for this Panel instance. All client generated server backups
-    // will be stored in this location by default. It is possible to change this once backups
-    // have been made, without losing data.
+    // The backup driver to use for this Panel instance. All client-generated server backups
+    // will be stored here by default. Changing this selects a different repository for new
+    // backups; it does not migrate existing snapshots. Keep the old adapter configured until
+    // every old snapshot and its pending maintenance work has been retired deliberately.
     // Options: rustic_local, rustic_s3
     'default' => env('APP_BACKUP_DRIVER', Backup::ADAPTER_RUSTIC_LOCAL),
 
@@ -40,7 +41,8 @@ return [
             // Path to rustic binary
             'binary_path' => env('RUSTIC_BINARY_PATH', 'rustic'),
 
-            // Base path where rustic repositories will be stored (one per server)
+            // Base path where rustic repositories will be stored (one per server). Treat this
+            // value as persistent repository identity: changing it does not move old data.
             'repository_base_path' => env('RUSTIC_REPOSITORY_BASE_PATH', '/var/lib/pterodactyl/rustic-repos'),
 
             // Repository version (optional, default handled by rustic)
@@ -49,6 +51,16 @@ return [
             // Pack size configuration for performance tuning
             'tree_pack_size_mb' => env('RUSTIC_TREE_PACK_SIZE_MB', 4),
             'data_pack_size_mb' => env('RUSTIC_DATA_PACK_SIZE_MB', 32),
+
+            // Maximum lifetime of a Rustic prune process in seconds. Large
+            // remote repositories can legitimately take hours to compact.
+            'prune_timeout' => env('RUSTIC_PRUNE_TIMEOUT', 6 * 60 * 60),
+
+            // Separate native S3 cleanup and authoritative repository-purge
+            // ceilings used when generating a new Elytra node configuration.
+            'prune_cleanup_timeout' => env('RUSTIC_PRUNE_CLEANUP_TIMEOUT', 60 * 60),
+            'delete_all_timeout' => env('RUSTIC_DELETE_ALL_TIMEOUT', 24 * 60 * 60),
+            'integrity_check_timeout' => env('RUSTIC_INTEGRITY_CHECK_TIMEOUT', 24 * 60 * 60),
 
             // Hot/cold storage setup option
             'use_cold_storage' => env('RUSTIC_LOCAL_USE_COLD_STORAGE', false),
@@ -63,6 +75,8 @@ return [
             'endpoint' => env('RUSTIC_S3_ENDPOINT', env('AWS_ENDPOINT')),
             'region' => env('RUSTIC_S3_REGION', env('AWS_DEFAULT_REGION', 'us-east-1')),
             'bucket' => env('RUSTIC_S3_BUCKET'),
+            // Treat bucket + prefix + server UUID as persistent repository identity. Changing
+            // the bucket or prefix does not migrate an existing repository.
             'prefix' => env('RUSTIC_S3_PREFIX', 'rustic-repos/'),
 
             // S3 credentials

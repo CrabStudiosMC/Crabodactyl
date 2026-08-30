@@ -73,6 +73,8 @@ export const useUnifiedBackups = () => {
         [uuid, mutate],
     );
 
+    const refresh = useCallback(() => mutate(), [mutate]);
+
     const unifiedBackups: UnifiedBackup[] = [];
 
     if (backups?.items) {
@@ -150,6 +152,6 @@ export const useUnifiedBackups = () => {
         restoreBackup,
         renameBackup,
         toggleBackupLock,
-        refresh: () => mutate(),
+        refresh,
     };
 };

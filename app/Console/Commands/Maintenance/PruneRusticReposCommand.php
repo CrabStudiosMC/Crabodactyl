@@ -2,17 +2,17 @@
 
 namespace Pterodactyl\Console\Commands\Maintenance;
 
+use Carbon\CarbonImmutable;
+use Pterodactyl\Models\Server;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
-use Pterodactyl\Models\Backup;
-use Pterodactyl\Models\Server;
 use Pterodactyl\Services\Elytra\ElytraJobService;
 
 class PruneRusticReposCommand extends Command
 {
-    protected $signature = 'p:maintenance:prune-rustic-repos {--overhead-percent=10 : Minimum overhead percentage to trigger a prune} {--dry-run : Log targets but do not submit jobs}';
+    protected $signature = 'p:maintenance:prune-rustic-repos {--overhead-percent=10 : Deprecated compatibility option; ignored} {--dry-run : Log targets but do not submit jobs}';
 
-    protected $description = 'Submits a backup_prune job for any server whose rustic repository has grown materially larger than its live snapshot total.';
+    protected $description = 'Submits a backup_prune job for repositories with successful deletions since their last prune.';
 
     public function __construct(private ElytraJobService $elytraJobService)
     {
@@ -21,114 +21,98 @@ class PruneRusticReposCommand extends Command
 
     public function handle(): int
     {
-        $threshold = (float) $this->option('overhead-percent');
-        if ($threshold < 0) {
-            $this->error('overhead-percent must be >= 0');
-            return self::FAILURE;
-        }
-
         $dryRun = (bool) $this->option('dry-run');
+        $now = CarbonImmutable::now();
 
         $candidates = Server::query()
-            ->where('repository_backup_bytes', '>', 0)
-            ->with('user')
+            ->whereHas('backupRepositoryStates', fn ($query) => $query->where(function ($query) use ($now) {
+                $query->whereColumn('prune_generation', '>', 'pruned_generation')
+                    ->orWhere('follow_up_prune_due_at', '<=', $now);
+            }))
+            ->with(['user', 'backupRepositoryStates'])
             ->cursor();
 
         $submitted = 0;
         $skipped = 0;
 
         foreach ($candidates as $server) {
-            $rusticSum = (int) $server->backups()
-                ->where('is_successful', true)
-                ->whereIn('disk', [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3])
-                ->sum('bytes');
-
             $repoSize = (int) $server->repository_backup_bytes;
-            $overhead = max(0, $repoSize - $rusticSum);
 
-            if ($rusticSum > 0) {
-                $overheadPercent = ($overhead / $rusticSum) * 100;
-            } else {
-                $overheadPercent = $repoSize > 0 ? 100.0 : 0.0;
-            }
-
-            if ($overheadPercent < $threshold) {
-                $skipped++;
-                continue;
-            }
-
-            $adapter = $this->resolveAdapter($server);
-            if (!$adapter) {
-                $skipped++;
+            $adapters = $this->resolveAdapters($server, $now);
+            if ($adapters === []) {
+                ++$skipped;
                 continue;
             }
 
             if ($dryRun) {
-                $this->line(sprintf(
-                    'would prune server=%s adapter=%s repo=%sMB sum=%sMB overhead=%.1f%%',
-                    $server->uuid,
-                    $adapter,
-                    round($repoSize / 1024 / 1024, 1),
-                    round($rusticSum / 1024 / 1024, 1),
-                    $overheadPercent,
-                ));
+                foreach ($adapters as $adapter) {
+                    $this->line(sprintf(
+                        'would prune server=%s adapter=%s repo=%sMB',
+                        $server->uuid,
+                        $adapter,
+                        round($repoSize / 1024 / 1024, 1),
+                    ));
+                }
                 continue;
             }
 
             $user = $server->user;
             if (!$user) {
                 $this->warn("server {$server->uuid} has no owner user; skipping prune");
-                $skipped++;
+                ++$skipped;
                 continue;
             }
 
-            try {
-                $this->elytraJobService->submitJob(
-                    $server,
-                    'backup_prune',
-                    [
-                        'operation' => 'prune',
-                        'adapter' => $adapter,
-                    ],
-                    $user
-                );
-                $submitted++;
+            foreach ($adapters as $adapter) {
+                try {
+                    $this->elytraJobService->submitJob(
+                        $server,
+                        'backup_prune',
+                        [
+                            'operation' => 'prune',
+                            'adapter' => $adapter,
+                        ],
+                        $user
+                    );
+                    ++$submitted;
 
-                Log::info('Scheduled rustic prune submitted', [
-                    'server_uuid' => $server->uuid,
-                    'adapter' => $adapter,
-                    'overhead_percent' => round($overheadPercent, 1),
-                ]);
-            } catch (\Throwable $e) {
-                $this->warn("failed to submit prune for {$server->uuid}: {$e->getMessage()}");
-                Log::warning('Failed to submit scheduled rustic prune', [
-                    'server_uuid' => $server->uuid,
-                    'error' => $e->getMessage(),
-                ]);
+                    Log::info('Scheduled rustic prune submitted', [
+                        'server_uuid' => $server->uuid,
+                        'adapter' => $adapter,
+                        'prune_generation' => $server->backupRepositoryStates
+                            ->firstWhere('adapter', $adapter)?->prune_generation,
+                    ]);
+                } catch (\Throwable $e) {
+                    $this->warn("failed to submit prune for {$server->uuid} ({$adapter}): {$e->getMessage()}");
+                    Log::warning('Failed to submit scheduled rustic prune', [
+                        'server_uuid' => $server->uuid,
+                        'adapter' => $adapter,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
             }
         }
 
         $this->info("Prune scan complete: submitted={$submitted}, skipped={$skipped}");
+
         return self::SUCCESS;
     }
 
-    private function resolveAdapter(Server $server): ?string
+    private function resolveAdapters(Server $server, CarbonImmutable $now): array
     {
-        $disks = $server->backups()
-            ->whereIn('disk', [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3])
-            ->pluck('disk')
+        $maintenanceAdapters = $server->backupRepositoryStates
+            ->filter(fn ($state) => $state->prune_generation > $state->pruned_generation
+                || ($state->follow_up_prune_due_at !== null && $state->follow_up_prune_due_at->lessThanOrEqualTo($now)))
+            ->pluck('adapter')
             ->unique()
-            ->values();
-
-        if ($disks->count() === 1) {
-            return $disks->first();
-        }
-
+            ->values()
+            ->all();
         $nodeDisk = $server->node->backupDisk ?? null;
-        if (in_array($nodeDisk, [Backup::ADAPTER_RUSTIC_LOCAL, Backup::ADAPTER_RUSTIC_S3], true)) {
-            return $nodeDisk;
+        if (in_array($nodeDisk, $maintenanceAdapters, true)) {
+            $maintenanceAdapters = array_values(array_diff($maintenanceAdapters, [$nodeDisk]));
+            array_unshift($maintenanceAdapters, $nodeDisk);
         }
 
-        return $disks->first();
+        return $maintenanceAdapters;
     }
 }

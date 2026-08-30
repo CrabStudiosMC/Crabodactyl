@@ -34,7 +34,18 @@ class ElytraJobCompleteRequest extends FormRequest
             'snapshot_id' => 'nullable|string',
             'adapter' => 'nullable|string',
             'repository_size' => 'nullable|integer|min:0',
+            'repository_sizes' => 'nullable|array',
+            'repository_sizes.rustic_local' => 'nullable|integer|min:0',
+            'repository_sizes.rustic_s3' => 'nullable|integer|min:0',
             'result_data' => 'nullable|array',
+
+            // Durable backup-integrity result. `status` above is the job lifecycle
+            // state, while integrity_status is the repository health outcome.
+            'integrity_status' => 'nullable|string|in:ok,error',
+            'mode' => 'nullable|string|in:index,subset-5,full',
+            'checked_at' => 'nullable|date',
+            'error' => 'nullable|string|max:4000',
+            'repositories_checked' => 'nullable|integer|min:0|max:2',
 
             // Per-backup results for bulk delete. Without these rules, validated()
             // strips the array and handleBulkDeleteCompletion deletes nothing.

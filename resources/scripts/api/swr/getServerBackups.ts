@@ -22,9 +22,12 @@ type BackupResponse = PaginatedResult<ServerBackup> & {
         used_mb: number;
         repository_usage_mb: number;
         rustic_backup_sum_mb: number;
-        overhead_mb: number;
-        overhead_percent: number;
+        overhead_mb: number | null;
+        overhead_percent: number | null;
         needs_pruning: boolean;
+        prune_state: 'clean' | 'recommended' | 'unknown';
+        follow_up_prune_due_at: string | null;
+        has_repository: boolean;
         limit_mb: number | null;
         has_limit: boolean;
         usage_percentage: number | null;
