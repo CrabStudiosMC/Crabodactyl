@@ -1,0 +1,6 @@
+import http from '@/api/http';
+
+export default async (uuid: string, backup: string): Promise<string> => {
+    const { data } = await http.get(`/api/client/servers/elytra/${uuid}/backups/${backup}/download/stream`);
+    return data.attributes.url;
+};

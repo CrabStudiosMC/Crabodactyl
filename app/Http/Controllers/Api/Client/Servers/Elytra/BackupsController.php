@@ -253,6 +253,41 @@ class BackupsController extends ClientApiController
         ]);
     }
 
+    public function streamDownload(Request $request, Server $server, Backup $backup): JsonResponse
+    {
+        if (!$request->user()->can(Permission::ACTION_BACKUP_DOWNLOAD, $server)) {
+            throw new AuthorizationException();
+        }
+
+        if (!$backup->is_successful) {
+            throw new BadRequestHttpException('Cannot download an incomplete backup.');
+        }
+
+        if (!$backup->isRustic()) {
+            throw new BadRequestHttpException('Only Rustic backups can be streamed.');
+        }
+
+        try {
+            $url = $this->downloadLinkService->handleStream($backup, $request->user());
+        } catch (\InvalidArgumentException $exception) {
+            throw new BadRequestHttpException($exception->getMessage(), $exception);
+        }
+
+        Activity::event('backup:download')
+            ->subject($server)
+            ->property([
+                'backup_name' => $backup->name,
+                'download_requested' => true,
+                'download_mode' => 'experimental_stream',
+            ])
+            ->log();
+
+        return new JsonResponse([
+            'object' => 'signed_url',
+            'attributes' => ['url' => $url],
+        ]);
+    }
+
     public function rename(Request $request, Server $server, Backup $backup): JsonResponse
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_DELETE, $server)) {

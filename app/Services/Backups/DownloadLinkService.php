@@ -27,8 +27,34 @@ class DownloadLinkService
         // Validate backup can be downloaded
         $this->validateBackupForDownload($backup);
 
-        // Rustic backups (local & S3) use JWT tokens. The daemon handles rustic
-        // downloads internally by calling back to get the rustic config.
+        return $this->buildSignedUrl($backup, $user, '/download/backup', NodeJWTService::SCOPE_BACKUP_DOWNLOAD);
+    }
+
+    /**
+     * Returns a URL for Elytra's experimental, direct Rustic archive stream.
+     *
+     * This is deliberately separate from handle() so the established staged
+     * download path remains the default and the two daemon endpoints cannot
+     * accept each other's signed URLs.
+     */
+    public function handleStream(Backup $backup, User $user): string
+    {
+        $this->validateBackupForDownload($backup);
+
+        if (!$backup->isRustic()) {
+            throw new \InvalidArgumentException('Only Rustic backups can be streamed.');
+        }
+
+        return $this->buildSignedUrl(
+            $backup,
+            $user,
+            '/download/backup/stream',
+            NodeJWTService::SCOPE_BACKUP_DOWNLOAD_STREAM
+        );
+    }
+
+    private function buildSignedUrl(Backup $backup, User $user, string $path, string $scope): string
+    {
         $token = $this->jwtService
             ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
             ->setUser($user)
@@ -39,13 +65,13 @@ class DownloadLinkService
                 'repository_type' => $backup->getRepositoryType(),
                 'snapshot_id' => $backup->snapshot_id,
             ])
-            ->setScope(NodeJWTService::SCOPE_BACKUP_DOWNLOAD)
+            ->setScope($scope)
             ->handle($backup->server->node, $user->id . $backup->server->uuid);
 
-        // This URL is returned to the user's browser, so it must use the
+        // Signed URLs are returned to the browser, so they must use the
         // externally reachable node address rather than the optional internal
         // address used for Panel-to-daemon traffic.
-        return sprintf('%s/download/backup?token=%s', $backup->server->node->getBrowserConnectionAddress(), $token->toString());
+        return sprintf('%s%s?token=%s', $backup->server->node->getBrowserConnectionAddress(), $path, $token->toString());
     }
 
     /**

@@ -116,6 +116,104 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         );
     }
 
+    public function testSubuserWithDownloadPermissionCanRequestExperimentalStreamSignedUrl(): void
+    {
+        [$user, $server] = $this->generateTestAccount([Permission::ACTION_BACKUP_DOWNLOAD]);
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'disk' => Backup::ADAPTER_RUSTIC_S3,
+            'completed_at' => CarbonImmutable::now(),
+        ]);
+
+        $this->mock(DownloadLinkService::class)
+            ->expects('handleStream')
+            ->once()
+            ->withArgs(fn (Backup $candidate, $actor) => $candidate->is($backup) && $actor->is($user))
+            ->andReturn('https://node.example.test/download/backup/stream?token=signed');
+
+        $this->actingAs($user)
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->assertOk()
+            ->assertJsonPath('object', 'signed_url')
+            ->assertJsonPath('attributes.url', 'https://node.example.test/download/backup/stream?token=signed');
+
+        Event::assertDispatched(ActivityLogged::class, function (ActivityLogged $event) use ($backup) {
+            return $event->is('backup:download')
+                && $event->model->properties->get('backup_name') === $backup->name
+                && $event->model->properties->get('download_requested') === true
+                && $event->model->properties->get('download_mode') === 'experimental_stream';
+        });
+    }
+
+    public function testSubuserWithoutDownloadPermissionCannotRequestExperimentalStreamSignedUrl(): void
+    {
+        [$user, $server] = $this->generateTestAccount([Permission::ACTION_BACKUP_READ]);
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'disk' => Backup::ADAPTER_RUSTIC_S3,
+            'completed_at' => CarbonImmutable::now(),
+        ]);
+
+        $this->mock(DownloadLinkService::class)->expects('handleStream')->never();
+
+        $this->actingAs($user)
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->assertForbidden();
+
+        Event::assertNotDispatched(
+            ActivityLogged::class,
+            fn (ActivityLogged $event) => $event->is('backup:download')
+        );
+    }
+
+    public function testNonRusticBackupCannotRequestExperimentalStreamSignedUrl(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'completed_at' => CarbonImmutable::now(),
+        ]);
+        // Simulate a historical/externally-written row that predates the
+        // Rustic-only model validation. The endpoint must still fail closed.
+        \Illuminate\Support\Facades\DB::table('backups')
+            ->where('id', $backup->id)
+            ->update(['disk' => 's3']);
+
+        $this->mock(DownloadLinkService::class)->expects('handleStream')->never();
+
+        $this->actingAs($user)
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->assertBadRequest()
+            ->assertJsonPath('errors.0.detail', 'Only Rustic backups can be streamed.');
+
+        Event::assertNotDispatched(
+            ActivityLogged::class,
+            fn (ActivityLogged $event) => $event->is('backup:download')
+        );
+    }
+
+    public function testFailedBackupCannotRequestExperimentalStreamSignedUrl(): void
+    {
+        [$user, $server] = $this->generateTestAccount();
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'is_successful' => false,
+            'completed_at' => CarbonImmutable::now(),
+        ]);
+
+        $this->mock(DownloadLinkService::class)->expects('handleStream')->never();
+
+        $this->actingAs($user)
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->assertBadRequest()
+            ->assertJsonPath('errors.0.detail', 'Cannot download an incomplete backup.');
+
+        Event::assertNotDispatched(
+            ActivityLogged::class,
+            fn (ActivityLogged $event) => $event->is('backup:download')
+        );
+    }
+
     public function testLockedBackupCannotBeDeletedDirectly(): void
     {
         [$user, $server] = $this->generateTestAccount();
@@ -301,6 +399,8 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         // valid call exercises the authorization logic without a real backend.
         if ($endpoint === '/download') {
             $this->mock(DownloadLinkService::class)->expects('handle')->andReturn('https://example.com/download');
+        } elseif ($endpoint === '/download/stream') {
+            $this->mock(DownloadLinkService::class)->expects('handleStream')->andReturn('https://example.com/download/stream');
         } elseif ($method === 'DELETE') {
             $this->mock(ElytraJobService::class)->expects('submitJob')->andReturn(['job_id' => 'test-job']);
         }
@@ -328,6 +428,7 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         return [
             ['GET', ''],
             ['GET', '/download'],
+            ['GET', '/download/stream'],
             ['DELETE', ''],
         ];
     }

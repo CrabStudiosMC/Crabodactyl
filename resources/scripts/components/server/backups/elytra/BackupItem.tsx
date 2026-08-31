@@ -21,6 +21,7 @@ export interface UnifiedBackup {
     progress: number;
     message: string;
     isSuccessful?: boolean;
+    isRustic: boolean;
     isLocked: boolean;
     isAutomatic: boolean;
     checksum?: string;
@@ -290,7 +291,6 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                     />
                 </div>
             )}
-
         </>
     );
 
@@ -317,17 +317,7 @@ const BackupItem = ({ backup, isSelected = false, onToggleSelect, isSelectable =
                     name: backup.name,
                     isSuccessful: backup.isSuccessful || false,
                     isLocked: backup.isLocked,
-                    checksum: backup.checksum || '',
-                    bytes: backup.bytes || 0,
-                    createdAt: backup.createdAt,
-                    completedAt: backup.completedAt,
-                    canRetry: backup.canRetry,
-                    jobStatus: backup.status,
-                    jobProgress: backup.progress,
-                    jobMessage: backup.message,
-                    jobId: '',
-                    jobError: null,
-                    object: 'backup' as const,
+                    isRustic: backup.isRustic,
                 }}
             />
         </ContextMenu>

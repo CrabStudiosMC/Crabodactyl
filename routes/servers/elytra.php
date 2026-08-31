@@ -4,11 +4,10 @@
 
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Api\Client\Servers;
-use Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 use Pterodactyl\Http\Middleware\Activity\ServerSubject;
+use Pterodactyl\Http\Controllers\Api\Client\Servers\Elytra;
 use Pterodactyl\Http\Middleware\Api\Client\Server\ResourceBelongsToServer;
 use Pterodactyl\Http\Middleware\Api\Client\Server\AuthenticateServerAccess;
-
 
 /*
 |--------------------------------------------------------------------------
@@ -112,6 +111,7 @@ Route::group([
             ->middleware('throttle:60,60');
         Route::get('/{backup}', [Elytra\BackupsController::class, 'show']);
         Route::get('/{backup}/download', [Elytra\BackupsController::class, 'download']);
+        Route::get('/{backup}/download/stream', [Elytra\BackupsController::class, 'streamDownload']);
         Route::post('/{backup}/restore', [Elytra\BackupsController::class, 'restore'])
             ->middleware('server.operation.rate-limit');
         Route::post('/{backup}/rename', [Elytra\BackupsController::class, 'rename']);
