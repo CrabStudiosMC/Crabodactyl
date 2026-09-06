@@ -9,11 +9,14 @@ ARG DEV=false
 # root to apk-add git and to write node_modules into /app.
 USER root
 WORKDIR /app
-COPY . .
+COPY package.json bun.lock .npmrc ./
 RUN if [ "$DEV" = "false" ]; then \
     apk add --no-cache git \
-    && bun install --frozen-lockfile \
-    && bun run ship; \
+    && bun install --frozen-lockfile; \
+    fi
+COPY . .
+RUN if [ "$DEV" = "false" ]; then \
+    bun run ship; \
     fi
 
 # Stage 1:
@@ -37,7 +40,14 @@ RUN apk add --no-cache \
     tar unzip certbot certbot-nginx mysql-client postgresql18-client \
     && ln -s /bin/ash /bin/bash
 
-# Copy frontend build
+# Fetch Composer packages before copying source so application changes reuse them
+RUN curl -sS https://getcomposer.org/installer \
+    | php -- --install-dir=/usr/local/bin --filename=composer
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-autoloader --no-scripts \
+    --no-interaction --no-progress --prefer-dist
+
+# Copy source and frontend build
 COPY . ./
 RUN if [ "$DEV" = "false" ]; then \
     echo "Copying frontend build"; \
@@ -47,11 +57,8 @@ RUN if [ "$DEV" = "false" ]; then \
 COPY --from=frontend /app/public/assets public/assets
 COPY --from=frontend /app/public/build public/build
 
-# Fetch & install Composer packages
-COPY composer.json composer.lock ./
-RUN curl -sS https://getcomposer.org/installer \
-    | php -- --install-dir=/usr/local/bin --filename=composer \
-    && composer install --no-dev --optimize-autoloader
+# Generate the optimised autoloader after the application source is present
+RUN composer dump-autoload --no-dev --optimize
 
 # Clean up image for dev environment
 # This is because we share local files with the container

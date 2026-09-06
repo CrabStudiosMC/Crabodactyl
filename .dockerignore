@@ -1,5 +1,8 @@
+# Modified by Crabodactyl.
 Vagrantfile
 vagrant/
+node_modules/
+vendor/
 .swc/
 .turbo/
 nix/
