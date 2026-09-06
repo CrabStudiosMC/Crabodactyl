@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 
 import Spinner from '@/components/elements/Spinner';
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
+import styles from '@/components/server/console/console.module.css';
 import { SocketEvent, SocketRequest } from '@/components/server/events';
 
 import { ServerContext } from '@/state/server';
@@ -56,6 +57,10 @@ const theme = {
     brightCyan: '#89DDFF',
     brightWhite: '#ffffff',
     selection: '#FAF089',
+    // Match the site's OverlayScrollbars light theme.
+    scrollbarSliderBackground: 'rgba(255, 255, 255, 0.44)',
+    scrollbarSliderHoverBackground: 'rgba(255, 255, 255, 0.55)',
+    scrollbarSliderActiveBackground: 'rgba(255, 255, 255, 0.66)',
 };
 
 const terminalProps: ITerminalOptions = {
@@ -112,6 +117,7 @@ const Console = () => {
     const [command, setCommand] = useState('');
     const [completionDismissed, setCompletionDismissed] = useState(false);
     const [uploadingLogs, setUploadingLogs] = useState(false);
+    const [showJumpToBottom, setShowJumpToBottom] = useState(false);
     const commandInputRef = useRef<HTMLInputElement>(null);
 
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -408,6 +414,37 @@ const Console = () => {
     useEventListener('resize', handleResize);
 
     useEffect(() => {
+        const container = ref.current;
+        if (!container) return;
+
+        const observer = new ResizeObserver(() => handleResize());
+        observer.observe(container);
+
+        return () => {
+            observer.disconnect();
+            handleResize.clear();
+        };
+    }, [handleResize]);
+
+    useEffect(() => {
+        const updateScrollPosition = () => {
+            const buffer = terminal.buffer.active;
+            setShowJumpToBottom(buffer.baseY - buffer.viewportY >= 5);
+        };
+
+        const scrollListener = terminal.onScroll(updateScrollPosition);
+        const writeListener = terminal.onWriteParsed(updateScrollPosition);
+        const resizeListener = terminal.onResize(updateScrollPosition);
+        updateScrollPosition();
+
+        return () => {
+            scrollListener.dispose();
+            writeListener.dispose();
+            resizeListener.dispose();
+        };
+    }, [terminal]);
+
+    useEffect(() => {
         const listeners: Record<string, (s: string) => void> = {
             [SocketEvent.STATUS]: handlePowerChangeEvent,
             [SocketEvent.CONSOLE_OUTPUT]: handleConsoleOutput,
@@ -565,10 +602,23 @@ const Console = () => {
             </div>
             <div className='relative'>
                 <SpinnerOverlay visible={!connected} size={'large'} />
-                <div className='bg-[#131313] min-h-[280px] sm:min-h-[380px] p-3 sm:p-4 font-mono overflow-hidden'>
+                <div className='relative bg-[#131313] h-[280px] sm:h-[380px] p-3 sm:p-4 font-mono overflow-hidden'>
                     <div className='h-full w-full'>
-                        <div ref={ref} className='h-full w-full' />
+                        <div ref={ref} className={clsx('h-full w-full', styles.console)} />
                     </div>
+                    {connected && showJumpToBottom && (
+                        <button
+                            type='button'
+                            onClick={() => {
+                                terminal.scrollToBottom();
+                                terminal.focus();
+                            }}
+                            className='absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#ffffff20] bg-[#181818] px-3 py-1.5 font-sans text-xs font-medium text-zinc-200 shadow-lg transition-colors hover:bg-[#242424] hover:text-orange-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 cursor-pointer'
+                        >
+                            <ChevronDown className='h-3.5 w-3.5' aria-hidden />
+                            Jump to bottom
+                        </button>
+                    )}
                 </div>
                 {canSendCommands && (
                     <div className='relative border-t-[1px] border-[#ffffff11] bg-[#0f0f0f] transition-colors duration-150 focus-within:bg-[#1a1a1a]'>
