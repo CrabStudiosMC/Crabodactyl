@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Notifications;
 
 use Pterodactyl\Models\User;
@@ -33,13 +34,20 @@ class AccountCreated extends Notification implements ShouldQueue
     public function toMail(): MailMessage
     {
         $message = (new MailMessage())
+            ->view(['notifications::email', 'notifications::email-plain'], [
+                'heading' => 'Account created',
+                'preheader' => is_null($this->token) ? 'Your account has been created.' : 'Your account is ready. Set your password to get started.',
+                'details' => [
+                    'Username' => $this->user->username,
+                    'Email' => $this->user->email,
+                ],
+            ])
+            ->subject('Welcome to ' . config('app.name'))
             ->greeting('Hello ' . $this->user->name . '!')
-            ->line('You are receiving this email because an account has been created for you on ' . config('app.name') . '.')
-            ->line('Username: ' . $this->user->username)
-            ->line('Email: ' . $this->user->email);
+            ->line('An account has been created for you on ' . config('app.name') . '. Here are your account details.');
 
         if (!is_null($this->token)) {
-            return $message->action('Setup Your Account', url('/auth/password/reset/' . $this->token . '?email=' . urlencode($this->user->email)));
+            return $message->action('Set up your account', url('/auth/password/reset/' . $this->token . '?email=' . urlencode($this->user->email)));
         }
 
         return $message;

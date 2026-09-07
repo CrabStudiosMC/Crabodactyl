@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Notifications;
 
 use Pterodactyl\Models\User;
@@ -52,9 +53,14 @@ class ServerInstalled extends Notification implements ShouldQueue, ReceivesEvent
     public function toMail(): MailMessage
     {
         return (new MailMessage())
+            ->view(['notifications::email', 'notifications::email-plain'], [
+                'heading' => 'Your server is ready',
+                'preheader' => $this->server->name . ' has finished installing.',
+                'details' => ['Server name' => $this->server->name],
+            ])
+            ->subject($this->server->name . ' is ready')
             ->greeting('Hello ' . $this->user->username . '.')
-            ->line('Your server has finished installing and is now ready for you to use.')
-            ->line('Server Name: ' . $this->server->name)
-            ->action('Login and Begin Using', route('index'));
+            ->line('Your server has finished installing. Open the panel to get started.')
+            ->action('Open panel', route('index'));
     }
 }

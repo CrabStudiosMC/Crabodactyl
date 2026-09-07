@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Notifications;
 
 use Pterodactyl\Models\User;
@@ -20,8 +21,13 @@ class MailTested extends Notification
     public function toMail(): MailMessage
     {
         return (new MailMessage())
-            ->subject('Pyrodactyl Test Message')
+            ->view(['notifications::email', 'notifications::email-plain'], [
+                'heading' => 'Mail test successful',
+                'preheader' => 'Your panel sent this test email successfully.',
+            ])
+            ->subject(config('app.name') . ' mail test successful')
             ->greeting('Hello ' . $this->user->name . '!')
-            ->line('This is a test of the Pyrodactyl mail system. You\'re good to go!');
+            ->line('This test email was sent successfully from ' . config('app.name') . '.')
+            ->line('If you can read this, your mail settings are working.');
     }
 }

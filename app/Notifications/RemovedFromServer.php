@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Notifications;
 
 use Illuminate\Bus\Queueable;
@@ -35,10 +36,15 @@ class RemovedFromServer extends Notification implements ShouldQueue
     public function toMail(): MailMessage
     {
         return (new MailMessage())
+            ->view(['notifications::email', 'notifications::email-plain'], [
+                'heading' => 'Server access removed',
+                'preheader' => 'You no longer have subuser access to ' . $this->server->name . '.',
+                'details' => ['Server name' => $this->server->name],
+            ])
+            ->subject('Access removed: ' . $this->server->name)
             ->error()
             ->greeting('Hello ' . $this->server->user . '.')
-            ->line('You have been removed as a subuser for the following server.')
-            ->line('Server Name: ' . $this->server->name)
-            ->action('Visit Panel', route('index'));
+            ->line('Your subuser access to this server has been removed.')
+            ->action('Open panel', route('index'));
     }
 }

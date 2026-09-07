@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 return [
     /*
     |--------------------------------------------------------------------------
@@ -92,7 +93,7 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', env('MAIL_FROM', 'hello@example.com')),
-        'name' => env('MAIL_FROM_NAME', 'Pyrodactyl Panel'),
+        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Crabodactyl')),
     ],
 
     /*

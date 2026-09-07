@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Notifications;
 
 use Illuminate\Bus\Queueable;
@@ -35,9 +36,14 @@ class AddedToServer extends Notification implements ShouldQueue
     public function toMail(): MailMessage
     {
         return (new MailMessage())
+            ->view(['notifications::email', 'notifications::email-plain'], [
+                'heading' => 'Server access granted',
+                'preheader' => 'You now have access to ' . $this->server->name . '.',
+                'details' => ['Server name' => $this->server->name],
+            ])
+            ->subject('You now have access to ' . $this->server->name)
             ->greeting('Hello ' . $this->server->user . '!')
-            ->line('You have been added as a subuser for the following server, allowing you certain control over the server.')
-            ->line('Server Name: ' . $this->server->name)
-            ->action('Visit Server', url('/server/' . $this->server->uuidShort));
+            ->line('You have been added as a subuser for this server. Open it in the panel to see the controls available to you.')
+            ->action('Open server', url('/server/' . $this->server->uuidShort));
     }
 }
