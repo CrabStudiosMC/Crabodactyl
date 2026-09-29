@@ -1,5 +1,11 @@
 // Modified by Crabodactyl.
-import { ArrowDownToLine, ArrowUpRightFromSquare, ArrowsRotateRight, ChevronDown, CircleCheck } from '@gravity-ui/icons';
+import {
+    ArrowDownToLine,
+    ArrowUpRightFromSquare,
+    ArrowsRotateRight,
+    ChevronDown,
+    CircleCheck,
+} from '@gravity-ui/icons';
 import { useRef, useState } from 'react';
 
 import Spinner from '@/components/elements/Spinner';
@@ -47,7 +53,12 @@ export const ModCard = ({ mod }: ModCardProps) => {
     };
 
     const handleInstall = async (version?: ModrinthVersion) => {
-        const ok = await install(mod.id, mod.title, { version, confirmReplace, iconUrl: mod.icon_url });
+        const ok = await install(mod.id, mod.title, {
+            version,
+            confirmReplace,
+            iconUrl: mod.icon_url,
+            replaceFiles: installedState?.filenames ?? [],
+        });
         if (ok) await refresh();
     };
 
@@ -115,7 +126,14 @@ export const ModCard = ({ mod }: ModCardProps) => {
                 </div>
 
                 <div className='shrink-0 self-center inline-flex rounded-lg overflow-hidden border border-[#ffffff15]'>
-                    {update ? (
+                    {installedState?.pendingUpdate ? (
+                        <span
+                            title='This update will be applied at the next server start'
+                            className='inline-flex items-center px-3 py-1.5 text-sm font-medium text-amber-300 bg-[#ffffff08]'
+                        >
+                            Awaiting restart
+                        </span>
+                    ) : update ? (
                         <button
                             type='button'
                             onClick={() => void handleUpdate()}
@@ -145,7 +163,12 @@ export const ModCard = ({ mod }: ModCardProps) => {
                             {isInstalling ? (
                                 <Spinner size='small' />
                             ) : (
-                                <CircleCheck width={14} height={14} fill='currentColor' className='text-emerald-500/80' />
+                                <CircleCheck
+                                    width={14}
+                                    height={14}
+                                    fill='currentColor'
+                                    className='text-emerald-500/80'
+                                />
                             )}
                             {isInstalling ? 'Installing…' : 'Installed'}
                         </button>
@@ -204,7 +227,7 @@ export const ModCard = ({ mod }: ModCardProps) => {
                             </li>
                         ))}
                     </ul>
-                    <p className='text-sm text-zinc-300'>Delete them and install the new version?</p>
+                    <p className='text-sm text-zinc-300'>Install the selected version?</p>
                 </div>
             </Dialog.Confirm>
         </>

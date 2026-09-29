@@ -19,6 +19,7 @@ export interface InstalledRow {
     update: ModrinthVersion | null;
     /** True when the jar isn't backed by a known Modrinth project. */
     unmanaged: boolean;
+    pendingUpdate?: boolean;
 }
 
 interface Props {
@@ -53,7 +54,14 @@ const InstalledModRow = ({ row, updating, onUpdate }: Props) => {
             </span>
 
             <div className='shrink-0 flex items-center gap-2'>
-                {row.unmanaged ? (
+                {row.pendingUpdate ? (
+                    <span
+                        className='text-xs text-amber-300'
+                        title='This update will be applied at the next server start'
+                    >
+                        Awaiting restart
+                    </span>
+                ) : row.unmanaged ? (
                     <span className='text-zinc-500' title='Not tracked by Modrinth'>
                         <CircleQuestion width={15} height={15} fill='currentColor' />
                     </span>

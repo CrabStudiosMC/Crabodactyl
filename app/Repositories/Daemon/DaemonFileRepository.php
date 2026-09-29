@@ -320,6 +320,8 @@ class DaemonFileRepository extends DaemonRepository
                 sprintf('/api/servers/%s/files/pull', $this->server->uuid),
                 [
                     'json' => array_filter($attributes, fn($value) => !is_null($value)),
+                    // Foreground pulls wait for the entire download, like archive operations.
+                    'timeout' => ($params['foreground'] ?? false) ? 60 * 15 : config('pterodactyl.guzzle.timeout'),
                 ]
             );
         } catch (TransferException $exception) {

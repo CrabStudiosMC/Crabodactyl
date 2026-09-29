@@ -3,21 +3,14 @@ import { toast } from 'sonner';
 
 import Spinner from '@/components/elements/Spinner';
 
-import http, { httpErrorToHuman } from '@/api/http';
-import deleteFiles from '@/api/server/files/deleteFiles';
-import loadDirectory from '@/api/server/files/loadDirectory';
+import { httpErrorToHuman } from '@/api/http';
 
 import { ServerContext } from '@/state/server';
 
 import { useGlobalStateContext } from './config';
 import { getAvailableLoaders, getLoaderType } from './eggfeatures';
-import { readManifest, upsertEntry, writeManifest } from './pluginManifest';
-
-const filenameStem = (name: string): string => {
-    const base = name.replace(/\.jar$/i, '');
-    const match = base.match(/^(.+?)[-_]?\d/);
-    return (match ? match[1] : base).toLowerCase().replace(/[-_]+$/, '');
-};
+import { readReconciledManifest, upsertEntry, writeManifest } from './pluginManifest';
+import { installModFile } from './pluginUpdates';
 
 interface ModrinthFile {
     url: string;
@@ -88,7 +81,7 @@ export const useInstallMod = () => {
                 autoReplace?: boolean;
                 silent?: boolean;
                 /**
-                 * Explicit list of existing filenames to remove before pulling
+                 * Explicit list of existing filenames being replaced
                  * (used by updates, which know the old files by Modrinth project
                  * id — reliable even when the filename scheme changes between
                  * versions). When omitted, falls back to a filename-stem guess.
@@ -142,68 +135,25 @@ export const useInstallMod = () => {
 
                 const directory = loaderType === 'plugin' ? '/plugins' : '/mods';
 
-                // Determine which existing jars to remove so we don't end up with
-                // two versions of the same mod side-by-side. Updates pass an
-                // explicit replaceFiles list (resolved by Modrinth project id,
-                // reliable across filename changes); fresh installs fall back to a
-                // filename-stem heuristic.
-                let conflicts: string[] = [];
-                try {
-                    const existing = await loadDirectory(uuid, directory);
-                    const existingJars = existing.filter((f) => f.isFile && f.name.toLowerCase().endsWith('.jar'));
-                    if (opts?.replaceFiles && opts.replaceFiles.length > 0) {
-                        const existingNames = new Set(existingJars.map((f) => f.name));
-                        conflicts = opts.replaceFiles.filter((n) => n !== file.filename && existingNames.has(n));
-                    } else {
-                        const newStem = filenameStem(file.filename);
-                        conflicts = existingJars
-                            .filter((f) => f.name !== file.filename && filenameStem(f.name) === newStem)
-                            .map((f) => f.name);
-                    }
-                } catch {
-                    // If listing fails (e.g., directory doesn't exist), just proceed.
-                }
-
-                if (conflicts.length > 0) {
-                    if (opts?.autoReplace) {
-                        // Caller explicitly intends to replace (e.g. an update).
-                        await deleteFiles(uuid, directory, conflicts);
-                    } else if (opts?.confirmReplace) {
-                        if (toastId !== undefined) toast.dismiss(toastId);
-                        const ok = await opts.confirmReplace(conflicts);
-                        if (!ok) {
-                            setInstalling((m) => {
-                                const next = { ...m };
-                                delete next[modId];
-                                return next;
-                            });
-                            return false;
-                        }
-                        // Re-emit the loading toast for the install proper.
-                        if (toastId !== undefined) {
-                            toast.loading(
-                                <span className='flex items-center gap-2'>
-                                    <Spinner size='small' />
-                                    <span>Installing {modTitle}…</span>
-                                </span>,
-                                { id: toastId, icon: <span aria-hidden /> },
-                            );
-                        }
-                        await deleteFiles(uuid, directory, conflicts);
-                    } else {
-                        // No confirmation handler — abort to avoid silent dup install.
-                        throw new Error(
-                            `An older version of this mod may already be installed (${conflicts.join(', ')}). Open the version picker to replace.`,
-                        );
-                    }
-                }
-
-                await http.post(`/api/client/servers/elytra/${uuid}/files/pull`, {
-                    url: file.url,
+                const target = await installModFile({
+                    uuid,
                     directory,
-                    filename: file.filename,
-                    foreground: false,
+                    eggFeatures,
+                    file,
+                    replaceFiles: opts?.replaceFiles,
+                    autoReplace: opts?.autoReplace,
+                    confirmReplace: opts?.confirmReplace
+                        ? async (conflicts) => {
+                              if (toastId !== undefined) toast.dismiss(toastId);
+                              const confirmed = await opts.confirmReplace!(conflicts);
+                              if (confirmed && toastId !== undefined) {
+                                  toast.loading(`Installing ${modTitle}…`, { id: toastId });
+                              }
+                              return confirmed;
+                          }
+                        : undefined,
                 });
+                if (!target) return false;
 
                 // Record the install in the manifest. The Modrinth file already
                 // carries its sha1, so no hashing is needed here. size/mtime are
@@ -221,12 +171,13 @@ export const useInstallMod = () => {
                             picked.game_versions[0] ??
                             null;
 
-                        const manifest = await readManifest(uuid);
+                        const manifest = await readReconciledManifest(uuid);
                         const next = upsertEntry(manifest, {
                             projectId: modId,
                             versionId: picked.id,
-                            filename: file.filename,
-                            directory,
+                            filename: target.filename,
+                            directory: target.directory,
+                            pendingUpdate: target.pendingUpdate,
                             sha1,
                             size: file.size ?? null,
                             mtime: null,
@@ -243,10 +194,13 @@ export const useInstallMod = () => {
                 }
 
                 if (!silent) {
-                    const replacedNote = conflicts.length > 0 ? ` (replaced ${conflicts.length})` : '';
-                    toast.success(`Installed ${modTitle} ${picked.version_number} to ${directory}${replacedNote}`, {
-                        id: toastId,
-                    });
+                    const replacedNote = target.replaced > 0 ? ` (replaced ${target.replaced})` : '';
+                    toast.success(
+                        target.pendingUpdate
+                            ? `Queued ${modTitle} ${picked.version_number}. Restart the server to apply the update.`
+                            : `Installed ${modTitle} ${picked.version_number} to ${target.directory}${replacedNote}`,
+                        { id: toastId },
+                    );
                 }
                 return true;
             } catch (error: any) {
@@ -265,7 +219,7 @@ export const useInstallMod = () => {
                 });
             }
         },
-        [uuid, autoLoaders, autoVersion, loaderType, selectedLoaders, selectedVersions, installing],
+        [uuid, eggFeatures, autoLoaders, autoVersion, loaderType, selectedLoaders, selectedVersions, installing],
     );
 
     return { install, installing, autoVersion, autoLoaders, loaderType };

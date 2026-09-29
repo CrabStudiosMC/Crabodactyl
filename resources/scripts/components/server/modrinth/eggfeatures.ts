@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 export interface LoaderMatch {
     type: 'mod' | 'plugin';
     loader: string;
@@ -7,7 +8,18 @@ export interface LoaderMatch {
 
 export const parseEggFeatures = (features: string[]): LoaderMatch[] => {
     const matches: LoaderMatch[] = [];
-    const allLoaders = ['forge', 'fabric', 'neoforge', 'quilt', 'paper', 'purpur', 'spigot', 'bukkit', 'pufferfish'];
+    const allLoaders = [
+        'forge',
+        'fabric',
+        'neoforge',
+        'quilt',
+        'paper',
+        'purpur',
+        'folia',
+        'spigot',
+        'bukkit',
+        'pufferfish',
+    ];
 
     features.forEach((feature) => {
         const normalized = feature.toLowerCase().trim();

@@ -3,7 +3,7 @@ import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, 
 import { ServerContext } from '@/state/server';
 
 import { ModrinthService } from './config';
-import { readManifest } from './pluginManifest';
+import { readReconciledManifest } from './pluginManifest';
 import { ModrinthVersion, useInstallMod } from './useInstallMod';
 
 /**
@@ -24,6 +24,8 @@ export interface InstalledProject {
     filenames: string[];
     /** Newer version to offer, when the update check found one. */
     update: ModrinthVersion | null;
+    /** A staged update is waiting for the next server start. */
+    pendingUpdate: boolean;
 }
 
 interface InstalledStateContextType {
@@ -50,15 +52,21 @@ export const InstalledStateProvider = ({ children }: { children: ReactNode }) =>
 
     const refresh = useCallback(async () => {
         try {
-            const manifest = await readManifest(uuid);
+            const manifest = await readReconciledManifest(uuid);
 
             const byProject: Record<string, InstalledProject> = {};
             const shaToEntry: Record<string, { projectId: string; versionId: string }> = {};
             for (const entry of manifest.mods) {
                 if (!entry.projectId) continue;
-                const project = (byProject[entry.projectId] ??= { versionIds: [], filenames: [], update: null });
+                const project = (byProject[entry.projectId] ??= {
+                    versionIds: [],
+                    filenames: [],
+                    update: null,
+                    pendingUpdate: false,
+                });
                 project.versionIds.push(entry.versionId);
-                project.filenames.push(entry.filename);
+                if (!project.filenames.includes(entry.filename)) project.filenames.push(entry.filename);
+                project.pendingUpdate ||= !!entry.pendingUpdate;
                 if (entry.sha1) {
                     shaToEntry[entry.sha1] = { projectId: entry.projectId, versionId: entry.versionId };
                 }
@@ -76,7 +84,7 @@ export const InstalledStateProvider = ({ children }: { children: ReactNode }) =>
                         if (!ref) continue;
                         const project = byProject[ref.projectId];
                         // Only an update if the latest version isn't already on disk.
-                        if (project && !project.versionIds.includes(latest.id)) {
+                        if (project && !project.pendingUpdate && !project.versionIds.includes(latest.id)) {
                             project.update = latest;
                         }
                     }

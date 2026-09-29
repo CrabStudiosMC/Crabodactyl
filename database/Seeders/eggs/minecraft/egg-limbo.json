@@ -11,8 +11,7 @@
     "features": [
         "eula",
         "java_version",
-        "pid_limit",
-        "plugin/paper"
+        "pid_limit"
     ],
     "docker_images": {
         "Java 25": "ghcr.io/pyrodactyl-oss/images:java_25",

@@ -1,4 +1,8 @@
+import { isAxiosError } from 'axios';
+
 import getFileContents from '@/api/server/files/getFileContents';
+import hashFiles from '@/api/server/files/hashFiles';
+import loadDirectory from '@/api/server/files/loadDirectory';
 import saveFileContents from '@/api/server/files/saveFileContents';
 
 /**
@@ -27,6 +31,8 @@ export interface ManifestEntry {
     name: string | null;
     iconUrl: string | null;
     installedAt: string;
+    /** An update staged for Paper to apply at the next server start. */
+    pendingUpdate?: boolean;
 }
 
 export interface PluginManifest {
@@ -57,9 +63,10 @@ export const readManifest = async (uuid: string): Promise<PluginManifest> => {
     let raw: string;
     try {
         raw = await getFileContents(uuid, MANIFEST_PATH);
-    } catch {
-        // Missing file (404) or any other read failure -> treat as empty.
-        return emptyManifest();
+    } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 404) return emptyManifest();
+        // Do not let a temporary read failure overwrite tracked updates.
+        throw error;
     }
 
     try {
@@ -86,9 +93,7 @@ export const writeManifest = async (uuid: string, manifest: PluginManifest): Pro
  * Returns a NEW manifest object (does not mutate the input).
  */
 export const upsertEntry = (manifest: PluginManifest, entry: ManifestEntry): PluginManifest => {
-    const mods = manifest.mods.filter(
-        (m) => !(m.directory === entry.directory && m.filename === entry.filename),
-    );
+    const mods = manifest.mods.filter((m) => !(m.directory === entry.directory && m.filename === entry.filename));
     mods.push(entry);
     return { version: 1, mods };
 };
@@ -101,3 +106,74 @@ export const removeEntry = (manifest: PluginManifest, directory: string, filenam
     version: 1,
     mods: manifest.mods.filter((m) => !(m.directory === directory && m.filename === filename)),
 });
+
+/**
+ * Paper consumes staged updates during startup. A missing staged file alone
+ * cannot confirm an update: it may also have been removed by hand.
+ */
+export const reconcilePendingUpdates = async (uuid: string, manifest: PluginManifest): Promise<PluginManifest> => {
+    const pending = manifest.mods.filter((entry) => entry.pendingUpdate);
+    if (pending.length === 0) return manifest;
+
+    const directories = [...new Set(pending.map((entry) => entry.directory))];
+    const listed = await Promise.all(
+        directories.map(async (directory) => {
+            try {
+                const files = await loadDirectory(uuid, directory);
+                return [directory, new Set(files.filter((file) => file.isFile).map((file) => file.name))] as const;
+            } catch (error) {
+                // Only an explicit missing directory means the staged files are gone.
+                return [
+                    directory,
+                    isAxiosError(error) && error.response?.status === 404 ? new Set<string>() : null,
+                ] as const;
+            }
+        }),
+    );
+    const filesByDirectory = new Map(listed);
+    const missing = pending.filter((entry) => {
+        const files = filesByDirectory.get(entry.directory);
+        return files !== null && files !== undefined && !files.has(entry.filename);
+    });
+    if (missing.length === 0) return manifest;
+
+    try {
+        const { hashes } = await hashFiles(
+            uuid,
+            missing.map((entry) => `/plugins/${entry.filename}`),
+        );
+        let reconciled = manifest;
+        for (const entry of missing) {
+            const activeHash = hashes[`/plugins/${entry.filename}`];
+            // An unreadable active file is inconclusive; retry on the next refresh.
+            if (!activeHash) continue;
+            reconciled = removeEntry(reconciled, entry.directory, entry.filename);
+            if (activeHash === entry.sha1) {
+                reconciled = upsertEntry(reconciled, {
+                    ...entry,
+                    directory: '/plugins',
+                    pendingUpdate: undefined,
+                    size: null,
+                    mtime: null,
+                });
+            }
+        }
+        return reconciled;
+    } catch {
+        return manifest;
+    }
+};
+
+/** Refreshes queued update state without scanning or identifying every plugin. */
+export const readReconciledManifest = async (uuid: string): Promise<PluginManifest> => {
+    const manifest = await readManifest(uuid);
+    const reconciled = await reconcilePendingUpdates(uuid, manifest);
+    if (reconciled !== manifest) {
+        try {
+            await writeManifest(uuid, reconciled);
+        } catch (error) {
+            console.error('Failed to write plugin manifest:', error);
+        }
+    }
+    return reconciled;
+};

@@ -1,4 +1,5 @@
 import { Box } from '@gravity-ui/icons';
+import { isAxiosError } from 'axios';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -15,7 +16,14 @@ import { ServerContext } from '@/state/server';
 import InstalledModRow, { InstalledRow } from './InstalledModRow';
 import { ModrinthService } from './config';
 import { getAvailableLoaders, getLoaderType } from './eggfeatures';
-import { ManifestEntry, PluginManifest, readManifest, removeEntry, upsertEntry, writeManifest } from './pluginManifest';
+import {
+    ManifestEntry,
+    PluginManifest,
+    readManifest,
+    reconcilePendingUpdates,
+    upsertEntry,
+    writeManifest,
+} from './pluginManifest';
 import { useInstallMod } from './useInstallMod';
 
 interface DiskJar {
@@ -26,12 +34,13 @@ interface DiskJar {
     mtime: string;
 }
 
-/** Lists a single directory, swallowing 404/missing-dir errors. */
+/** A failed listing must not erase tracked entries from the manifest. */
 const listJars = async (uuid: string, directory: string): Promise<FileObject[]> => {
     try {
         return await loadDirectory(uuid, directory);
-    } catch {
-        return [];
+    } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 404) return [];
+        throw error;
     }
 };
 
@@ -53,9 +62,19 @@ const InstalledList = () => {
         setLoading(true);
         setError(null);
         try {
-            // 1. Determine which directories to scan from the egg loader type.
-            const directories =
-                loaderType === 'plugin' ? ['/plugins'] : loaderType === 'mod' ? ['/mods'] : ['/plugins', '/mods'];
+            const manifest = await reconcilePendingUpdates(uuid, await readManifest(uuid));
+
+            // 1. Include tracked staging directories, including custom Paper paths.
+            const directories = [
+                ...new Set([
+                    ...(loaderType === 'plugin'
+                        ? ['/plugins']
+                        : loaderType === 'mod'
+                          ? ['/mods']
+                          : ['/plugins', '/mods']),
+                    ...manifest.mods.filter((entry) => entry.pendingUpdate).map((entry) => entry.directory),
+                ]),
+            ];
 
             // List each directory and keep only *.jar files.
             const diskJars: DiskJar[] = [];
@@ -74,8 +93,7 @@ const InstalledList = () => {
                 }
             }
 
-            // 2. Read the manifest.
-            const manifest = await readManifest(uuid);
+            // 2. Index the reconciled manifest.
             const entryByPath = new Map<string, ManifestEntry>();
             for (const m of manifest.mods) {
                 entryByPath.set(`${m.directory}/${m.filename}`, m);
@@ -133,14 +151,12 @@ const InstalledList = () => {
             let nextManifest: PluginManifest = { version: 1, mods: [] };
             // Keep entries that still exist on disk; we re-derive them below.
             for (const m of manifest.mods) {
-                if (diskPaths.has(`${m.directory}/${m.filename}`)) {
+                if (
+                    m.pendingUpdate ||
+                    !directories.includes(m.directory) ||
+                    diskPaths.has(`${m.directory}/${m.filename}`)
+                ) {
                     nextManifest = upsertEntry(nextManifest, m);
-                }
-            }
-            // Drop stale entries (file gone).
-            for (const m of manifest.mods) {
-                if (!diskPaths.has(`${m.directory}/${m.filename}`)) {
-                    nextManifest = removeEntry(nextManifest, m.directory, m.filename);
                 }
             }
 
@@ -180,6 +196,7 @@ const InstalledList = () => {
                         name,
                         iconUrl,
                         installedAt: cached?.installedAt ?? new Date().toISOString(),
+                        pendingUpdate: cached?.pendingUpdate,
                     });
 
                     builtRows.push({
@@ -192,6 +209,7 @@ const InstalledList = () => {
                         currentVersionNumber: version.version_number,
                         update: null,
                         unmanaged: false,
+                        pendingUpdate: cached?.pendingUpdate,
                     });
                 } else {
                     // Unidentified jar (no Modrinth match) -> unmanaged. We still
@@ -215,6 +233,7 @@ const InstalledList = () => {
                         currentVersionNumber: null,
                         update: null,
                         unmanaged: true,
+                        pendingUpdate: cached?.pendingUpdate,
                     });
                 }
             }
@@ -229,11 +248,20 @@ const InstalledList = () => {
             // 7. Update check: one /version_files/update call for all known sha1s.
             const serverLoaders = autoLoaders.length > 0 ? autoLoaders : [];
             const serverGameVersions = autoVersion ? [autoVersion] : [];
+            const queuedProjects = new Set(
+                nextManifest.mods.filter((entry) => entry.pendingUpdate).map((entry) => entry.projectId),
+            );
             if (allSha1s.length > 0 && serverLoaders.length > 0 && serverGameVersions.length > 0) {
                 try {
                     const updates = await ModrinthService.checkUpdates(allSha1s, serverLoaders, serverGameVersions);
                     for (const row of builtRows) {
-                        if (row.unmanaged) continue;
+                        if (
+                            row.unmanaged ||
+                            row.pendingUpdate ||
+                            (row.projectId && queuedProjects.has(row.projectId))
+                        ) {
+                            continue;
+                        }
                         const sha1 = knownSha1[row.path];
                         if (!sha1) continue;
                         const latest = updates[sha1];
@@ -248,7 +276,15 @@ const InstalledList = () => {
                 }
             }
 
-            setRows(builtRows);
+            const stagedProjects = new Set(builtRows.filter((row) => row.pendingUpdate).map((row) => row.projectId));
+            setRows(
+                builtRows
+                    .filter((row) => row.pendingUpdate || !row.projectId || !stagedProjects.has(row.projectId))
+                    .map((row) => ({
+                        ...row,
+                        pendingUpdate: row.pendingUpdate || (!!row.projectId && queuedProjects.has(row.projectId)),
+                    })),
+            );
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load installed plugins');
         } finally {
@@ -272,7 +308,7 @@ const InstalledList = () => {
 
     const handleUpdate = useCallback(
         async (row: InstalledRow) => {
-            if (!row.update || !row.projectId) return;
+            if (!row.update || !row.projectId || row.pendingUpdate) return;
             await install(row.projectId, row.name, {
                 version: row.update,
                 iconUrl: row.iconUrl,
@@ -284,7 +320,7 @@ const InstalledList = () => {
         [install, refresh, projectFilenames],
     );
 
-    const updatable = useMemo(() => rows.filter((r) => r.update !== null && r.projectId), [rows]);
+    const updatable = useMemo(() => rows.filter((r) => r.update !== null && r.projectId && !r.pendingUpdate), [rows]);
 
     const handleUpdateAll = useCallback(async () => {
         if (updatable.length === 0) return;
@@ -318,9 +354,15 @@ const InstalledList = () => {
             }
             await refresh();
             if (failed === 0) {
-                toast.success(`Updated ${succeeded} ${succeeded === 1 ? 'mod' : 'mods'}`, { id: toastId });
+                toast.success(
+                    `Updated ${succeeded} ${succeeded === 1 ? 'mod' : 'mods'}. Restart the server to apply updates.`,
+                    { id: toastId },
+                );
             } else {
-                toast.error(`Updated ${succeeded}, ${failed} failed`, { id: toastId });
+                toast.error(
+                    `Updated ${succeeded}, ${failed} failed.${succeeded > 0 ? ' Restart the server to apply updates.' : ''}`,
+                    { id: toastId },
+                );
             }
         } finally {
             setBulkUpdating(false);
