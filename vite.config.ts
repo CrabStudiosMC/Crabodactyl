@@ -126,6 +126,7 @@ export default defineConfig({
                     if (pkg === 'formik' || pkg === 'yup') return 'vendor-forms';
                     if (pkg === 'qrcode.react') return 'vendor-account-security';
                     if (pkg === 'cronstrue') return 'vendor-schedules';
+                    if (pkg === 'prettier') return 'vendor-prettier';
                     if (pkg === 'yaml' || pkg === 'smol-toml') return 'vendor-file-formats';
                     if (pkg.startsWith('d3-') || pkg === 'internmap') return 'vendor-dither';
 

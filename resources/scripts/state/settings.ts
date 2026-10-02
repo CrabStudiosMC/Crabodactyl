@@ -1,9 +1,11 @@
+// Modified by Crabodactyl.
 import { Action, action } from 'easy-peasy';
 
 export interface SiteSettings {
     name: string;
     locale: string;
     timezone: string;
+    maxFileEditorSize?: number;
 }
 
 export interface SettingsStore {

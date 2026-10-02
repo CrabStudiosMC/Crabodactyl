@@ -1,7 +1,7 @@
 // Modified by Crabodactyl.
-import { encodePathSegments } from '@/helpers';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { NavLink, useParams } from 'react-router-dom';
+import { encodePathSegments, getEditorFilename } from '@/helpers';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 
 import { ServerContext } from '@/state/server';
 
@@ -9,25 +9,16 @@ interface Props {
     renderLeft?: JSX.Element;
     withinFileEditor?: boolean;
     isNewFile?: boolean;
+    filename?: string;
 }
 
-const FileManagerBreadcrumbs = ({ renderLeft, withinFileEditor, isNewFile }: Props) => {
+const FileManagerBreadcrumbs = ({ renderLeft, withinFileEditor, isNewFile, filename }: Props) => {
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
     const directory = ServerContext.useStoreState((state) => state.files.directory);
 
-    const params = useParams<'*'>();
-
-    const [file, setFile] = useState<string>();
-
-    useEffect(() => {
-        if (!withinFileEditor || isNewFile) {
-            return;
-        }
-
-        if (withinFileEditor && params['*'] !== undefined && !isNewFile) {
-            setFile(decodeURIComponent(params['*']).split('/').pop());
-        }
-    }, [withinFileEditor, isNewFile]);
+    const { pathname } = useLocation();
+    const file =
+        withinFileEditor && !isNewFile ? (filename ?? getEditorFilename(pathname)).split('/').pop() : undefined;
 
     const breadcrumbs = (): { name: string; path?: string }[] => {
         if (directory === '.') {

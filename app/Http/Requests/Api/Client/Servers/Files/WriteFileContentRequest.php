@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Files;
 
 use Pterodactyl\Models\Permission;
@@ -15,7 +16,27 @@ class WriteFileContentRequest extends ClientApiRequest implements ClientPermissi
      */
     public function permission(): string
     {
-        return Permission::ACTION_FILE_CREATE;
+        return $this->writeMode() === 'update' ? Permission::ACTION_FILE_UPDATE : Permission::ACTION_FILE_CREATE;
+    }
+
+    public function writeMode(): mixed
+    {
+        return $this->query('mode', 'upsert');
+    }
+
+    public function authorize(): bool
+    {
+        if (!in_array($this->writeMode(), ['create', 'update', 'upsert'], true) || !parent::authorize()) {
+            return false;
+        }
+
+        return $this->writeMode() !== 'upsert'
+            || $this->user()->can(Permission::ACTION_FILE_UPDATE, $this->route()->parameter('server'));
+    }
+
+    public function validationData(): array
+    {
+        return ['file' => $this->query('file'), 'mode' => $this->writeMode()];
     }
 
     /**
@@ -27,6 +48,7 @@ class WriteFileContentRequest extends ClientApiRequest implements ClientPermissi
     {
         return [
             'file' => 'required|string',
+            'mode' => 'required|string|in:create,update,upsert',
         ];
     }
 }

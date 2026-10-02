@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { encodePathSegments } from '@/helpers';
+import { encodePathSegments, joinServerPath } from '@/helpers';
 import {
     Cube,
     CurlyBrackets,
@@ -14,7 +14,6 @@ import {
     Video,
 } from '@gravity-ui/icons';
 import { differenceInHours, format, formatDistanceToNow } from 'date-fns';
-import { join } from 'pathe';
 import * as React from 'react';
 import { ReactNode, SVGProps, memo, useCallback, useRef, useState } from 'react';
 import isEqual from 'react-fast-compare';
@@ -187,7 +186,7 @@ function Clickable({ file, onPreview, children }: { file: FileObject; onPreview?
             return (
                 <NavLink
                     className={styles.details}
-                    to={`/server/${id}/files/edit${encodePathSegments(join(directory, file.name))}`}
+                    to={`/server/${id}/files/edit${encodePathSegments(joinServerPath(directory, file.name))}`}
                 >
                     {children}
                 </NavLink>
@@ -204,7 +203,7 @@ function Clickable({ file, onPreview, children }: { file: FileObject; onPreview?
     return (
         <NavLink
             className={styles.details}
-            to={`/server/${id}/files#${encodePathSegments(join(directory, file.name))}`}
+            to={`/server/${id}/files#${encodePathSegments(joinServerPath(directory, file.name))}`}
         >
             {children}
         </NavLink>
@@ -251,7 +250,7 @@ const FileObjectRow = ({
         if (file.isFile) return;
         if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
         prefetchTimerRef.current = setTimeout(() => {
-            prefetchDirectory(uuid, join(directory, file.name));
+            prefetchDirectory(uuid, joinServerPath(directory, file.name));
         }, 100);
     };
 

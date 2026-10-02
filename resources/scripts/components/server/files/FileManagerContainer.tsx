@@ -1,11 +1,10 @@
 // Modified by Crabodactyl.
-import { hashToPath } from '@/helpers';
+import { hashToPath, joinServerPath } from '@/helpers';
 import { ChevronDown, ChevronUp, FolderOpenFill, LayoutColumns3 } from '@gravity-ui/icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import debounce from 'debounce';
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { join } from 'pathe';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -122,7 +121,7 @@ const FileManagerContainer = () => {
     useEffect(() => {
         clearFlashes('files');
         setSelectedFiles([]);
-        setDirectory(hashToPath(hash));
+        setDirectory(joinServerPath('/', hashToPath(hash)));
     }, [hash]);
 
     useEffect(() => {
@@ -168,7 +167,7 @@ const FileManagerContainer = () => {
             if (shortcutBusyRef.current) return;
             shortcutBusyRef.current = true;
             try {
-                await Promise.all(names.map((name) => copyFile(uuid, join(directory, name))));
+                await Promise.all(names.map((name) => copyFile(uuid, joinServerPath(directory, name))));
                 await mutate();
                 toast.success(`Duplicated ${names.length} file${names.length === 1 ? '' : 's'}`);
             } catch (error) {
@@ -210,7 +209,10 @@ const FileManagerContainer = () => {
                 await renameFiles(
                     uuid,
                     '/',
-                    names.map((name) => ({ from: join(fromDirectory, name), to: join(directory, name) })),
+                    names.map((name) => ({
+                        from: joinServerPath(fromDirectory, name),
+                        to: joinServerPath(directory, name),
+                    })),
                 );
                 clipboardRef.current = null;
                 await mutate();

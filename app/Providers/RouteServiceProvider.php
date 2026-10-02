@@ -16,7 +16,7 @@ use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvi
 
 class RouteServiceProvider extends ServiceProvider
 {
-    protected const FILE_PATH_REGEX = '/^\/api\/client\/servers\/([a-z0-9-]{36})\/files(\/?$|\/(.)*$)/i';
+    protected const FILE_PATH_REGEX = '/^\/api\/client\/servers\/(?:elytra\/)?([a-z0-9-]{36})\/files(\/?$|\/(.)*$)/i';
 
     /**
      * Define your route model bindings, pattern filters, etc.

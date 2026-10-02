@@ -51,18 +51,18 @@ class DaemonFileRepository extends DaemonRepository
     }
 
     /**
-     * Save new contents to a given file. This works for both creating and updating
-     * a file.
+     * Save file contents using an explicit create, update or upsert operation.
      *
      * @throws DaemonConnectionException
      */
-    public function putContent(string $path, string $content): ResponseInterface
+    public function putContent(string $path, string $content, string $mode = 'upsert'): ResponseInterface
     {
         Assert::isInstanceOf($this->server, Server::class);
+        Assert::oneOf($mode, ['create', 'update', 'upsert']);
 
         try {
             return $this->getHttpClient()->post(
-                sprintf('/api/servers/%s/files/write', $this->server->uuid),
+                sprintf('/api/servers/%s/files/write/%s', $this->server->uuid, $mode),
                 [
                     'query' => ['file' => $path],
                     'body' => $content,

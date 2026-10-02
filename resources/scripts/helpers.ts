@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 export const randomInt = (low: number, high: number) => Math.floor(Math.random() * (high - low) + low);
 
 export const cleanDirectoryPath = (path: string) => path.replace(/(\/(\/*))|(^$)/g, '/');
@@ -42,6 +43,56 @@ export function encodePathSegments(path: string): string {
         .split('/')
         .map((s) => encodeURIComponent(s))
         .join('/');
+}
+
+/** Read the encoded URL directly: router parameters have already been decoded. */
+export function getEditorFilename(pathname: string): string {
+    const path = /^\/server\/[^/]+\/files\/(?:edit|new)(?:\/(.*))?$/.exec(pathname)?.[1] ?? '';
+    return path
+        .split('/')
+        .map((segment) => {
+            try {
+                return decodeURIComponent(segment);
+            } catch {
+                return segment;
+            }
+        })
+        .join('/');
+}
+
+/** Server paths use POSIX separators; a backslash is part of a filename. */
+export function joinServerPath(...paths: string[]): string {
+    const path = paths.filter(Boolean).join('/');
+    const absolute = path.startsWith('/');
+    const segments: string[] = [];
+    for (const segment of path.split('/')) {
+        if (segment === '' || segment === '.') continue;
+        if (segment === '..' && segments.length > 0 && segments[segments.length - 1] !== '..') {
+            segments.pop();
+        } else if (segment !== '..' || !absolute) {
+            segments.push(segment);
+        }
+    }
+    const result = `${absolute ? '/' : ''}${segments.join('/')}` || '.';
+    return path.endsWith('/') && result !== '/' ? `${result}/` : result;
+}
+
+export function dirnameServerPath(path: string): string {
+    const absolute = path.startsWith('/');
+    let end = -1;
+    let trailingSlash = true;
+    for (let i = path.length - 1; i > 0; i--) {
+        if (path[i] === '/') {
+            if (!trailingSlash) {
+                end = i;
+                break;
+            }
+        } else {
+            trailingSlash = false;
+        }
+    }
+    if (end < 0) return absolute ? '/' : '.';
+    return absolute && end === 1 ? '//' : path.slice(0, end);
 }
 
 export function hashToPath(hash: string): string {

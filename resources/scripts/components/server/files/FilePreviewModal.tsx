@@ -1,7 +1,7 @@
+import { joinServerPath } from '@/helpers';
 import { ArrowDownToLine, ArrowUpRightFromSquare, Xmark } from '@gravity-ui/icons';
 import { Dialog as HDialog } from '@headlessui/react';
 import { AnimatePresence, type Variants, motion } from 'motion/react';
-import { join } from 'pathe';
 import { useEffect, useState } from 'react';
 
 import Spinner from '@/components/elements/Spinner';
@@ -48,7 +48,7 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
         setError(null);
         setZoomed(false);
 
-        getFileDownloadUrl(uuid, join(directory, file.name))
+        getFileDownloadUrl(uuid, joinServerPath(directory, file.name))
             .then((resolved) => {
                 if (active) setUrl(resolved);
             })
@@ -65,7 +65,7 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
         const tab = window.open('about:blank', '_blank');
 
         try {
-            const freshUrl = await getFileDownloadUrl(uuid, join(directory, file.name));
+            const freshUrl = await getFileDownloadUrl(uuid, joinServerPath(directory, file.name));
             if (tab) {
                 tab.opener = null;
                 tab.location.href = asInlineUrl(freshUrl);
@@ -77,7 +77,7 @@ const FilePreviewModal = ({ file, type, visible, onDismissed }: Props) => {
 
     const downloadFile = async () => {
         try {
-            const freshUrl = await getFileDownloadUrl(uuid, join(directory, file.name));
+            const freshUrl = await getFileDownloadUrl(uuid, joinServerPath(directory, file.name));
             const anchor = document.createElement('a');
             anchor.href = freshUrl;
             anchor.download = file.name;

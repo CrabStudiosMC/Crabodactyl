@@ -1,5 +1,6 @@
+// Modified by Crabodactyl.
+import { joinServerPath } from '@/helpers';
 import { Form, Formik, FormikHelpers } from 'formik';
-import { join } from 'pathe';
 
 import ActionButton from '@/components/elements/ActionButton';
 import Code from '@/components/elements/Code';
@@ -42,7 +43,7 @@ const RenameFileModal = ({ files, useMoveTerminology, ...props }: OwnProps) => {
 
         let data;
         if (useMoveTerminology && files.length > 1) {
-            data = files.map((f) => ({ from: f, to: join(name, f) }));
+            data = files.map((f) => ({ from: f, to: joinServerPath(name, f) }));
         } else {
             data = files.map((f) => ({ from: f, to: name }));
         }
@@ -76,7 +77,7 @@ const RenameFileModal = ({ files, useMoveTerminology, ...props }: OwnProps) => {
                                     <Code>
                                         /root/
                                         <span className={`text-blue-200`}>
-                                            {join(directory, values.name).replace(/^(\.\.\/|\/)+/, '')}
+                                            {joinServerPath(directory, values.name).replace(/^(\.\.\/|\/)+/, '')}
                                         </span>
                                     </Code>
                                 </p>

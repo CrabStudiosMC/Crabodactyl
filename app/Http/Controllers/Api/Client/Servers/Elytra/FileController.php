@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Services\Nodes\NodeJWTService;
 use Pterodactyl\Repositories\Daemon\DaemonFileRepository;
+use Pterodactyl\Exceptions\Http\Server\FileTypeNotEditableException;
 use Pterodactyl\Transformers\Api\Client\FileObjectTransformer;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\CopyFileRequest;
@@ -65,6 +66,10 @@ class FileController extends ClientApiController
             config('pterodactyl.files.max_edit_size')
         );
 
+        if (!mb_check_encoding($response, 'UTF-8') || str_contains($response, "\0")) {
+            throw new FileTypeNotEditableException('The file editor only supports UTF-8 text. Download this file to preserve its contents, or convert a copy to UTF-8 before editing.');
+        }
+
         Activity::event('server:file.read')->property('file', $request->get('file'))->log();
 
         return new Response($response, Response::HTTP_OK, ['Content-Type' => 'text/plain']);
@@ -109,7 +114,9 @@ class FileController extends ClientApiController
      */
     public function write(WriteFileContentRequest $request, Server $server): JsonResponse
     {
-        $this->fileRepository->setServer($server)->putContent($request->get('file'), $request->getContent());
+        $this->fileRepository->setServer($server)->putContent(
+            $request->query('file'), $request->getContent(), $request->writeMode()
+        );
 
         Activity::event('server:file.write')->property('file', $request->get('file'))->log();
 

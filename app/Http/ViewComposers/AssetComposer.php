@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\ViewComposers;
 
 use Illuminate\View\View;
@@ -28,6 +29,7 @@ class AssetComposer
       'name' => config('app.name') ?? 'Pyrodactyl',
       'locale' => config('app.locale') ?? 'en',
       'timezone' => config('app.timezone') ?? '',
+      'maxFileEditorSize' => (int) config('pterodactyl.files.max_edit_size'),
       'captcha' => [
         'enabled' => $this->captcha->getDefaultDriver() !== 'none',
         'provider' => $this->captcha->getDefaultDriver(),

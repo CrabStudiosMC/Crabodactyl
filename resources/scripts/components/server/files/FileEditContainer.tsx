@@ -1,16 +1,13 @@
 // Modified by Crabodactyl.
-import { encodePathSegments } from '@/helpers';
+import { dirnameServerPath, encodePathSegments, getEditorFilename, hashToPath, joinServerPath } from '@/helpers';
 import type { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { FolderOpenFill, Gear } from '@gravity-ui/icons';
 import { For } from 'million/react';
-import { dirname } from 'pathe';
 import { lazy } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
@@ -25,8 +22,12 @@ import ErrorBoundary from '@/components/elements/ErrorBoundary';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
+import { json5Language } from '@/components/elements/editor/editorState';
 import FileManagerBreadcrumbs from '@/components/server/files/FileManagerBreadcrumbs';
 import FileNameModal from '@/components/server/files/FileNameModal';
+import { readEditorDraft, removeEditorDraft, writeEditorDraft } from '@/components/server/files/fileEditorDrafts';
+import { exceedsEditorLimit } from '@/components/server/files/fileEditorSize';
+import { formatFileContents } from '@/components/server/files/formatFileContents';
 
 import { httpErrorToHuman } from '@/api/http';
 import getFileContents from '@/api/server/files/getFileContents';
@@ -37,188 +38,172 @@ import { ServerContext } from '@/state/server';
 import useFlash from '@/plugins/useFlash';
 
 const Editor = lazy(() => import('@/components/elements/editor/Editor'));
+const editorLanguages = [...languages, json5Language].sort((a, b) => a.name.localeCompare(b.name));
 
 const isMac =
     typeof navigator !== 'undefined' && (/Mac|iPhone|iPad/.test(navigator.platform) || /Mac/.test(navigator.userAgent));
 
-const FileEditContainer = () => {
+interface SessionProps {
+    action: 'edit' | 'new';
+    filename: string;
+    inheritedContent?: string;
+}
+
+const readPreference = (key: string): boolean => {
+    try {
+        return localStorage.getItem(key) === '1';
+    } catch {
+        return false;
+    }
+};
+
+const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps) => {
+    const location = useLocation();
+    const [initialLocation] = useState(location);
+    const [inheritedBuffer] = useState(inheritedContent);
+    const maxEditSize = typeof window === 'undefined' ? undefined : window.SiteConfiguration?.maxFileEditorSize;
+    const [exceedsReadLimit, setExceedsReadLimit] = useState(() =>
+        exceedsEditorLimit(inheritedBuffer ?? '', maxEditSize),
+    );
     const [error, setError] = useState('');
-    const { action, '*': rawFilename } = useParams<{ action: 'edit' | 'new'; '*': string }>();
-    const [_, setLoading] = useState(action === 'edit');
-    const [content, setContent] = useState('');
+    const [loading, setLoading] = useState(action === 'edit' && inheritedBuffer === undefined);
+    const [content, setContent] = useState(inheritedBuffer ?? '');
     const [modalVisible, setModalVisible] = useState(false);
     const [saving, setSaving] = useState(false);
-    // Synchronous guard against repeat save invocations — Ctrl+S held down
-    // fires the keymap repeatedly via browser key repeat, and `saving` state
-    // updates async, so we'd otherwise queue many concurrent saves.
     const savingRef = useRef(false);
+    const aliveRef = useRef(true);
+    const fetchFileContentRef = useRef<(() => Promise<string>) | null>(null);
+    const setEditorContentRef = useRef<((content: string) => void) | null>(null);
+    const [draftRecoveryFailed, setDraftRecoveryFailed] = useState(false);
 
-    // Editor view options. Persisted per-browser so the user's preference
-    // sticks across sessions.
-    const [wordWrap, setWordWrap] = useState(() => localStorage.getItem('pyro:editor:word-wrap') === '1');
-    const [formatOnSave, setFormatOnSave] = useState(() => localStorage.getItem('pyro:editor:format-on-save') === '1');
+    const [wordWrap, setWordWrap] = useState(() => readPreference('pyro:editor:word-wrap'));
+    const [formatOnSave, setFormatOnSave] = useState(() => readPreference('pyro:editor:format-on-save'));
     useEffect(() => {
-        localStorage.setItem('pyro:editor:word-wrap', wordWrap ? '1' : '0');
-    }, [wordWrap]);
-    useEffect(() => {
-        localStorage.setItem('pyro:editor:format-on-save', formatOnSave ? '1' : '0');
-    }, [formatOnSave]);
-
-    // Best-effort pretty-print for known structured formats. Falls through
-    // unchanged if parsing fails so we never silently corrupt a malformed file.
-    const tryFormat = (text: string, fname: string): string => {
-        const lower = fname.toLowerCase();
-        const trailingNewline = text.endsWith('\n') ? '\n' : '';
         try {
-            if (lower.endsWith('.json') || lower.endsWith('.json5')) {
-                return JSON.stringify(JSON.parse(text), null, 4) + trailingNewline;
-            }
-            if (lower.endsWith('.yaml') || lower.endsWith('.yml')) {
-                const formatted = stringifyYaml(parseYaml(text), { indent: 2, lineWidth: 0 });
-                return formatted + (formatted.endsWith('\n') ? '' : trailingNewline);
-            }
-            if (lower.endsWith('.toml')) {
-                return stringifyToml(parseToml(text)) + trailingNewline;
-            }
+            localStorage.setItem('pyro:editor:word-wrap', wordWrap ? '1' : '0');
+            localStorage.setItem('pyro:editor:format-on-save', formatOnSave ? '1' : '0');
         } catch {
-            // Leave malformed input alone; the linter (or daemon) will surface
-            // the error rather than us silently writing garbage.
+            // View preferences remain usable when browser storage is unavailable.
         }
-        return text;
-    };
-    // Short cooldown after a save finishes so holding Ctrl+S doesn't
-    // immediately re-trigger another save the moment savingRef clears.
-    const cooldownUntilRef = useRef(0);
+    }, [wordWrap, formatOnSave]);
+
     const [language, setLanguage] = useState<LanguageDescription>();
-
-    const [filename, setFilename] = useState<string>('');
-
-    useEffect(() => {
-        setFilename(decodeURIComponent(rawFilename ?? ''));
-    }, [rawFilename]);
-
+    const [detectedLanguage, setDetectedLanguage] = useState<LanguageDescription>();
     const navigate = useNavigate();
-
     const id = ServerContext.useStoreState((state) => state.server.data!.id);
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const setDirectory = ServerContext.useStoreActions((actions) => actions.files.setDirectory);
     const { addError, clearFlashes } = useFlash();
-
-    // Persist unsaved content for new (unnamed) files so it survives a page
-    // refresh before the user has had a chance to save. Keyed per-server only,
-    // since a new file has no path yet and the directory state resets on reload.
     const draftKey = action === 'new' ? `pyro:editor:draft:${uuid}` : null;
+
+    useEffect(() => {
+        aliveRef.current = true;
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        setDirectory(
+            action === 'new' ? joinServerPath('/', hashToPath(initialLocation.hash)) : dirnameServerPath(filename),
+        );
+        if (action === 'new') {
+            const draft = readEditorDraft(`pyro:editor:draft:${uuid}`);
+            setContent(draft.content);
+            setExceedsReadLimit(exceedsEditorLimit(draft.content, maxEditSize));
+            setDraftRecoveryFailed(draft.failed);
+            setLoading(false);
+        } else if (inheritedBuffer !== undefined) {
+            // Consume transferred edits once so history navigation loads fresh server content.
+            navigate(initialLocation.pathname + initialLocation.hash, {
+                replace: true,
+                state: { ...initialLocation.state, fileEditor: undefined },
+            });
+        } else {
+            getFileContents(uuid, filename)
+                .then((text) => {
+                    if (!cancelled) {
+                        setContent(text);
+                        setExceedsReadLimit(exceedsEditorLimit(text, maxEditSize));
+                    }
+                })
+                .catch((error) => {
+                    if (!cancelled) setError(httpErrorToHuman(error));
+                })
+                .finally(() => {
+                    if (!cancelled) setLoading(false);
+                });
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, [action, filename, uuid, setDirectory, initialLocation, inheritedBuffer, navigate, maxEditSize]);
 
     const handleContentChanged = useCallback(
         (value: string) => {
-            if (draftKey) {
-                sessionStorage.setItem(draftKey, value);
-            }
+            setExceedsReadLimit(exceedsEditorLimit(value, maxEditSize));
+            if (draftKey) setDraftRecoveryFailed(!writeEditorDraft(draftKey, value));
         },
-        [draftKey],
+        [draftKey, maxEditSize],
     );
 
-    let fetchFileContent: null | (() => Promise<string>) = null;
-    const setEditorContentRef = useRef<((content: string) => void) | null>(null);
-
-    useEffect(() => {
-        if (action === 'new') {
-            return;
-        }
-
-        if (filename === '') {
-            return;
-        }
-
-        setError('');
-        setLoading(true);
-        setDirectory(dirname(filename));
-        getFileContents(uuid, filename)
-            .then(setContent)
-            .catch((error) => {
-                console.error(error);
-                setError(httpErrorToHuman(error));
-            })
-            .then(() => setLoading(false));
-    }, [action, uuid, filename]);
-
-    // Restore a previously-typed draft for a brand new file (e.g. after an
-    // accidental refresh). Runs once the server uuid is known.
-    useEffect(() => {
-        if (!draftKey) return;
-        const saved = sessionStorage.getItem(draftKey);
-        if (saved) {
-            setContent(saved);
-        }
-    }, [draftKey]);
-
-    const save = (name?: string) => {
-        if (savingRef.current) return Promise.resolve();
-        if (Date.now() < cooldownUntilRef.current) return Promise.resolve();
+    const save = async (name?: string): Promise<void> => {
+        if (savingRef.current) return;
+        const getContent = fetchFileContentRef.current;
+        if (loading || !getContent) throw new Error('Wait for the file to finish loading before saving.');
         savingRef.current = true;
-        // Delay-show the spinner so fast saves don't briefly flash one. If the
-        // save resolves before the timer fires, the spinner never renders.
-        const spinnerTimer = setTimeout(() => setSaving(true), 120);
-        return new Promise<void>((resolve, reject) => {
-            setLoading(true);
-            clearFlashes('files:view');
-            if (fetchFileContent) {
-                let formattedPayload: string | null = null;
-                fetchFileContent()
-                    .then((content) => {
-                        const finalName = name ?? filename;
-                        const payload = formatOnSave ? tryFormat(content, finalName) : content;
-                        // Track whether formatting actually changed the buffer
-                        // so we only write back to the editor when it differs.
-                        if (formatOnSave && payload !== content) {
-                            formattedPayload = payload;
-                        }
-                        return saveFileContents(uuid, finalName, payload);
-                    })
-                    .then(() => {
-                        if (formattedPayload !== null) {
-                            setEditorContentRef.current?.(formattedPayload);
-                        }
+        setSaving(true);
+        clearFlashes('files:view');
+        try {
+            const snapshot = await getContent();
+            const finalName = name ?? filename;
+            const payload = formatOnSave ? await formatFileContents(snapshot, finalName) : snapshot;
+            await saveFileContents(uuid, finalName, payload, action === 'new' ? 'create' : 'update');
+            if (!aliveRef.current) return;
 
-                        toast.success(`Saved ${name ?? filename}`);
-                        if (name) {
-                            // The new file now lives on disk; drop its draft so a
-                            // later new-file session starts clean.
-                            if (draftKey) {
-                                sessionStorage.removeItem(draftKey);
-                            }
-                            navigate(`/server/${id}/files/edit/${encodePathSegments(name)}`);
-                        }
-                        resolve();
-                    })
-                    .catch((error) => {
-                        console.error(error);
-                        addError({ message: httpErrorToHuman(error), key: 'files:view' });
-                        reject(error);
-                    })
-                    .finally(() => {
-                        clearTimeout(spinnerTimer);
-                        setLoading(false);
-                        setSaving(false);
-                        savingRef.current = false;
-                        cooldownUntilRef.current = Date.now() + 800;
-                    });
-            } else {
-                clearTimeout(spinnerTimer);
-                setSaving(false);
-                savingRef.current = false;
-                cooldownUntilRef.current = Date.now() + 800;
+            let latest = await getContent();
+            if (!aliveRef.current) return;
+            if (latest === snapshot && payload !== snapshot) {
+                setEditorContentRef.current?.(payload);
+                latest = payload;
             }
-        });
+            toast.success(`Saved ${finalName}`);
+            if (name) {
+                if (draftKey) {
+                    setDraftRecoveryFailed(!removeEditorDraft(draftKey));
+                }
+                navigate(`/server/${id}/files/edit${encodePathSegments(finalName)}`, {
+                    state: { fileEditor: { uuid, filename: finalName, content: latest } },
+                });
+            }
+        } catch (error) {
+            if (aliveRef.current) addError({ message: httpErrorToHuman(error), key: 'files:view' });
+            throw error;
+        } finally {
+            savingRef.current = false;
+            if (aliveRef.current) setSaving(false);
+        }
     };
 
     if (error) {
-        return <div>An error occurred.</div>;
+        return <div role='alert'>{error}</div>;
     }
 
     return (
         <ServerContentBlock className='p-0!' title={action === 'edit' ? `Editing ${filename}` : `New File`}>
             <FlashMessageRender byKey={'files:view'} />
+            {draftRecoveryFailed && (
+                <p role='alert' className='px-4 py-3 text-amber-200'>
+                    Draft recovery is unavailable. Save your file before refreshing or leaving this page.
+                </p>
+            )}
+            {exceedsReadLimit && (
+                <p role='alert' className='px-4 py-3 text-amber-200'>
+                    This file is larger than the editor can reopen. You can still save it, then download it to continue
+                    editing.
+                </p>
+            )}
 
             <div className='px-2 sm:px-14 pt-2 sm:pt-14'>
                 <MainPageHeader direction='column' title={'Files'}>
@@ -232,9 +217,9 @@ const FileEditContainer = () => {
             <FileNameModal
                 visible={modalVisible}
                 onDismissed={() => setModalVisible(false)}
-                onFileNamed={(name) => {
-                    setModalVisible(false);
-                    save(name);
+                onFileNamed={async (name) => {
+                    await save(name);
+                    if (aliveRef.current) setModalVisible(false);
                 }}
             />
 
@@ -245,6 +230,7 @@ const FileEditContainer = () => {
                         <div className='flex-1 min-w-0'>
                             <FileManagerBreadcrumbs
                                 withinFileEditor
+                                filename={filename}
                                 isNewFile={action !== 'edit'}
                                 renderLeft={
                                     <FolderOpenFill
@@ -291,20 +277,22 @@ const FileEditContainer = () => {
                                             strokeLinejoin='round'
                                         />
                                     </svg>
-                                    <span className='sm:inline hidden'>{language?.name ?? 'Language'}</span>
+                                    <span className='sm:inline hidden'>
+                                        {(language ?? detectedLanguage)?.name ?? 'Language'}
+                                    </span>
                                 </ActionButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
                                 className='max-h-60 overflow-y-auto z-99999 flex flex-col gap-1 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] rounded-xl p-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
                                 sideOffset={8}
                             >
-                                <For each={languages.sort((a, b) => a.name.localeCompare(b.name))} memo>
+                                <For each={editorLanguages} memo>
                                     {(language) => (
                                         <DropdownMenuItem
                                             key={language.name}
                                             className='cursor-pointer text-foreground focus:bg-[#ffffff10]'
                                             onSelect={() => {
-                                                setLanguage(languages.find((l) => l.name === language.name));
+                                                setLanguage(language);
                                             }}
                                         >
                                             {language.name}
@@ -351,7 +339,7 @@ const FileEditContainer = () => {
                                         setFormatOnSave((v) => !v);
                                     }}
                                 >
-                                    Format on save (JSON)
+                                    Format on save
                                     <span
                                         className={`text-xs font-mono ${formatOnSave ? 'text-emerald-300' : 'text-zinc-500'}`}
                                     >
@@ -366,8 +354,8 @@ const FileEditContainer = () => {
                                 <ActionButton
                                     variant='secondary'
                                     size='sm'
-                                    disabled={saving}
-                                    onClick={() => save()}
+                                    disabled={saving || loading}
+                                    onClick={() => void save().catch(() => {})}
                                     className='bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 hover:text-white gap-2'
                                 >
                                     {saving ? <Spinner size='small' isWhite /> : null}
@@ -384,6 +372,7 @@ const FileEditContainer = () => {
                                 <ActionButton
                                     variant='secondary'
                                     size='sm'
+                                    disabled={saving || loading}
                                     onClick={() => setModalVisible(true)}
                                     className='bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 hover:text-white'
                                 >
@@ -394,7 +383,7 @@ const FileEditContainer = () => {
                     </div>
                 </div>
 
-                {filename === '.pyroignore' ? (
+                {filename === '/.pyroignore' ? (
                     <div className='px-4 py-3 bg-cyan-500/10 border-b border-cyan-500/20'>
                         <p className='text-cyan-100 text-sm leading-relaxed'>
                             You&apos;re editing a{' '}
@@ -412,33 +401,58 @@ const FileEditContainer = () => {
                 ) : null}
 
                 <div className='h-[calc(100vh-14rem)] sm:h-[calc(100vh-18rem)] min-h-[24rem] [&>div>div]:h-full [&>div>div]:outline-hidden!'>
-                    <Editor
-                        filename={filename}
-                        initialContent={content}
-                        language={language}
-                        wordWrap={wordWrap}
-                        onLanguageChanged={(l) => {
-                            setLanguage(l);
-                        }}
-                        fetchContent={(value) => {
-                            fetchFileContent = value;
-                        }}
-                        onContentChanged={action === 'new' ? handleContentChanged : undefined}
-                        bindSetContent={(setter) => {
-                            setEditorContentRef.current = setter;
-                        }}
-                        onContentSaved={() => {
-                            if (action !== 'edit') {
-                                setModalVisible(true);
-                            } else {
-                                save();
-                            }
-                        }}
-                        className='w-full h-full'
-                    />
+                    {loading ? (
+                        <Spinner centered />
+                    ) : (
+                        <Editor
+                            filename={filename}
+                            initialContent={content}
+                            language={language}
+                            wordWrap={wordWrap}
+                            onLanguageChanged={(l) => {
+                                setDetectedLanguage(l);
+                            }}
+                            fetchContent={(value) => {
+                                fetchFileContentRef.current = value;
+                            }}
+                            onContentChanged={handleContentChanged}
+                            bindSetContent={(setter) => {
+                                setEditorContentRef.current = setter;
+                            }}
+                            onContentSaved={() => {
+                                if (action !== 'edit') {
+                                    setModalVisible(true);
+                                } else {
+                                    void save().catch(() => {});
+                                }
+                            }}
+                            className='w-full h-full'
+                        />
+                    )}
                 </div>
             </div>
         </ServerContentBlock>
+    );
+};
+
+const FileEditContainer = () => {
+    const { action } = useParams<{ action: 'edit' | 'new' }>();
+    const location = useLocation();
+    const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
+    const mode = action === 'edit' ? 'edit' : 'new';
+    const filename = mode === 'edit' ? joinServerPath('/', getEditorFilename(location.pathname)) : '';
+    const inherited = location.state?.fileEditor;
+    const inheritedContent =
+        inherited?.uuid === uuid && inherited.filename === filename && typeof inherited.content === 'string'
+            ? inherited.content
+            : undefined;
+    return (
+        <FileEditorSession
+            key={`${uuid}:${mode}:${filename}:${mode === 'new' ? location.hash : ''}`}
+            action={mode}
+            filename={filename}
+            inheritedContent={inheritedContent}
+        />
     );
 };
 

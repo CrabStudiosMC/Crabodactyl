@@ -1,9 +1,10 @@
 // Modified by Crabodactyl.
+import { joinServerPath } from '@/helpers';
 import { Form, Formik, FormikHelpers } from 'formik';
-import { join } from 'pathe';
 import { useEffect } from 'react';
 import { object, string } from 'yup';
 
+import FlashMessageRender from '@/components/FlashMessageRender';
 import ActionButton from '@/components/elements/ActionButton';
 import Field from '@/components/elements/Field';
 import Modal, { RequiredModalProps } from '@/components/elements/Modal';
@@ -11,7 +12,7 @@ import Modal, { RequiredModalProps } from '@/components/elements/Modal';
 import { ServerContext } from '@/state/server';
 
 type Props = RequiredModalProps & {
-    onFileNamed: (name: string) => void;
+    onFileNamed: (name: string) => Promise<void>;
 };
 
 interface Values {
@@ -31,9 +32,14 @@ const FileNameModal = ({ onFileNamed, onDismissed, ...props }: Props) => {
         return () => clearTimeout(timer);
     }, [props.visible]);
 
-    const submit = (values: Values, { setSubmitting }: FormikHelpers<Values>) => {
-        onFileNamed(join(directory, values.fileName));
-        setSubmitting(false);
+    const submit = async (values: Values, { setSubmitting }: FormikHelpers<Values>) => {
+        try {
+            await onFileNamed(joinServerPath(directory, values.fileName));
+        } catch {
+            // The save handler displays the error; retain the name so it can be retried.
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -44,8 +50,9 @@ const FileNameModal = ({ onFileNamed, onDismissed, ...props }: Props) => {
                 fileName: string().required().min(1),
             })}
         >
-            {({ resetForm }) => (
+            {({ resetForm, isSubmitting }) => (
                 <Modal
+                    dismissable={!isSubmitting}
                     onDismissed={() => {
                         resetForm();
                         onDismissed();
@@ -53,6 +60,7 @@ const FileNameModal = ({ onFileNamed, onDismissed, ...props }: Props) => {
                     title='New file'
                     {...props}
                 >
+                    <FlashMessageRender byKey={'files:view'} />
                     <Form className='m-0 w-full flex flex-col gap-4'>
                         <Field
                             id={'fileName'}
@@ -62,7 +70,9 @@ const FileNameModal = ({ onFileNamed, onDismissed, ...props }: Props) => {
                             autoFocus
                         />
                         <div className={`flex justify-end w-full my-4`}>
-                            <ActionButton variant='primary'>Create File</ActionButton>
+                            <ActionButton variant='primary' disabled={isSubmitting}>
+                                {isSubmitting ? 'Creating' : 'Create File'}
+                            </ActionButton>
                         </div>
                     </Form>
                 </Modal>

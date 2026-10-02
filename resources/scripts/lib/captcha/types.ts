@@ -1,7 +1,9 @@
+// Modified by Crabodactyl.
 // Global type definitions for captcha providers
 declare global {
     interface Window {
         SiteConfiguration?: {
+            maxFileEditorSize?: number;
             captcha: {
                 enabled: boolean;
                 provider: string;

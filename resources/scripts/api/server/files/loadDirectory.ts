@@ -22,11 +22,5 @@ export default async (uuid: string, directory?: string): Promise<FileObject[]> =
         params: { directory: directory ?? '/' },
     });
 
-    const files = (data.data || []).map(rawDataToFileObject);
-
-    if (files.length > 500) {
-        files.length = 500;
-    }
-
-    return files;
+    return (data.data || []).map(rawDataToFileObject);
 };

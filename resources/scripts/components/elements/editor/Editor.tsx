@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands';
 import { json, jsonParseLinter } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/lang-yaml';
 import {
@@ -14,7 +14,6 @@ import {
     indentUnit,
     syntaxHighlighting,
 } from '@codemirror/language';
-import { languages } from '@codemirror/language-data';
 import { lintKeymap, linter } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
@@ -35,21 +34,14 @@ import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
+import { contentUpdate, detectIndentation, detectLineSeparator, findLanguageByFilename } from './editorState';
 import { propertiesLanguage } from './properties';
 import { ayuMirageHighlightStyle, ayuMirageTheme } from './theme';
+import { yamlDiagnostics } from './yamlDiagnostics';
 
 const PROPERTIES_EXTENSIONS = new Set(['properties', 'ini', 'in']);
-const JSON_EXTENSIONS = new Set(['json', 'json5']);
+const JSON_EXTENSIONS = new Set(['json']);
 const YAML_EXTENSIONS = new Set(['yaml', 'yml']);
-
-function findLanguageByFilename(filename: string): LanguageDescription | undefined {
-    const language = LanguageDescription.matchFilename(languages, filename);
-    if (language !== null) {
-        return language;
-    }
-
-    return undefined;
-}
 
 /**
  * Override certain language loaders with our own implementations when the
@@ -66,8 +58,9 @@ function loadLanguageSupport(language: LanguageDescription): Promise<LanguageSup
         return Promise.resolve(new LanguageSupport(json().language, [linter(jsonParseLinter())]));
     }
     if (ext.some((e) => YAML_EXTENSIONS.has(e))) {
-        // The YAML language pack ships its own parser-driven diagnostics.
-        return Promise.resolve(yaml());
+        return Promise.resolve(
+            new LanguageSupport(yaml().language, [linter((view) => yamlDiagnostics(view.state.doc.toString()))]),
+        );
     }
     return language.load();
 }
@@ -77,6 +70,7 @@ const defaultExtensions: Extension = [
     syntaxHighlighting(ayuMirageHighlightStyle),
 
     lineNumbers(),
+    EditorView.contentAttributes.of({ tabindex: '0' }),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     history(),
@@ -114,7 +108,6 @@ const defaultExtensions: Extension = [
         indentWithTab,
     ]),
     EditorState.tabSize.of(4),
-    indentUnit.of('\t'),
 ];
 
 export interface EditorProps {
@@ -131,6 +124,8 @@ export interface EditorProps {
     initialContent?: string;
     /** Wrap long lines instead of horizontal scrolling. */
     wordWrap?: boolean;
+    /** Prevent document edits while retaining selection and search. */
+    readOnly?: boolean;
 
     // ?
     fetchContent?: (callback: () => Promise<string>) => void;
@@ -149,173 +144,161 @@ export interface EditorProps {
 
 export default function Editor(props: EditorProps) {
     const ref = useRef<HTMLDivElement>(null);
-
+    const viewRef = useRef<EditorView | null>(null);
+    const propsRef = useRef(props);
+    propsRef.current = props;
     const [view, setView] = useState<EditorView>();
-
-    const [languageConfig] = useState(new Compartment());
-
-    const [keybindings] = useState(new Compartment());
-
-    // Compartment for runtime-toggleable view options. Reconfiguring keeps
-    // the document/history intact instead of recreating the editor.
-    const [wordWrapConfig] = useState(new Compartment());
-
-    // Compartment holding the optional doc-change listener so we can swap the
-    // callback without recreating the editor state.
-    const [changeListener] = useState(new Compartment());
-
-    const [languageSupport, setLanguageSupport] = useState<LanguageSupport>();
-
-    const createEditorState = () =>
-        EditorState.create({
-            doc: props.initialContent,
-            extensions: [
-                defaultExtensions,
-                props.extensions === undefined ? [] : props.extensions,
-                languageConfig.of(languageSupport ?? []),
-                wordWrapConfig.of(props.wordWrap ? EditorView.lineWrapping : []),
-                changeListener.of([]),
-                keybindings.of([]),
-            ],
-        });
+    const [languageConfig] = useState(() => new Compartment());
+    const [keybindings] = useState(() => new Compartment());
+    const [wordWrapConfig] = useState(() => new Compartment());
+    const [changeListener] = useState(() => new Compartment());
+    const [indentationConfig] = useState(() => new Compartment());
+    const [readOnlyConfig] = useState(() => new Compartment());
+    const [customExtensions] = useState(() => new Compartment());
+    const initialContent = props.initialContent ?? '';
+    const { onLanguageChanged, fetchContent, onContentSaved, bindSetContent, onContentChanged } = props;
+    const detectedLanguage = findLanguageByFilename(props.filename ?? '');
+    const language = props.language ?? detectedLanguage;
 
     useEffect(() => {
-        if (ref.current === null) {
-            return;
-        }
-
-        if (view === undefined) {
-            const __editorView = new EditorView({
-                state: createEditorState(),
-                parent: ref.current,
-            });
-            setView(__editorView);
-        } else {
-            // Fully replace the state whenever the initial content changes, this prevents any unrelated
-            // history (for undo and redo) from being tracked.
-            view.setState(createEditorState());
-        }
+        if (ref.current === null) return;
+        const options = propsRef.current;
+        const current = new EditorView({
+            state: EditorState.create({
+                doc: initialContent,
+                extensions: [
+                    defaultExtensions,
+                    EditorState.lineSeparator.of(detectLineSeparator(initialContent)),
+                    customExtensions.of(options.extensions ?? []),
+                    languageConfig.of([]),
+                    wordWrapConfig.of(options.wordWrap ? EditorView.lineWrapping : []),
+                    indentationConfig.of(
+                        indentUnit.of(
+                            detectIndentation(
+                                initialContent,
+                                (options.language ?? findLanguageByFilename(options.filename ?? ''))?.name,
+                            ),
+                        ),
+                    ),
+                    readOnlyConfig.of([
+                        EditorState.readOnly.of(options.readOnly ?? false),
+                        EditorView.editable.of(!options.readOnly),
+                    ]),
+                    changeListener.of([]),
+                    keybindings.of([]),
+                ],
+            }),
+            parent: ref.current,
+        });
+        viewRef.current = current;
+        setView(current);
 
         return () => {
-            if (view === undefined) {
-                return;
-            }
-
-            view.destroy();
-            setView(undefined);
+            viewRef.current = null;
+            current.destroy();
         };
-    }, [ref, view, props.initialContent]);
+    }, [
+        initialContent,
+        customExtensions,
+        languageConfig,
+        wordWrapConfig,
+        indentationConfig,
+        readOnlyConfig,
+        changeListener,
+        keybindings,
+    ]);
 
     useEffect(() => {
-        if (view === undefined) {
-            return;
-        }
-
-        const language = props.language ?? findLanguageByFilename(props.filename ?? '');
-        if (language === undefined) {
-            return;
-        }
-
-        void loadLanguageSupport(language).then((support) => {
-            setLanguageSupport(support);
-        });
-
-        if (props.onLanguageChanged !== undefined) {
-            props.onLanguageChanged(language);
-        }
-    }, [view, props.filename, props.language]);
+        onLanguageChanged?.(detectedLanguage);
+    }, [detectedLanguage, onLanguageChanged]);
 
     useEffect(() => {
-        if (languageSupport === undefined || view === undefined) {
-            return;
-        }
-
+        if (!view) return;
+        let cancelled = false;
         view.dispatch({
-            effects: languageConfig.reconfigure(languageSupport),
+            effects: [
+                languageConfig.reconfigure([]),
+                indentationConfig.reconfigure(indentUnit.of(detectIndentation(view.state.sliceDoc(), language?.name))),
+            ],
         });
-    }, [view, languageSupport]);
+        if (language) {
+            void loadLanguageSupport(language)
+                .then((support) => {
+                    if (!cancelled && viewRef.current === view) {
+                        view.dispatch({ effects: languageConfig.reconfigure(support) });
+                    }
+                })
+                .catch((error) => {
+                    if (!cancelled) console.error('Failed to load editor language', error);
+                });
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, [view, language, languageConfig, indentationConfig]);
 
     useEffect(() => {
-        if (view === undefined) return;
+        view?.dispatch({
+            effects: [
+                wordWrapConfig.reconfigure(props.wordWrap ? EditorView.lineWrapping : []),
+                readOnlyConfig.reconfigure([
+                    EditorState.readOnly.of(props.readOnly ?? false),
+                    EditorView.editable.of(!props.readOnly),
+                ]),
+                customExtensions.reconfigure(props.extensions ?? []),
+            ],
+        });
+    }, [view, props.wordWrap, props.readOnly, props.extensions, wordWrapConfig, readOnlyConfig, customExtensions]);
+
+    useEffect(() => {
+        fetchContent?.(async () => {
+            if (!viewRef.current) throw new Error('no editor session has been configured');
+            return viewRef.current.state.sliceDoc();
+        });
+    }, [fetchContent]);
+
+    useEffect(() => {
+        if (!view) return;
         view.dispatch({
-            effects: wordWrapConfig.reconfigure(props.wordWrap ? EditorView.lineWrapping : []),
+            effects: keybindings.reconfigure(
+                onContentSaved
+                    ? keymap.of([
+                          {
+                              key: 'Mod-s',
+                              run() {
+                                  if (!props.readOnly) onContentSaved();
+                                  return true;
+                              },
+                          },
+                      ])
+                    : [],
+            ),
         });
-    }, [view, props.wordWrap]);
+    }, [view, onContentSaved, props.readOnly, keybindings]);
 
     useEffect(() => {
-        if (props.fetchContent === undefined) {
-            return;
-        }
-
-        if (!view) {
-            props.fetchContent(async () => {
-                throw new Error('no editor session has been configured');
-            });
-            return;
-        }
-
-        view.dispatch({
-            scrollIntoView: true,
+        bindSetContent?.((next) => {
+            const current = viewRef.current;
+            if (!current || current.state.sliceDoc() === next) return;
+            current.dispatch({ ...contentUpdate(current.state, next), annotations: isolateHistory.of('full') });
         });
-    }, [view, props.fetchContent]);
-
-    useEffect(() => {
-        if (props.fetchContent === undefined) {
-            return;
-        }
-
-        if (!view) {
-            props.fetchContent(async () => {
-                throw new Error('no editor session has been configured');
-            });
-            return;
-        }
-
-        const { onContentSaved } = props;
-        if (onContentSaved !== undefined) {
-            view.dispatch({
-                effects: keybindings.reconfigure(
-                    keymap.of([
-                        {
-                            key: 'Mod-s',
-                            run() {
-                                onContentSaved();
-                                return true;
-                            },
-                        },
-                    ]),
-                ),
-            });
-        }
-
-        props.fetchContent(async () => view.state.doc.toJSON().join('\n'));
-    }, [view, props.fetchContent, props.onContentSaved]);
-
-    useEffect(() => {
-        if (!view || !props.bindSetContent) return;
-        props.bindSetContent((next) => {
-            view.dispatch({
-                changes: { from: 0, to: view.state.doc.length, insert: next },
-            });
-        });
-    }, [view, props.bindSetContent]);
+    }, [bindSetContent]);
 
     useEffect(() => {
         if (view === undefined) return;
 
-        const { onContentChanged } = props;
         view.dispatch({
             effects: changeListener.reconfigure(
                 onContentChanged === undefined
                     ? []
                     : EditorView.updateListener.of((update) => {
                           if (update.docChanged) {
-                              onContentChanged(update.state.doc.toJSON().join('\n'));
+                              onContentChanged(update.state.sliceDoc());
                           }
                       }),
             ),
         });
-    }, [view, props.onContentChanged]);
+    }, [view, onContentChanged, changeListener]);
 
     return <div ref={ref} className={props.className} style={props.style} />;
 }

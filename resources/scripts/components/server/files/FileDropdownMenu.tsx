@@ -1,4 +1,5 @@
 // Modified by Crabodactyl.
+import { encodePathSegments, joinServerPath } from '@/helpers';
 import {
     BarsPlay,
     Copy,
@@ -9,9 +10,9 @@ import {
     Shield,
     TrashBin,
 } from '@gravity-ui/icons';
-import { join } from 'pathe';
 import { memo, useState } from 'react';
 import isEqual from 'react-fast-compare';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import Can from '@/components/elements/Can';
@@ -41,6 +42,8 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
     const [showConfirmation, setShowConfirmation] = useState(false);
 
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
+    const id = ServerContext.useStoreState((state) => state.server.data!.id);
+    const navigate = useNavigate();
     const { mutate } = useFileManagerSwr();
     const { clearAndAddHttpError, clearFlashes } = useFlash();
     const directory = ServerContext.useStoreState((state) => state.files.directory);
@@ -69,7 +72,7 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
             { icon: <span aria-hidden /> },
         );
 
-        copyFile(uuid, join(directory, file.name))
+        copyFile(uuid, joinServerPath(directory, file.name))
             .then(() => mutate())
             .then(() => {
                 toast.success(`Duplicated ${file.name}`);
@@ -85,7 +88,7 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
     const doDownload = () => {
         clearFlashes('files');
 
-        getFileDownloadUrl(uuid, join(directory, file.name))
+        getFileDownloadUrl(uuid, joinServerPath(directory, file.name))
             .then((url) => {
                 // @ts-expect-error this is valid
                 window.location = url;
@@ -172,6 +175,21 @@ const FileDropdownMenu = ({ file, onPreview }: { file: FileObject; onPreview?: (
                         <Magnifier className='h-4! w-4!' fill='currentColor' />
                         <span>Preview</span>
                     </ContextMenuItem>
+                )}
+                {onPreview && file.isEditable() && (
+                    <Can action={'file.read-content'}>
+                        <ContextMenuItem
+                            className='flex gap-2'
+                            onSelect={() =>
+                                navigate(
+                                    `/server/${id}/files/edit${encodePathSegments(joinServerPath(directory, file.name))}`,
+                                )
+                            }
+                        >
+                            <PencilToLine className='h-4! w-4!' fill='currentColor' />
+                            <span>Edit</span>
+                        </ContextMenuItem>
+                    </Can>
                 )}
                 <Can action={'file.update'}>
                     <ContextMenuItem className='flex gap-2' onSelect={() => setModal('rename')}>

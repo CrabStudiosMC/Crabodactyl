@@ -1,5 +1,6 @@
+// Modified by Crabodactyl.
+import { joinServerPath } from '@/helpers';
 import { Form, Formik, FormikHelpers } from 'formik';
-import { join } from 'pathe';
 import { useContext, useEffect, useState } from 'react';
 import { object, string } from 'yup';
 
@@ -83,7 +84,7 @@ const NewDirectoryDialog = asDialog({
                             <Code>
                                 /root/
                                 <span className={`text-blue-200`}>
-                                    {join(directory, values.directoryName).replace(/^(\.\.\/|\/)+/, '')}
+                                    {joinServerPath(directory, values.directoryName).replace(/^(\.\.\/|\/)+/, '')}
                                 </span>
                             </Code>
                         </p>
