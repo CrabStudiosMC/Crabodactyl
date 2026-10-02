@@ -51,7 +51,7 @@ const UserAvatar = ({ username, size = 32, shape = 'rounded', className = '' }: 
             <span aria-hidden>{initial}</span>
             {showImage && (
                 <img
-                    src={`https://api.mcheads.org/head/${encodeURIComponent(usable)}/${requestedSize}`}
+                    src={`https://api.crabstudios.net/v1/renders/${encodeURIComponent(usable)}/avatar?size=${requestedSize}`}
                     alt=''
                     width={size}
                     height={size}
