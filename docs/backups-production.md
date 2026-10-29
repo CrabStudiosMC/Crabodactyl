@@ -38,6 +38,20 @@ Restrict those permissions to the configured bucket and prefix wherever the prov
 
 Object Lock, legal holds, or retention policies can intentionally prevent Elytra from permanently deleting obsolete versions. Backups and reads remain safe, but prune/delete-all will fail closed until retention permits the required version deletions. Treat that as an explicit archive policy, not as a normal mutable backup bucket configuration.
 
+### Optional object read endpoint
+
+Set `RUSTIC_S3_READ_ENDPOINT` in the Panel environment to prefer a bucket-scoped HTTP download proxy, such as a Cloudflare Worker in front of a private Backblaze B2 bucket:
+
+```dotenv
+RUSTIC_S3_READ_ENDPOINT=https://backup-storage.example.com
+```
+
+Keep `RUSTIC_S3_ENDPOINT` pointed at the original S3 service. The read endpoint receives object keys relative to the bucket, for example `/rustic-repos/<server UUID>/config` and `/rustic-repos/<server UUID>/data/ab/<pack ID>`. Do not append the bucket or repository prefix to its URL. The proxy must support GET, HEAD and byte ranges, and supply its own upstream authentication. Elytra does not forward its S3 credentials to this endpoint. For the Backblaze sample Worker, use the existing bucket name, `RCLONE_DOWNLOAD=false` and `ALLOW_LIST_BUCKET=false`; keep the bucket private and restrict Worker access to the nodes' public IPv4 addresses. Caching is optional.
+
+Elytra routes Rustic object reads through a temporary, authenticated loopback proxy, using IPv4 for the read endpoint. Uploads, object deletion, bucket listing and native version/multipart maintenance continue to use the original S3 service. The repository format, bucket, prefix and password remain unchanged. Deploy the updated Elytra binary before enabling the Panel setting, then rebuild the Panel configuration cache and restart its queue workers through the normal deployment process. Leaving the setting empty preserves direct S3 access.
+
+Cloudflare is preferred, with automatic direct S3 fallback on connection errors, a 30-second response-header timeout, non-success HTTP responses, redirects or missing byte-range responses. Direct fallback can incur the provider's normal egress charges. If a Worker body fails after streaming starts, that response is aborted and Rustic's next request for the same object uses direct S3 for the remainder of that repository operation. Other objects still try Cloudflare first. Responses are never buffered in full or joined across upstreams; downstream cancellation does not disable Worker reads. Removing the setting returns future repository operations to direct S3 access without migrating data.
+
 ## Deploy and upgrade
 
 Use this order for deployment:

@@ -73,6 +73,8 @@ return [
 
             // S3 configuration
             'endpoint' => env('RUSTIC_S3_ENDPOINT', env('AWS_ENDPOINT')),
+            // Optional object download proxy; writes and repository listing use the S3 endpoint.
+            'read_endpoint' => env('RUSTIC_S3_READ_ENDPOINT', ''),
             'region' => env('RUSTIC_S3_REGION', env('AWS_DEFAULT_REGION', 'us-east-1')),
             'bucket' => env('RUSTIC_S3_BUCKET'),
             // Treat bucket + prefix + server UUID as persistent repository identity. Changing

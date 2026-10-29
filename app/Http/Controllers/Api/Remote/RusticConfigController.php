@@ -141,6 +141,7 @@ class RusticConfigController extends Controller
             'region' => $config['region'] ?? 'us-east-1',
             'bucket' => $config['bucket'],
             'endpoint' => $config['endpoint'] ?? '',
+            'read_endpoint' => $config['read_endpoint'] ?? '',
             'force_path_style' => $config['force_path_style'] ?? false,
             'disable_ssl' => $config['disable_ssl'] ?? false,
             'ca_cert_path' => $config['ca_cert_path'] ?? '',

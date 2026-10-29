@@ -80,6 +80,7 @@ class Elytra implements Daemon
             's3' => [
                 'enabled' => !empty($s3Config['bucket']),
                 'endpoint' => $s3Config['endpoint'] ?? '',
+                'read_endpoint' => $s3Config['read_endpoint'] ?? '',
                 'region' => $s3Config['region'] ?? 'us-east-1',
                 'bucket' => $s3Config['bucket'] ?? '',
                 'use_cold_storage' => $s3Config['use_cold_storage'] ?? false,

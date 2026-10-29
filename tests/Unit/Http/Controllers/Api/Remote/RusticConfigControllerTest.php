@@ -30,6 +30,7 @@ class RusticConfigControllerTest extends TestCase
         $this->assertSame(1800, $configuration['prune_cleanup_timeout']);
         $this->assertSame(43200, $configuration['delete_all_timeout']);
         $this->assertSame(28800, $configuration['integrity_check_timeout']);
+        $this->assertSame('', $configuration['s3']['read_endpoint']);
     }
 
     public function testS3ConfigurationPreservesCustomPrefixAndTemporaryCredentials(): void
@@ -42,6 +43,7 @@ class RusticConfigControllerTest extends TestCase
             'session_token' => 'temporary-session-token',
             'region' => 'eu-west-2',
             'endpoint' => 'https://s3.example.test',
+            'read_endpoint' => 'https://backup-storage.example.test',
             'force_path_style' => true,
         ]);
 
@@ -62,9 +64,33 @@ class RusticConfigControllerTest extends TestCase
             'region' => 'eu-west-2',
             'bucket' => 'production-backups',
             'endpoint' => 'https://s3.example.test',
+            'read_endpoint' => 'https://backup-storage.example.test',
             'force_path_style' => true,
             'disable_ssl' => false,
             'ca_cert_path' => '',
         ], $credentials->invoke($controller, $server));
+
+        $daemon = new Elytra();
+        $configuration = new \ReflectionMethod($daemon, 'getBackupConfiguration');
+        $s3 = $configuration->invoke($daemon)['s3'];
+
+        $this->assertSame('https://s3.example.test', $s3['endpoint']);
+        $this->assertSame('https://backup-storage.example.test', $s3['read_endpoint']);
+    }
+
+    public function testS3CredentialsWithoutReadEndpointKeepUsingTheOrigin(): void
+    {
+        config()->set('backups.disks.rustic_s3', [
+            'bucket' => 'production-backups',
+            'endpoint' => 'https://s3.example.test',
+        ]);
+
+        $server = new Server();
+        $controller = new RusticConfigController();
+        $credentials = new \ReflectionMethod($controller, 'getS3Credentials');
+        $configuration = $credentials->invoke($controller, $server);
+
+        $this->assertSame('https://s3.example.test', $configuration['endpoint']);
+        $this->assertSame('', $configuration['read_endpoint']);
     }
 }
