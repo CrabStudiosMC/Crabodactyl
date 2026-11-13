@@ -9,9 +9,6 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
     overflow-x: hidden;
     padding: ${(p) => (p.$collapsed ? '32px 16px 16px' : '32px 32px 16px')};
     margin-right: 8px;
-    border-width: 1px;
-    border-style: solid;
-    border-color: rgba(255, 255, 255, 0.08);
     transition:
         width 200ms ease,
         padding 200ms ease;

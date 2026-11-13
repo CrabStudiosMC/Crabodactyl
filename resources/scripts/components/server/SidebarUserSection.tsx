@@ -46,11 +46,11 @@ const SidebarUserSection = ({ minimal = false, serverInternalId }: SidebarUserSe
                 <DropdownMenuTrigger asChild>
                     <button
                         type='button'
-                        className='pyro-sidebar-user-trigger mx-px flex h-12 w-[calc(100%_-_2px)] items-center gap-2.5 overflow-hidden rounded-lg bg-[#ffffff06] px-2 text-left outline-hidden transition-colors hover:bg-[#ffffff0d] data-[state=open]:bg-[#ffffff14]'
+                        className='group pyro-sidebar-user-trigger mx-px flex h-12 w-[calc(100%_-_2px)] items-center gap-2.5 overflow-hidden rounded-lg px-2 text-left outline-hidden transition-colors hover:bg-[#ffffff08]'
                         title='Account menu'
                         aria-label='Open account menu'
                     >
-                        <span className='flex-none rounded-[10.67px] bg-[#ea622780] p-0.5'>
+                        <span className='flex-none rounded-[10.67px] p-0.5'>
                             <UserAvatar
                                 username={username}
                                 size={28}
@@ -70,7 +70,7 @@ const SidebarUserSection = ({ minimal = false, serverInternalId }: SidebarUserSe
                             width={16}
                             height={16}
                             fill='currentColor'
-                            className='pyro-sidebar-collapse-hide flex-none text-zinc-500'
+                            className='pyro-sidebar-collapse-hide flex-none text-zinc-500 transition-colors group-hover:text-brand group-data-[state=open]:text-brand'
                         />
                     </button>
                 </DropdownMenuTrigger>
