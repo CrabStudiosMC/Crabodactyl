@@ -1,5 +1,5 @@
+// Modified by Crabodactyl.
 // Provides necessary information for components to function properly
-// million-ignore
 const PyrodactylProvider = ({ children }) => {
     return (
         <div

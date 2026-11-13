@@ -3,7 +3,6 @@ import { dirnameServerPath, encodePathSegments, getEditorFilename, hashToPath, j
 import type { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { FolderOpenFill, Gear } from '@gravity-ui/icons';
-import { For } from 'million/react';
 import { lazy } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -286,19 +285,17 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
                                 className='max-h-60 overflow-y-auto z-99999 flex flex-col gap-1 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] rounded-xl p-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
                                 sideOffset={8}
                             >
-                                <For each={editorLanguages} memo>
-                                    {(language) => (
-                                        <DropdownMenuItem
-                                            key={language.name}
-                                            className='cursor-pointer text-foreground focus:bg-[#ffffff10]'
-                                            onSelect={() => {
-                                                setLanguage(language);
-                                            }}
-                                        >
-                                            {language.name}
-                                        </DropdownMenuItem>
-                                    )}
-                                </For>
+                                {editorLanguages.map((language) => (
+                                    <DropdownMenuItem
+                                        key={language.name}
+                                        className='cursor-pointer text-foreground focus:bg-[#ffffff10]'
+                                        onSelect={() => {
+                                            setLanguage(language);
+                                        }}
+                                    >
+                                        {language.name}
+                                    </DropdownMenuItem>
+                                ))}
                             </DropdownMenuContent>
                         </DropdownMenu>
 

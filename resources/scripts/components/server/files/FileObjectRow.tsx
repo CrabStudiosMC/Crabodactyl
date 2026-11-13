@@ -148,10 +148,6 @@ const getFileIcon = (file: FileObject): IconComponent => {
     return File;
 };
 
-// million-ignore — Million's block compiler rewrites this component's DOM,
-// rendering `.details` through a block portal rather than as a literal child of
-// `.file_row`. That broke the row's column layout. Opt out so it renders as
-// plain React with the authored DOM.
 function Clickable({ file, onPreview, children }: { file: FileObject; onPreview?: () => void; children: ReactNode }) {
     const [canRead] = usePermissions(['file.read']);
     const [canReadContents] = usePermissions(['file.read-content']);
@@ -212,9 +208,6 @@ function Clickable({ file, onPreview, children }: { file: FileObject; onPreview?
 
 const MemoizedClickable = memo(Clickable, isEqual);
 
-// million-ignore — keep the whole row (the `.file_row` element and its direct
-// `.details` child) as plain React so the block compiler can't restructure the
-// row/column DOM.
 const FileObjectRow = ({
     file,
     isFirst = false,

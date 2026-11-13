@@ -15,11 +15,6 @@ interface RingGaugeProps {
     alarm?: boolean;
 }
 
-// million-ignore -- Million's compiler optimizes components above its complexity
-// threshold and mangles raw inline SVG (<circle>/<text>): it creates the nodes in the
-// HTML namespace, so React warns "tag <circle> unrecognized" and the ring never updates.
-// This directive MUST sit on the component declaration — Million's shouldBeIgnored()
-// only walks UP the AST, so a file-top comment (on the imports) is never seen.
 const RingGauge = ({ value, max, label, displayPercent, alarm }: RingGaugeProps) => {
     const unlimited = !max || max <= 0;
     const ratio = gaugeRatio(value, max);

@@ -19,7 +19,6 @@ const operationProgress = (operation: UploadOperation): number => {
     return Math.min(100, Math.max(0, (operation.loadedBytes / operation.totalBytes) * 100));
 };
 
-// million-ignore -- Million mangles raw SVG circle nodes when optimizing this component.
 const CircleProgress = ({ operation }: { operation: UploadOperation }) => {
     const radius = 12;
     const circumference = 2 * Math.PI * radius;

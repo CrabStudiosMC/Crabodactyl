@@ -1,6 +1,5 @@
 // Modified by Crabodactyl.
 import { BranchesDown } from '@gravity-ui/icons';
-import { For } from 'million/react';
 import { useEffect, useState } from 'react';
 import isEqual from 'react-fast-compare';
 
@@ -115,11 +114,9 @@ const NetworkContainer = () => {
                         <div className='flex-1 pr-6 pl-2'>Notes</div>
                         <div className='w-48 text-right' aria-hidden />
                     </div>
-                    <For each={data} memo>
-                        {(allocation) => (
-                            <AllocationRow key={`${allocation.ip}:${allocation.port}`} allocation={allocation} />
-                        )}
-                    </For>
+                    {data.map((allocation) => (
+                        <AllocationRow key={`${allocation.ip}:${allocation.port}`} allocation={allocation} />
+                    ))}
                 </div>
             ) : (
                 <div className='flex flex-col items-center justify-center min-h-[60vh] py-12 px-4'>

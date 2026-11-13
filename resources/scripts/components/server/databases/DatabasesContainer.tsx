@@ -1,7 +1,6 @@
 // Modified by Crabodactyl.
 import { Database } from '@gravity-ui/icons';
 import { Form, Formik, FormikHelpers } from 'formik';
-import { For } from 'million/react';
 import { useEffect, useMemo, useState } from 'react';
 import { object, string } from 'yup';
 
@@ -246,9 +245,9 @@ const DatabasesContainer = () => {
                         <div className='w-44 pr-14 text-right'>Created At</div>
                         <div className='w-28 text-right' aria-hidden />
                     </div>
-                    <For each={databases} memo>
-                        {(database) => <DatabaseRow key={database.id} database={database} />}
-                    </For>
+                    {databases.map((database) => (
+                        <DatabaseRow key={database.id} database={database} />
+                    ))}
                 </div>
             ) : (
                 <TableEmptyState

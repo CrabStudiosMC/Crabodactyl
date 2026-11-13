@@ -1,5 +1,4 @@
 // Modified by Crabodactyl.
-// million-ignore
 import type { SVGProps } from 'react';
 
 const ModrinthLogo = ({ width = 24, height = 24, fill = 'currentColor', ...rest }: SVGProps<SVGSVGElement>) => {

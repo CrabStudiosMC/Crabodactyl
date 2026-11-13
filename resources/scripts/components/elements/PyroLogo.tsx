@@ -1,5 +1,4 @@
 // Modified by Crabodactyl.
-// million-ignore
 type LogoSize = 'default' | 'lg';
 
 const SIZE_STYLES: Record<LogoSize, { wrapperGap: string; img: string; title: string; subtitle: string }> = {

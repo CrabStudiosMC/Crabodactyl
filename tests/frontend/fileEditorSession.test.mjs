@@ -148,7 +148,6 @@ const mount = (
         '@/helpers': helpers,
         '@codemirror/language-data': { languages: [] },
         '@gravity-ui/icons': { FolderOpenFill: 'FolderOpenFill', Gear: 'Gear' },
-        'million/react': { For: 'For' },
         pathe: { dirname: (path) => path.slice(0, path.lastIndexOf('/')) || '/' },
         sonner: { toast: { success: (message) => successes.push(message), error: () => {} } },
         '@/state/server': {

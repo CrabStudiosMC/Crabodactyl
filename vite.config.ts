@@ -3,7 +3,6 @@ import react from '@vitejs/plugin-react-swc';
 import * as child from 'child_process';
 import fs from 'fs';
 import laravel from 'laravel-vite-plugin';
-import million from 'million/compiler';
 import { fileURLToPath } from 'node:url';
 import path from 'path';
 import { dirname, resolve } from 'pathe';
@@ -152,22 +151,6 @@ export default defineConfig({
     plugins: [
         laravel('resources/scripts/index.tsx'),
         manifestSRI(),
-        million.vite({
-            auto: {
-                // Skip optimization on tiny components — the threshold gates
-                // Million's compiler on JSX complexity (0.05 ≈ "meaningful
-                // render cost"). 0.01 wrapped near every component and added
-                // bundle bytes without a perceivable runtime win.
-                threshold: 0.05,
-            },
-            filter: {
-                // Dither Kit composes raw SVG children dynamically. Million's block
-                // transform creates those nodes in the HTML namespace, which makes
-                // React warn about valid SVG tags such as <g> on every chart render.
-                exclude: ['node_modules/**/*.{jsx,tsx,ts,js,mjs,cjs}', /[\\/]components[\\/]dither-kit[\\/]/],
-            },
-            telemetry: false,
-        }),
         react({
             plugins: [
                 [
