@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { readEditorDraft, removeEditorDraft, writeEditorDraft } from './fileEditorDrafts';
+import {
+    editorDraftKey,
+    persistEditorDraft,
+    readEditorDraft,
+    removeEditorDraft,
+    writeEditorDraft,
+} from './fileEditorDrafts';
 
 const originalSessionStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
 const draftKey = 'pyro:editor:draft:test';
@@ -24,6 +30,9 @@ describe('file editor draft storage', () => {
     });
 
     afterEach(() => {
+        storage.removeItem = (key) => contents.delete(key);
+        Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage });
+        removeEditorDraft(draftKey);
         if (originalSessionStorage) {
             Object.defineProperty(globalThis, 'sessionStorage', originalSessionStorage);
         } else {
@@ -31,8 +40,8 @@ describe('file editor draft storage', () => {
         }
     });
 
-    it('returns an empty document for a missing draft', () => {
-        expect(readEditorDraft(draftKey)).toEqual({ content: '', failed: false });
+    it('distinguishes a missing draft from an explicitly empty document', () => {
+        expect(readEditorDraft(draftKey)).toEqual({ content: null, failed: false });
     });
 
     it('preserves an explicitly empty draft', () => {
@@ -54,16 +63,16 @@ describe('file editor draft storage', () => {
         storage.getItem = () => {
             throw new DOMException('Storage is blocked', 'SecurityError');
         };
-        expect(readEditorDraft(draftKey)).toEqual({ content: '', failed: true });
+        expect(readEditorDraft(draftKey)).toEqual({ content: null, failed: true });
     });
 
-    it('reports quota exhaustion and preserves the previous recoverable draft', () => {
+    it('retains the latest draft during navigation when storage quota is exhausted', () => {
         contents.set(draftKey, 'previous draft');
         storage.setItem = () => {
             throw new DOMException('Storage is full', 'QuotaExceededError');
         };
         expect(writeEditorDraft(draftKey, 'new edits')).toBe(false);
-        expect(readEditorDraft(draftKey)).toEqual({ content: 'previous draft', failed: false });
+        expect(readEditorDraft(draftKey)).toEqual({ content: 'new edits', failed: true });
     });
 
     it('reports failed draft removal', () => {
@@ -73,6 +82,7 @@ describe('file editor draft storage', () => {
         };
         expect(removeEditorDraft(draftKey)).toBe(false);
         expect(contents.get(draftKey)).toBe('current draft');
+        expect(readEditorDraft(draftKey)).toEqual({ content: null, failed: true });
     });
 
     it('handles failure while accessing session storage itself', () => {
@@ -82,8 +92,9 @@ describe('file editor draft storage', () => {
                 throw new DOMException('Storage is blocked', 'SecurityError');
             },
         });
-        expect(readEditorDraft(draftKey)).toEqual({ content: '', failed: true });
+        expect(readEditorDraft(draftKey)).toEqual({ content: null, failed: true });
         expect(writeEditorDraft(draftKey, 'new edits')).toBe(false);
+        expect(readEditorDraft(draftKey)).toEqual({ content: 'new edits', failed: true });
         expect(removeEditorDraft(draftKey)).toBe(false);
     });
 
@@ -96,5 +107,38 @@ describe('file editor draft storage', () => {
         storage.setItem = setItem;
         expect(writeEditorDraft(draftKey, 'new edits')).toBe(true);
         expect(readEditorDraft(draftKey)).toEqual({ content: 'new edits', failed: false });
+    });
+
+    it('recovers existing-file drafts independently of other files, servers and new-file drafts', () => {
+        const keys = [
+            editorDraftKey('server-a', '/server.properties'),
+            editorDraftKey('server-a', '/config/server.properties'),
+            editorDraftKey('server-b', '/server.properties'),
+            editorDraftKey('server-a'),
+        ];
+        keys.forEach((key, index) => writeEditorDraft(key, `draft ${index}`));
+        keys.forEach((key, index) => expect(readEditorDraft(key).content).toBe(`draft ${index}`));
+        expect(editorDraftKey('server-a')).toBe('pyro:editor:draft:server-a');
+    });
+
+    it('retains an emptied existing file instead of falling back to its server contents', () => {
+        expect(persistEditorDraft(draftKey, '', 'server contents')).toBe(true);
+        expect(readEditorDraft(draftKey).content ?? 'server contents').toBe('');
+    });
+
+    it('clears drafts after saving or undoing back to the saved document', () => {
+        persistEditorDraft(draftKey, 'edited', 'original');
+        expect(persistEditorDraft(draftKey, 'edited', 'edited')).toBe(true);
+        expect(readEditorDraft(draftKey).content).toBeNull();
+        persistEditorDraft(draftKey, 'more edits', 'edited');
+        expect(persistEditorDraft(draftKey, 'edited', 'edited')).toBe(true);
+        expect(readEditorDraft(draftKey).content).toBeNull();
+    });
+
+    it('preserves edits made while an earlier snapshot is being saved', () => {
+        persistEditorDraft(draftKey, 'saved snapshot', 'original');
+        persistEditorDraft(draftKey, 'newer typing', 'original');
+        expect(persistEditorDraft(draftKey, 'newer typing', 'saved snapshot')).toBe(true);
+        expect(readEditorDraft(draftKey).content).toBe('newer typing');
     });
 });

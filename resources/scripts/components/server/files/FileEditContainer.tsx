@@ -24,7 +24,12 @@ import Spinner from '@/components/elements/Spinner';
 import { json5Language } from '@/components/elements/editor/editorState';
 import FileManagerBreadcrumbs from '@/components/server/files/FileManagerBreadcrumbs';
 import FileNameModal from '@/components/server/files/FileNameModal';
-import { readEditorDraft, removeEditorDraft, writeEditorDraft } from '@/components/server/files/fileEditorDrafts';
+import {
+    editorDraftKey,
+    persistEditorDraft,
+    readEditorDraft,
+    removeEditorDraft,
+} from '@/components/server/files/fileEditorDrafts';
 import { exceedsEditorLimit } from '@/components/server/files/fileEditorSize';
 import { formatFileContents } from '@/components/server/files/formatFileContents';
 
@@ -46,6 +51,7 @@ interface SessionProps {
     action: 'edit' | 'new';
     filename: string;
     inheritedContent?: string;
+    inheritedSavedContent?: string;
 }
 
 const readPreference = (key: string): boolean => {
@@ -56,7 +62,7 @@ const readPreference = (key: string): boolean => {
     }
 };
 
-const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps) => {
+const FileEditorSession = ({ action, filename, inheritedContent, inheritedSavedContent }: SessionProps) => {
     const location = useLocation();
     const [initialLocation] = useState(location);
     const [inheritedBuffer] = useState(inheritedContent);
@@ -74,6 +80,11 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
     const fetchFileContentRef = useRef<(() => Promise<string>) | null>(null);
     const setEditorContentRef = useRef<((content: string) => void) | null>(null);
     const [draftRecoveryFailed, setDraftRecoveryFailed] = useState(false);
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [recoveredDraft, setRecoveredDraft] = useState(false);
+    const savedContentRef = useRef<string | null>(
+        action === 'new' ? '' : (inheritedSavedContent ?? inheritedBuffer ?? null),
+    );
 
     const [wordWrap, setWordWrap] = useState(() => readPreference('pyro:editor:word-wrap'));
     const [formatOnSave, setFormatOnSave] = useState(() => readPreference('pyro:editor:format-on-save'));
@@ -93,7 +104,17 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
     const uuid = ServerContext.useStoreState((state) => state.server.data!.uuid);
     const setDirectory = ServerContext.useStoreActions((actions) => actions.files.setDirectory);
     const { addError, clearFlashes } = useFlash();
-    const draftKey = action === 'new' ? `pyro:editor:draft:${uuid}` : null;
+    const draftKey = editorDraftKey(uuid, action === 'edit' ? filename : undefined);
+
+    useEffect(() => {
+        if (!hasUnsavedChanges && !saving) return;
+        const preventUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', preventUnload);
+        return () => window.removeEventListener('beforeunload', preventUnload);
+    }, [hasUnsavedChanges, saving]);
 
     useEffect(() => {
         aliveRef.current = true;
@@ -108,12 +129,18 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
             action === 'new' ? joinServerPath('/', hashToPath(initialLocation.hash)) : dirnameServerPath(filename),
         );
         if (action === 'new') {
-            const draft = readEditorDraft(`pyro:editor:draft:${uuid}`);
-            setContent(draft.content);
-            setExceedsReadLimit(exceedsEditorLimit(draft.content, maxEditSize));
-            setDraftRecoveryFailed(draft.failed);
+            const draft = readEditorDraft(draftKey);
+            const text = draft.content ?? '';
+            setContent(text);
+            setHasUnsavedChanges(text.length > 0);
+            setRecoveredDraft(text.length > 0);
+            setExceedsReadLimit(exceedsEditorLimit(text, maxEditSize));
+            const persisted = persistEditorDraft(draftKey, text, '');
+            setDraftRecoveryFailed(draft.failed || !persisted);
             setLoading(false);
         } else if (inheritedBuffer !== undefined) {
+            setHasUnsavedChanges(inheritedBuffer !== savedContentRef.current);
+            setDraftRecoveryFailed(!persistEditorDraft(draftKey, inheritedBuffer, savedContentRef.current));
             // Consume transferred edits once so history navigation loads fresh server content.
             navigate(initialLocation.pathname + initialLocation.hash, {
                 replace: true,
@@ -123,8 +150,15 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
             getFileContents(uuid, filename)
                 .then((text) => {
                     if (!cancelled) {
-                        setContent(text);
-                        setExceedsReadLimit(exceedsEditorLimit(text, maxEditSize));
+                        const draft = readEditorDraft(draftKey);
+                        const next = draft.content ?? text;
+                        savedContentRef.current = text;
+                        setContent(next);
+                        setHasUnsavedChanges(next !== text);
+                        setRecoveredDraft(next !== text);
+                        const persisted = persistEditorDraft(draftKey, next, text);
+                        setDraftRecoveryFailed(draft.failed || !persisted);
+                        setExceedsReadLimit(exceedsEditorLimit(next, maxEditSize));
                     }
                 })
                 .catch((error) => {
@@ -137,14 +171,18 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
         return () => {
             cancelled = true;
         };
-    }, [action, filename, uuid, setDirectory, initialLocation, inheritedBuffer, navigate, maxEditSize]);
+    }, [action, filename, uuid, setDirectory, initialLocation, inheritedBuffer, navigate, maxEditSize, draftKey]);
 
     const handleContentChanged = useCallback(
         (value: string) => {
             setExceedsReadLimit(exceedsEditorLimit(value, maxEditSize));
-            if (draftKey) setDraftRecoveryFailed(!writeEditorDraft(draftKey, value));
+            setHasUnsavedChanges(action === 'new' ? value.length > 0 : value !== savedContentRef.current);
+            // A pending save can replace the old baseline even after the user has undone back to it.
+            setDraftRecoveryFailed(
+                !persistEditorDraft(draftKey, value, savingRef.current ? null : savedContentRef.current),
+            );
         },
-        [draftKey, maxEditSize],
+        [action, draftKey, maxEditSize],
     );
 
     const save = async (name?: string): Promise<void> => {
@@ -167,13 +205,16 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
                 setEditorContentRef.current?.(payload);
                 latest = payload;
             }
+            savedContentRef.current = payload;
+            setHasUnsavedChanges(latest !== payload);
+            setRecoveredDraft(false);
+            setDraftRecoveryFailed(!persistEditorDraft(draftKey, latest, payload));
             toast.success(`Saved ${finalName}`);
             if (name) {
-                if (draftKey) {
-                    setDraftRecoveryFailed(!removeEditorDraft(draftKey));
-                }
+                persistEditorDraft(editorDraftKey(uuid, finalName), latest, payload);
+                setDraftRecoveryFailed(!removeEditorDraft(draftKey));
                 navigate(`/server/${id}/files/edit${encodePathSegments(finalName)}`, {
-                    state: { fileEditor: { uuid, filename: finalName, content: latest } },
+                    state: { fileEditor: { uuid, filename: finalName, content: latest, savedContent: payload } },
                 });
             }
         } catch (error) {
@@ -192,9 +233,15 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
     return (
         <ServerContentBlock className='p-0!' title={action === 'edit' ? `Editing ${filename}` : `New File`}>
             <FlashMessageRender byKey={'files:view'} />
+            {hasUnsavedChanges && (
+                <p role='status' className='px-4 py-3 text-sm text-amber-200'>
+                    {recoveredDraft ? 'Recovered unsaved changes.' : 'Unsaved changes.'}{' '}
+                    {!draftRecoveryFailed && 'Your draft is kept in this tab until you save.'}
+                </p>
+            )}
             {draftRecoveryFailed && (
                 <p role='alert' className='px-4 py-3 text-amber-200'>
-                    Draft recovery is unavailable. Save your file before refreshing or leaving this page.
+                    Browser draft storage is unavailable. Save your file before refreshing or closing this tab.
                 </p>
             )}
             {exceedsReadLimit && (
@@ -224,9 +271,9 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
 
             <div className='sm:ml-14 sm:mr-14 mx-2 border-[1px] border-[#ffffff12] rounded-xl overflow-hidden bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)]'>
                 {/* Breadcrumb + Save header — mirrors the file list's breadcrumb + search row */}
-                <div className='flex items-center gap-3 px-3 py-2 border-b border-[#ffffff08]'>
+                <div className='flex flex-wrap items-center gap-3 px-3 py-2 border-b border-[#ffffff08]'>
                     <ErrorBoundary>
-                        <div className='flex-1 min-w-0'>
+                        <div className='w-full sm:w-auto sm:flex-1 min-w-0'>
                             <FileManagerBreadcrumbs
                                 withinFileEditor
                                 filename={filename}
@@ -246,7 +293,12 @@ const FileEditorSession = ({ action, filename, inheritedContent }: SessionProps)
                     <div className='flex flex-row gap-1 items-center flex-shrink-0'>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <ActionButton variant='secondary' size='sm' className='gap-2'>
+                                <ActionButton
+                                    variant='secondary'
+                                    size='sm'
+                                    className='gap-2'
+                                    aria-label='Select file language'
+                                >
                                     <svg
                                         xmlns='http://www.w3.org/2000/svg'
                                         width='16'
@@ -449,6 +501,11 @@ const FileEditContainer = () => {
             action={mode}
             filename={filename}
             inheritedContent={inheritedContent}
+            inheritedSavedContent={
+                inheritedContent !== undefined && typeof inherited?.savedContent === 'string'
+                    ? inherited.savedContent
+                    : undefined
+            }
         />
     );
 };

@@ -56,7 +56,13 @@ let mounted;
 const mount = (
     action = 'edit',
     filename = '/example.txt',
-    { formatOnSave = false, formatter = formatFileContents, maxFileEditorSize, hash = '' } = {},
+    {
+        formatOnSave = false,
+        formatter = formatFileContents,
+        maxFileEditorSize,
+        hash = '',
+        sessionStorage: initialStorage,
+    } = {},
 ) => {
     const frames = new Map();
     const reads = [];
@@ -65,9 +71,19 @@ const mount = (
     const errors = [];
     const successes = [];
     const localStorage = storage();
-    const sessionStorage = storage();
+    const sessionStorage = initialStorage ?? storage();
+    const listeners = new Map();
+    const window = {
+        SiteConfiguration: { maxFileEditorSize },
+        addEventListener: (type, handler) => {
+            if (!listeners.has(type)) listeners.set(type, new Set());
+            listeners.get(type).add(handler);
+        },
+        removeEventListener: (type, handler) => listeners.get(type)?.delete(handler),
+        confirm: () => true,
+    };
     const draftModule = {};
-    new Function('exports', 'sessionStorage', draftCode)(draftModule, sessionStorage);
+    new Function('exports', 'sessionStorage', 'window', draftCode)(draftModule, sessionStorage, window);
     localStorage.setItem('pyro:editor:format-on-save', formatOnSave ? '1' : '0');
     let params = { action, '*': filename };
     let location = { state: null, hash, pathname: `/server/server/files/${action}${filename}` };
@@ -190,12 +206,6 @@ const mount = (
         throw new Error(`Unsupported test dependency: ${name}`);
     };
     const exports = {};
-    const window = {
-        SiteConfiguration: { maxFileEditorSize },
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        confirm: () => true,
-    };
     const Component = new Function(
         'require',
         'exports',
@@ -308,6 +318,22 @@ const mount = (
             return elements(tree)
                 .filter((element) => element.props?.role === 'alert')
                 .map(text);
+        },
+        get statuses() {
+            return elements(tree)
+                .filter((element) => element.props?.role === 'status')
+                .map(text);
+        },
+        beforeUnload() {
+            const event = {
+                defaultPrevented: false,
+                returnValue: undefined,
+                preventDefault() {
+                    this.defaultPrevented = true;
+                },
+            };
+            for (const handler of listeners.get('beforeunload') ?? []) handler(event);
+            return event;
         },
         async type(value) {
             expect(editor).toBeDefined();
@@ -459,6 +485,163 @@ describe('file editor sessions', () => {
         app.reads.find((read) => read.path === '/second.txt').resolve('same contents');
         await app.settle();
         expect(app.editor.document).toBe('same contents');
+    });
+
+    test.each(['unsaved edits', ''])('recovers an existing-file draft after navigation (%j)', async (draft) => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('server contents');
+        await app.settle();
+        expect(app.beforeUnload().defaultPrevented).toBe(false);
+        await app.type(draft);
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        await app.route('edit', '/second.txt');
+        app.reads[1].resolve('second file');
+        await app.settle();
+        expect(app.beforeUnload().defaultPrevented).toBe(false);
+        await app.route('edit', '/first.txt');
+        app.reads[2].resolve('server contents');
+        await app.settle();
+        expect(app.editor.document).toBe(draft);
+        expect(app.statuses.join('')).toContain('Recovered unsaved changes.');
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+    });
+
+    test('recovers an existing-file draft after a fresh page load', async () => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('server contents');
+        await app.settle();
+        await app.type('unsaved edits');
+        app.unmount();
+        const refreshed = mount('edit', '/first.txt', { sessionStorage: app.sessionStorage });
+        refreshed.reads[0].resolve('server contents');
+        await refreshed.settle();
+        expect(refreshed.editor.document).toBe('unsaved edits');
+        expect(refreshed.statuses.join('')).toContain('Recovered unsaved changes.');
+    });
+
+    test('clears existing-file recovery and unload protection only after a successful save', async () => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('server contents');
+        await app.settle();
+        await app.type('edited contents');
+        await app.save();
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        app.writes[0].reject(new Error('Write failed'));
+        await app.settle();
+        expect(app.sessionStorage.getItem('pyro:editor:draft:v1:server-uuid:/first.txt')).toBe('edited contents');
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        expect(app.statuses.join('')).toContain('Unsaved changes.');
+        await app.save();
+        app.writes[1].resolve();
+        await app.settle();
+        expect(app.sessionStorage.getItem('pyro:editor:draft:v1:server-uuid:/first.txt')).toBeNull();
+        expect(app.statuses).toHaveLength(0);
+        expect(app.beforeUnload().defaultPrevented).toBe(false);
+    });
+
+    test('retains a later Undo to the old baseline when a pending save completes after navigation', async () => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('original');
+        await app.settle();
+        await app.type('saved snapshot');
+        await app.save();
+        await app.type('original');
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        await app.route('edit', '/second.txt');
+        app.reads[1].resolve('second file');
+        await app.settle();
+        app.writes[0].resolve();
+        await app.settle();
+        await app.route('edit', '/first.txt');
+        app.reads[2].resolve('saved snapshot');
+        await app.settle();
+        expect(app.editor.document).toBe('original');
+        expect(app.statuses.join('')).toContain('Recovered unsaved changes.');
+    });
+
+    test('removes recovery that already matches the server so later external edits remain visible', async () => {
+        const app = mount('edit', '/first.txt');
+        app.sessionStorage.setItem('pyro:editor:draft:v1:server-uuid:/first.txt', 'server contents');
+        app.reads[0].resolve('server contents');
+        await app.settle();
+        expect(app.sessionStorage.getItem('pyro:editor:draft:v1:server-uuid:/first.txt')).toBeNull();
+        await app.route('edit', '/second.txt');
+        app.reads[1].resolve('second file');
+        await app.settle();
+        await app.route('edit', '/first.txt');
+        app.reads[2].resolve('newer server contents');
+        await app.settle();
+        expect(app.editor.document).toBe('newer server contents');
+        expect(app.statuses).toHaveLength(0);
+    });
+
+    test('retains a draft when an older GET resolves after an unmounted save completes', async () => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('original');
+        await app.settle();
+        await app.type('saved edit');
+        await app.save();
+        await app.route('edit', '/second.txt');
+        app.reads[1].resolve('second file');
+        await app.settle();
+        await app.route('edit', '/first.txt');
+        app.writes[0].resolve();
+        await app.settle();
+        app.reads[2].resolve('original');
+        await app.settle();
+        expect(app.editor.document).toBe('saved edit');
+    });
+
+    test('keeps drafts across internal navigation and warns when browser storage fails', async () => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('server contents');
+        await app.settle();
+        app.sessionStorage.setItem = () => {
+            throw new Error('Storage is full');
+        };
+        await app.type('latest edits');
+        expect(app.alerts.join('')).toContain('Browser draft storage is unavailable.');
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        await app.route('edit', '/second.txt');
+        app.reads[1].resolve('second file');
+        await app.settle();
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        await app.route('edit', '/first.txt');
+        app.reads[2].resolve('server contents');
+        await app.settle();
+        expect(app.editor.document).toBe('latest edits');
+        expect(app.alerts.join('')).toContain('Browser draft storage is unavailable.');
+        app.unmount();
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+    });
+
+    test('releases memory-only draft unload protection after the file is saved', async () => {
+        const app = mount('edit', '/first.txt');
+        app.reads[0].resolve('server contents');
+        await app.settle();
+        app.sessionStorage.setItem = () => {
+            throw new Error('Storage is full');
+        };
+        await app.type('latest edits');
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        await app.save();
+        app.writes[0].resolve();
+        await app.settle();
+        expect(app.beforeUnload().defaultPrevented).toBe(false);
+        expect(app.statuses).toHaveLength(0);
+    });
+
+    test('does not protect a blank new document after all text is erased with storage blocked', async () => {
+        const app = mount('new', '');
+        app.sessionStorage.setItem = () => {
+            throw new Error('Storage is full');
+        };
+        await app.type('temporary draft');
+        expect(app.beforeUnload().defaultPrevented).toBe(true);
+        await app.type('');
+        expect(app.editor.document).toBe('');
+        expect(app.beforeUnload().defaultPrevented).toBe(false);
+        expect(app.statuses).toHaveLength(0);
     });
 
     test('starts a fresh new-file session when there is no saved draft', async () => {

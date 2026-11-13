@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Check, ChevronRight } from '@gravity-ui/icons';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as React from 'react';
@@ -54,9 +55,11 @@ DropdownMenuSubContent.displayName = DropdownMenuPrimitive.SubContent.displayNam
 
 const DropdownMenuContent = React.forwardRef<
     React.ElementRef<typeof DropdownMenuPrimitive.Content>,
-    React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 4, ...props }, ref) => (
-    <DropdownMenuPrimitive.Portal>
+    React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & {
+        portalContainer?: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Portal>['container'];
+    }
+>(({ className, sideOffset = 4, portalContainer, ...props }, ref) => (
+    <DropdownMenuPrimitive.Portal container={portalContainer}>
         <DropdownMenuPrimitive.Content
             ref={ref}
             sideOffset={sideOffset}

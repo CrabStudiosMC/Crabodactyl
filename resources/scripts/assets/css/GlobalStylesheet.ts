@@ -26,8 +26,13 @@ export default createGlobalStyle`
         margin: 0;
     }
 
-    textarea, select, input, button, button:focus, button:focus-visible {
+    textarea, select, input, button {
         outline: none;
+    }
+
+    :is(textarea, select, input, button, a, [role='button'], [tabindex]):focus-visible {
+        outline: 2px solid var(--color-brand) !important;
+        outline-offset: 3px;
     }
 
     input[type=number]::-webkit-outer-spin-button,

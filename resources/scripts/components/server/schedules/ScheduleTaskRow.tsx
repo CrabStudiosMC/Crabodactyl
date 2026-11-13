@@ -4,6 +4,7 @@ import {
     ChevronUp,
     CircleQuestion,
     CloudArrowUpIn,
+    Eye,
     PencilToLine,
     Power,
     Terminal,
@@ -15,6 +16,7 @@ import ActionButton from '@/components/elements/ActionButton';
 import Can from '@/components/elements/Can';
 import ConfirmationModal from '@/components/elements/ConfirmationModal';
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
+import { Dialog } from '@/components/elements/dialog';
 import TaskDetailsModal from '@/components/server/schedules/TaskDetailsModal';
 
 import { httpErrorToHuman } from '@/api/http';
@@ -74,6 +76,7 @@ const ScheduleTaskRow = ({
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
+    const [detailsVisible, setDetailsVisible] = useState(false);
     const appendSchedule = ServerContext.useStoreActions((actions) => actions.schedules.appendSchedule);
 
     const onConfirmDeletion = () => {
@@ -97,7 +100,7 @@ const ScheduleTaskRow = ({
     const payloadPreview = task.payload || '';
 
     return (
-        <div className='flex flex-col md:flex-row md:items-center px-4 py-3 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-2 md:gap-0 relative'>
+        <div className='flex min-w-0 flex-col @min-[56rem]/tasks:flex-row @min-[56rem]/tasks:items-center px-4 py-3 border-b border-[#ffffff08] last:border-b-0 hover:bg-[#ffffff04] transition-colors gap-2 @min-[56rem]/tasks:gap-0 relative'>
             <SpinnerOverlay visible={isLoading} fixed size='large' />
             <TaskDetailsModal
                 schedule={schedule}
@@ -105,6 +108,41 @@ const ScheduleTaskRow = ({
                 visible={isEditing}
                 onModalDismissed={() => setIsEditing(false)}
             />
+            <Dialog
+                open={detailsVisible}
+                onClose={() => setDetailsVisible(false)}
+                title={`Task ${task.sequenceId} details`}
+                hideCloseIcon
+            >
+                <dl className='mt-4 space-y-4 text-sm'>
+                    <div>
+                        <dt className='text-zinc-400'>Action</dt>
+                        <dd className='mt-1 text-zinc-100'>{title}</dd>
+                    </div>
+                    <div>
+                        <dt className='text-zinc-400'>{task.action === 'backup' ? 'Ignored files' : 'Payload'}</dt>
+                        <dd className='mt-1 font-mono whitespace-pre-wrap break-all text-zinc-100'>
+                            {payloadPreview || (task.action === 'backup' ? 'Use .pyroignore defaults' : 'None')}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className='text-zinc-400'>Delay</dt>
+                        <dd className='mt-1 text-zinc-100'>{delayLabel(task)}</dd>
+                        <dd className='mt-1 text-xs text-zinc-400'>{delayTooltip(task)}</dd>
+                    </div>
+                    <div>
+                        <dt className='text-zinc-400'>On failure</dt>
+                        <dd className='mt-1 text-zinc-100'>
+                            {task.continueOnFailure ? 'Continue to the next task' : 'Stop the task chain'}
+                        </dd>
+                    </div>
+                </dl>
+                <Dialog.Footer>
+                    <ActionButton variant='secondary' onClick={() => setDetailsVisible(false)}>
+                        Close
+                    </ActionButton>
+                </Dialog.Footer>
+            </Dialog>
             <ConfirmationModal
                 title='Confirm task deletion'
                 buttonText='Delete Task'
@@ -116,7 +154,7 @@ const ScheduleTaskRow = ({
             </ConfirmationModal>
 
             {/* Action (icon + label) */}
-            <div className='w-52 pr-4 flex items-center gap-3 shrink-0'>
+            <div className='@min-[56rem]/tasks:w-52 @min-[56rem]/tasks:pr-4 flex items-center gap-3 shrink-0'>
                 {canReorder && (
                     <Can action='schedule.update'>
                         <div className='shrink-0 flex flex-col justify-center -my-1'>
@@ -151,14 +189,22 @@ const ScheduleTaskRow = ({
 
             {/* Payload */}
             <div
-                className='flex-1 min-w-0 max-w-md pr-4 hidden md:block font-mono text-xs text-zinc-400 truncate'
+                className='flex-1 min-w-0 max-w-md pr-4 hidden @min-[56rem]/tasks:block font-mono text-xs text-zinc-400 truncate'
                 title={task.payload}
             >
                 {payloadPreview || <span className='text-zinc-600'>—</span>}
             </div>
+            <div className='min-w-0 @min-[56rem]/tasks:hidden font-mono text-xs text-zinc-300 whitespace-pre-wrap break-all'>
+                {payloadPreview || (task.action === 'backup' ? 'Use .pyroignore defaults' : 'No payload')}
+            </div>
+            <div className='flex flex-wrap items-center gap-2 @min-[56rem]/tasks:hidden text-xs text-zinc-400'>
+                <span>{delayLabel(task)}</span>
+                <span aria-hidden>·</span>
+                <span>{task.continueOnFailure ? 'Continue on failure' : 'Stop on failure'}</span>
+            </div>
 
             {/* Delay */}
-            <div className='w-44 pr-4 hidden lg:flex justify-end'>
+            <div className='w-44 shrink-0 pr-4 hidden @min-[56rem]/tasks:flex justify-end'>
                 <span
                     title={delayTooltip(task)}
                     className='inline-flex items-center text-[11px] px-2 py-0.5 rounded border border-zinc-500/30 bg-zinc-500/10 text-zinc-300 whitespace-nowrap'
@@ -168,7 +214,7 @@ const ScheduleTaskRow = ({
             </div>
 
             {/* On Failure */}
-            <div className='w-32 pr-4 hidden lg:flex justify-end'>
+            <div className='w-32 shrink-0 pr-4 hidden @min-[56rem]/tasks:flex justify-end'>
                 {task.continueOnFailure ? (
                     <span className='inline-flex items-center text-[11px] px-2 py-0.5 rounded border border-yellow-500/30 bg-yellow-500/10 text-yellow-300'>
                         Continue
@@ -181,8 +227,24 @@ const ScheduleTaskRow = ({
             </div>
 
             {/* Actions */}
-            <div className='shrink-0 flex items-center gap-2 md:justify-end md:ml-auto'>
-                <Can action='schedule.update'>
+            <div className='shrink-0 flex items-center gap-2 @min-[56rem]/tasks:w-44 @min-[56rem]/tasks:justify-end @min-[56rem]/tasks:ml-auto'>
+                <Can
+                    action='schedule.update'
+                    renderOnError={
+                        <Can action='schedule.read'>
+                            <ActionButton
+                                variant='secondary'
+                                size='sm'
+                                onClick={() => setDetailsVisible(true)}
+                                aria-label={`View details for task ${task.sequenceId}`}
+                                className='flex items-center gap-1.5'
+                            >
+                                <Eye width={16} height={16} fill='currentColor' />
+                                Details
+                            </ActionButton>
+                        </Can>
+                    }
+                >
                     <ActionButton
                         variant='secondary'
                         size='sm'

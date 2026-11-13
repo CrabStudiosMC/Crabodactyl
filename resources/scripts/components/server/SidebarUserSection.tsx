@@ -20,12 +20,13 @@ interface SidebarUserSectionProps {
     minimal?: boolean;
     /** When set, the Admin link points to that server's admin page instead of /admin. */
     serverInternalId?: number;
+    menuContainer?: HTMLElement | null;
 }
 
 const menuItemClass =
     'h-8 gap-2 px-2 text-sm font-medium text-zinc-100 cursor-pointer focus:bg-[#ffffff10] hover:bg-[#ffffff10]';
 
-const SidebarUserSection = ({ minimal = false, serverInternalId }: SidebarUserSectionProps) => {
+const SidebarUserSection = ({ minimal = false, serverInternalId, menuContainer }: SidebarUserSectionProps) => {
     const username = useStoreState((state: ApplicationStore) => state.user.data?.username);
     const rootAdmin = useStoreState((state: ApplicationStore) => state.user.data?.rootAdmin);
 
@@ -75,6 +76,7 @@ const SidebarUserSection = ({ minimal = false, serverInternalId }: SidebarUserSe
                     </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
+                    portalContainer={menuContainer}
                     side='top'
                     align='start'
                     sideOffset={8}

@@ -12,7 +12,7 @@ import ApiKeyModal from '@/components/dashboard/ApiKeyModal';
 import ActionButton from '@/components/elements/ActionButton';
 import Code from '@/components/elements/Code';
 import FormikFieldWrapper from '@/components/elements/FormikFieldWrapper';
-import Input from '@/components/elements/Input';
+import Input, { Textarea } from '@/components/elements/Input';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import PageContentBlock from '@/components/elements/PageContentBlock';
 import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
@@ -70,6 +70,8 @@ const AccountApiContainer = () => {
     const [deleteIdentifier, setDeleteIdentifier] = useState('');
     const [keys, setKeys] = useState<ApiKey[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [apiKey, setApiKey] = useState('');
     const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
@@ -78,11 +80,24 @@ const AccountApiContainer = () => {
     const { addError, clearFlashes } = useStoreActions((actions: Actions<ApplicationStore>) => actions.flashes);
 
     useEffect(() => {
+        let cancelled = false;
+        setLoading(true);
+        setLoadError(null);
         getApiKeys()
-            .then((keys) => setKeys(keys))
-            .then(() => setLoading(false))
-            .catch((error) => clearAndAddHttpError(error));
-    }, []);
+            .then((keys) => {
+                if (!cancelled) setKeys(keys);
+            })
+            .catch((error) => {
+                if (!cancelled) setLoadError(httpErrorToHuman(error));
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [loadAttempt]);
 
     const doDeletion = (identifier: string) => {
         setLoading(true);
@@ -146,18 +161,28 @@ const AccountApiContainer = () => {
                             <Form id='create-api-form' className='space-y-4'>
                                 <SpinnerOverlay visible={isSubmitting} />
                                 <FormikFieldWrapper
+                                    id='api-key-description'
                                     label='Description'
                                     name='description'
                                     description='A description of this API key.'
                                 >
-                                    <Field name='description' as={Input} className='w-full' />
+                                    <Field id='api-key-description' name='description' as={Input} className='w-full' />
                                 </FormikFieldWrapper>
                                 <FormikFieldWrapper
+                                    id='api-key-allowed-ips'
                                     label='Allowed IPs'
                                     name='allowedIps'
                                     description='Leave blank to allow any IP, otherwise list each IP on a new line. CIDR ranges are supported.'
                                 >
-                                    <Field name='allowedIps' as={Input} className='w-full' />
+                                    <Field
+                                        id='api-key-allowed-ips'
+                                        name='allowedIps'
+                                        as={Textarea}
+                                        rows={3}
+                                        spellCheck={false}
+                                        placeholder={'192.0.2.1\n198.51.100.0/24'}
+                                        className='w-full'
+                                    />
                                 </FormikFieldWrapper>
                                 <button type='submit' className='hidden' />
                             </Form>
@@ -206,8 +231,17 @@ const AccountApiContainer = () => {
                 </Dialog.Confirm>
 
                 {loading && keys.length === 0 ? (
-                    <div className='py-12'>
+                    <div className='relative py-12'>
                         <SpinnerOverlay visible />
+                    </div>
+                ) : loadError ? (
+                    <div className='px-5 py-10 text-center space-y-3'>
+                        <p role='alert' className='text-sm text-red-400'>
+                            {loadError}
+                        </p>
+                        <ActionButton variant='secondary' onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+                            Retry
+                        </ActionButton>
                     </div>
                 ) : keys.length === 0 ? (
                     <div className='px-5 py-14 text-center'>

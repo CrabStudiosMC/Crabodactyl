@@ -189,7 +189,7 @@ const VariableBox = ({ variable, onSaveStateChange }: Props) => {
                     </span>
                     <input
                         className='flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed'
-                        onKeyUp={(e) => {
+                        onChange={(e) => {
                             if (editable) queueVariableValue(e.currentTarget.value);
                         }}
                         readOnly={!editable}

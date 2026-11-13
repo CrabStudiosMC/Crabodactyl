@@ -68,6 +68,7 @@ const terminalProps: ITerminalOptions = {
     cursorStyle: 'underline',
     cursorInactiveStyle: 'none',
     allowTransparency: true,
+    screenReaderMode: true,
     // The search addon highlights matches via terminal.registerDecoration(), which is
     // still a "proposed" API in xterm 5.5. Without this flag, findNext() throws as soon
     // as it tries to decorate a match, the error is swallowed by the debounced handler,
@@ -491,18 +492,18 @@ const Console = () => {
             className='group bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl hover:border-[#ffffff20] transition-all duration-150 overflow-hidden shadow-sm'
             onKeyDown={handleConsoleKeyDown}
         >
-            <div className='flex items-center justify-between gap-2 border-b-[1px] border-[#ffffff11] bg-[#0f0f0f] px-3 py-2'>
-                <h3 className='text-sm font-semibold text-zinc-100 transition-colors duration-150 group-hover:text-white'>
+            <div className='flex flex-wrap items-center justify-between gap-2 border-b-[1px] border-[#ffffff11] bg-[#0f0f0f] px-3 py-2'>
+                <h3 className='flex-1 sm:flex-none text-sm font-semibold text-zinc-100 transition-colors duration-150 group-hover:text-white'>
                     Console
                 </h3>
-                <div className='flex items-center gap-2'>
+                <div className={clsx(searchOpen ? 'contents sm:flex' : 'flex', 'items-center gap-2')}>
                     {/* Expands in place into the search field instead of opening an
                         overlay — the icon button is the left edge of the control. */}
                     <div
                         className={clsx(
                             'inline-flex items-center rounded-lg border transition-colors',
                             searchOpen
-                                ? 'border-[#ffffff20] bg-[#ffffff14]'
+                                ? 'order-2 w-full min-w-0 sm:order-none sm:w-auto border-[#ffffff20] bg-[#ffffff14]'
                                 : 'border-[#ffffff15] bg-[#ffffff0d] hover:bg-[#ffffff14] hover:border-[#ffffff20]',
                         )}
                     >
@@ -533,7 +534,9 @@ const Console = () => {
                             spellCheck={false}
                             className={clsx(
                                 'border-0 bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:ring-0 transition-all duration-200',
-                                searchOpen ? 'w-28 sm:w-44 opacity-100 pr-1' : 'w-0 p-0 opacity-0 pointer-events-none',
+                                searchOpen
+                                    ? 'min-w-0 flex-1 sm:flex-none sm:w-44 opacity-100 pr-1'
+                                    : 'w-0 p-0 opacity-0 pointer-events-none',
                             )}
                         />
                         {searchOpen && (
@@ -589,7 +592,7 @@ const Console = () => {
                         onClick={handleUploadLogs}
                         disabled={uploadingLogs}
                         title='Upload the console output to mclo.gs and get a shareable link'
-                        className='inline-flex items-center gap-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#ffffff14] hover:border-[#ffffff20] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
+                        className='order-1 sm:order-none inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#ffffff15] bg-[#ffffff0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#ffffff14] hover:border-[#ffffff20] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
                     >
                         {uploadingLogs ? (
                             <Spinner size='small' />

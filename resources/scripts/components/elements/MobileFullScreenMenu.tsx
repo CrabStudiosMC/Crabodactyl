@@ -1,6 +1,7 @@
 // Modified by Crabodactyl.
 import { AbbrApi, FileText, Gear, House, Key, Xmark } from '@gravity-ui/icons';
-import React, { Fragment } from 'react';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import React, { Fragment, useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 
 import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routeTypes';
@@ -20,26 +21,48 @@ interface MobileFullScreenMenuProps {
 }
 
 const MobileFullScreenMenu = ({ isVisible, onClose, minimalUser, children }: MobileFullScreenMenuProps) => {
-    if (!isVisible) return null;
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
+    const [menuContainer, setMenuContainer] = useState<HTMLElement | null>(null);
+
+    useEffect(() => {
+        if (!isVisible) return;
+
+        const desktopViewport = window.matchMedia('(min-width: 64rem)');
+        const closeOnDesktop = () => {
+            if (desktopViewport.matches) onClose();
+        };
+
+        closeOnDesktop();
+        desktopViewport.addEventListener('change', closeOnDesktop);
+        return () => desktopViewport.removeEventListener('change', closeOnDesktop);
+    }, [isVisible, onClose]);
 
     return (
-        <div className='pyro-mobile-menu-anim lg:hidden fixed inset-0 z-9999 bg-[#0a0a0a]/98 backdrop-blur-md pt-16 flex flex-col'>
-            <button
-                onClick={onClose}
-                className='absolute top-4 right-4 p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-md transition-colors'
-                aria-label='Close menu'
+        <Dialog open={isVisible} onClose={onClose} initialFocus={closeButtonRef} className='relative z-9999 lg:hidden'>
+            <DialogPanel
+                ref={setMenuContainer}
+                className='pyro-mobile-menu-anim fixed inset-0 bg-[#0a0a0a]/98 backdrop-blur-md pt-16 flex flex-col'
             >
-                <Xmark width={22} height={22} fill='currentColor' />
-            </button>
+                <DialogTitle className='sr-only'>Navigation menu</DialogTitle>
+                <button
+                    ref={closeButtonRef}
+                    type='button'
+                    onClick={onClose}
+                    className='absolute top-4 right-4 p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-md transition-colors'
+                    aria-label='Close menu'
+                >
+                    <Xmark width={22} height={22} fill='currentColor' />
+                </button>
 
-            <div className='flex-1 overflow-y-auto px-5 pt-2 pb-4'>
-                <nav className='space-y-1'>{children}</nav>
-            </div>
+                <div className='flex-1 overflow-y-auto overscroll-contain px-5 pt-2 pb-4'>
+                    <nav className='space-y-1'>{children}</nav>
+                </div>
 
-            <div className='shrink-0 px-3 pt-2 pb-5 border-t border-[#ffffff0d] bg-[#080808]/80'>
-                <SidebarUserSection minimal={minimalUser} />
-            </div>
-        </div>
+                <div className='shrink-0 px-3 pt-2 pb-5 border-t border-[#ffffff0d] bg-[#080808]/80'>
+                    <SidebarUserSection minimal={minimalUser} menuContainer={menuContainer} />
+                </div>
+            </DialogPanel>
+        </Dialog>
     );
 };
 

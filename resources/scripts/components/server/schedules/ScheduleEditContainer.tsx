@@ -280,7 +280,7 @@ const ScheduleEditContainer = () => {
                         <CronBox title={'Schedule'} value={cronDescription ?? 'Invalid cron'} />
                     </div>
                     <div className='grid grid-cols-1 md:grid-cols-3 gap-6'>
-                        <div className='md:col-span-2 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl shadow-sm'>
+                        <div className='@container/tasks min-w-0 md:col-span-2 bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border-[1px] border-[#ffffff12] rounded-xl shadow-sm'>
                             <div className='flex items-center justify-between gap-3 px-5 py-2.5 border-b border-[#ffffff08]'>
                                 <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Tasks</h3>
                                 <Can action={'schedule.update'}>
@@ -291,18 +291,18 @@ const ScheduleEditContainer = () => {
                             </div>
                             {schedule.tasks.length > 0 ? (
                                 <div>
-                                    {/* Table header — desktop only */}
-                                    <div className='hidden md:flex items-center px-4 py-1 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
-                                        <div className='w-52 pr-4 flex items-center gap-3'>
+                                    {/* Table columns appear only when the Tasks card has room. */}
+                                    <div className='hidden @min-[56rem]/tasks:flex items-center px-4 py-1 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                                        <div className='w-52 shrink-0 pr-4 flex items-center gap-3'>
                                             {/* phantom matching the row's icon — keeps "Action" label aligned with the action title in each row */}
                                             <div className='w-7 h-7 shrink-0' aria-hidden />
                                             <span>Action</span>
                                         </div>
                                         <div className='flex-1 min-w-0 max-w-md pr-4'>Payload</div>
-                                        <div className='w-44 pr-4 hidden lg:block text-right'>Delay</div>
-                                        <div className='w-32 pr-4 hidden lg:block text-right'>On Failure</div>
+                                        <div className='w-44 shrink-0 pr-4 text-right'>Delay</div>
+                                        <div className='w-32 shrink-0 pr-4 text-right'>On Failure</div>
                                         {/* spacer matching the row's action buttons — ml-auto keeps it pinned right */}
-                                        <div className='w-[148px] ml-auto' aria-hidden />
+                                        <div className='w-44 shrink-0 ml-auto' aria-hidden />
                                     </div>
                                     {[...schedule.tasks]
                                         .sort((a, b) =>

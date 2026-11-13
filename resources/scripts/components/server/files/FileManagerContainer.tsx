@@ -411,8 +411,8 @@ const FileManagerContainer = () => {
                     className='border-[1px] border-[#ffffff12] rounded-xl sm:ml-14 sm:mr-14 mx-2 bg-[radial-gradient(124.75%_124.75%_at_50.01%_-10.55%,_rgb(16,16,16)_0%,rgb(4,4,4)_100%)] overflow-hidden'
                 >
                     {/* Breadcrumb + search header */}
-                    <div className='flex items-center gap-3 px-3 py-2 border-b border-[#ffffff08]'>
-                        <div className='flex-1 min-w-0'>
+                    <div className='flex flex-wrap items-center gap-3 px-3 py-2 border-b border-[#ffffff08]'>
+                        <div className='w-full min-w-0 sm:w-auto sm:flex-1'>
                             <FileManagerBreadcrumbs
                                 renderLeft={
                                     <FolderOpenFill
@@ -424,7 +424,7 @@ const FileManagerContainer = () => {
                                 }
                             />
                         </div>
-                        <div className='relative flex-shrink-0 w-48 sm:w-64'>
+                        <div className='relative min-w-0 flex-1 sm:flex-none sm:w-64'>
                             <div className='absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none'>
                                 <svg
                                     xmlns='http://www.w3.org/2000/svg'
@@ -445,7 +445,8 @@ const FileManagerContainer = () => {
                                 ref={searchInputRef}
                                 className='pl-9 pr-3 py-1.5 w-full rounded-md bg-[#ffffff0f] text-sm outline-none focus:bg-[#ffffff15] transition-colors'
                                 type='text'
-                                placeholder='Search...'
+                                aria-label='Search files'
+                                placeholder='Search files…'
                                 onChange={(event) => debouncedSearchTerm(event.target.value)}
                             />
                         </div>
