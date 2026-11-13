@@ -3,14 +3,17 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Client;
 
+use Illuminate\Http\Response;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Permission;
 use Spatie\QueryBuilder\QueryBuilder;
 use Spatie\QueryBuilder\AllowedFilter;
+use Illuminate\Validation\ValidationException;
 use Pterodactyl\Models\Filters\MultiFieldServerFilter;
 use Pterodactyl\Transformers\Api\Client\ServerTransformer;
 use Pterodactyl\Http\Requests\Api\Client\GetServersRequest;
 use Pterodactyl\Transformers\Api\Client\ServerSummaryTransformer;
+use Pterodactyl\Http\Requests\Api\Client\UpdateServerOrderRequest;
 
 class ClientController extends ClientApiController
 {
@@ -74,11 +77,42 @@ class ClientController extends ClientApiController
             $builder = $builder->whereIn('servers.id', $user->accessibleServers()->select('servers.id'));
         }
 
+        $order = $user->server_order ?? [];
+        if ($order !== []) {
+            $clauses = [];
+            foreach ($order as $position => $uuid) {
+                $clauses[] = 'WHEN ? THEN ' . $position;
+            }
+
+            // Apply the personal order before pagination; new servers follow in a stable order.
+            $builder->orderByRaw('CASE servers.uuid ' . implode(' ', $clauses) . ' ELSE ' . count($order) . ' END', $order);
+        }
+        $builder->orderBy('servers.id');
+
         $defaultPageSize = $summary ? config('pterodactyl.paginate.frontend.servers', 15) : 50;
         $pageSize = max(1, min((int) $request->query('per_page', $defaultPageSize), 100));
         $servers = $builder->paginate($pageSize)->appends($request->query());
 
         return $this->fractal->transformWith($transformer)->collection($servers)->toArray();
+    }
+
+    public function updateOrder(UpdateServerOrderRequest $request): Response
+    {
+        $user = $request->user();
+        $order = $request->validated('order');
+        $servers = Server::query()->whereIn('servers.uuid', $order);
+        if (!$user->root_admin) {
+            $servers->whereIn('servers.id', $user->accessibleServers()->select('servers.id'));
+        }
+
+        if ($servers->count() !== count($order)) {
+            throw ValidationException::withMessages(['order' => 'The order must only contain servers available to your account.']);
+        }
+
+        $user->server_order = $order;
+        $user->save();
+
+        return $this->returnNoContent();
     }
 
     /**

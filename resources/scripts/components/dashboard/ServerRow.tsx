@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import RingGauge from '@/components/elements/RingGauge';
@@ -100,10 +100,24 @@ const RingSkeleton = () => (
 
 const isAlarm = (current: number, max: number): boolean => max > 0 && current / max >= 0.9;
 
-const ServerRow = ({ server, className }: { server: Server; className?: string }) => {
+const ServerRow = ({
+    server,
+    className,
+    navigable = true,
+}: {
+    server: Server;
+    className?: string;
+    navigable?: boolean;
+}) => {
     const [isSuspended, setIsSuspended] = useState(server.status === 'suspended');
     const [isInstalling, setIsInstalling] = useState(server.status === 'installing');
-    const { stats, containerRef } = useServerStatsSocket<HTMLAnchorElement>(server);
+    const { stats, containerRef } = useServerStatsSocket<HTMLElement>(server);
+    const setContainerRef = useCallback(
+        (element: HTMLElement | null) => {
+            containerRef.current = element;
+        },
+        [containerRef],
+    );
 
     useEffect(() => {
         setIsSuspended(stats?.isSuspended || server.status === 'suspended');
@@ -146,145 +160,152 @@ const ServerRow = ({ server, className }: { server: Server; className?: string }
           ? 'Restoring backup'
           : STATUS_DOT[displayStatus].label;
 
-    return (
-        <Link
-            ref={containerRef}
-            to={`/server/${server.id}`}
-            className={`${className ?? ''} group block bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm hover:border-[#ffffff25] hover:from-[#ffffff0c] transition-all duration-150 no-underline`}
-        >
-            <div className='flex flex-col gap-4 px-5 py-3 2xl:flex-row 2xl:items-center 2xl:gap-5'>
-                <div className='grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 sm:grid-cols-[minmax(220px,320px)_minmax(140px,1fr)] sm:items-center sm:gap-5 2xl:grid-cols-[minmax(220px,240px)_minmax(140px,1fr)]'>
-                    {/* Identity */}
-                    <div className='min-w-0'>
-                        <div className='flex min-w-0 items-center gap-2.5'>
-                            <StatusDot status={displayStatus} />
-                            <p className='truncate text-base font-semibold text-zinc-100'>{server.name}</p>
-                        </div>
-                        <p className='mt-1.5 truncate font-mono text-xs text-zinc-500'>{address}</p>
+    const content = (
+        <div className='flex flex-col gap-4 px-5 py-3 2xl:flex-row 2xl:items-center 2xl:gap-5'>
+            <div className='grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 sm:grid-cols-[minmax(220px,320px)_minmax(140px,1fr)] sm:items-center sm:gap-5 2xl:grid-cols-[minmax(220px,240px)_minmax(140px,1fr)]'>
+                {/* Identity */}
+                <div className='min-w-0'>
+                    <div className='flex min-w-0 items-center gap-2.5'>
+                        <StatusDot status={displayStatus} />
+                        <p className='truncate text-base font-semibold text-zinc-100'>{server.name}</p>
                     </div>
-
-                    <div className='flex min-w-0 flex-col items-end gap-1.5 text-right 2xl:items-start 2xl:text-left'>
-                        <span className='hidden text-[10px] font-semibold uppercase tracking-wider text-zinc-500 sm:block'>
-                            Status
-                        </span>
-                        <span className='whitespace-nowrap text-sm font-semibold text-zinc-200'>
-                            {statusLabel}
-                            {isRunning && stats && stats.uptime > 0 && (
-                                <span className='ml-1 hidden font-normal tabular-nums text-zinc-500 sm:inline'>
-                                    (up <UptimeDuration uptime={stats.uptime} />)
-                                </span>
-                            )}
-                        </span>
-                    </div>
+                    <p className='mt-1.5 truncate font-mono text-xs text-zinc-500'>{address}</p>
                 </div>
 
-                {/* Stats */}
-                <div className='shrink-0'>
-                    {isSuspended ? (
-                        <p className='text-sm text-red-300'>
-                            {server.status === 'suspended' ? 'This server is suspended.' : 'Connection error.'}
-                        </p>
-                    ) : server.isNodeUnderMaintenance ? (
-                        <p className='text-sm text-amber-300'>This server&apos;s node is under maintenance.</p>
-                    ) : isInstalling || server.isTransferring || server.status === 'restoring_backup' ? (
-                        <p className='text-sm text-zinc-400'>
-                            {server.isTransferring
-                                ? 'Transferring to another node…'
-                                : server.status === 'installing'
-                                  ? 'Installation in progress…'
-                                  : server.status === 'restoring_backup'
-                                    ? 'Restoring backup…'
-                                    : 'Unavailable'}
-                        </p>
-                    ) : !stats ? (
-                        <>
-                            <div className='hidden sm:grid grid-cols-3 sm:gap-8'>
-                                <StatSkeleton label='CPU' />
-                                <StatSkeleton label='RAM' />
-                                <StatSkeleton label='Disk' />
-                            </div>
-                            <div className='grid grid-cols-3 gap-2 sm:hidden'>
-                                <RingSkeleton />
-                                <RingSkeleton />
-                                <RingSkeleton />
-                            </div>
-                        </>
-                    ) : (
-                        <>
-                            <div className='hidden sm:grid grid-cols-3 sm:gap-8'>
-                                <Stat
-                                    label='CPU'
-                                    value={`${stats.cpuUsagePercent.toFixed(1)}%`}
-                                    bar={
-                                        server.limits.cpu > 0 ? (
-                                            <UsageBar value={stats.cpuUsagePercent} max={server.limits.cpu} />
-                                        ) : (
-                                            <span className='block h-1 rounded-full bg-[#ffffff08]' />
-                                        )
-                                    }
-                                    alarm={alarms.cpu}
-                                />
-                                <Stat
-                                    label='RAM'
-                                    value={
-                                        memoryLimitBytes > 0 ? (
-                                            <>
-                                                {bytesToString(stats.memoryUsageInBytes, 0)}
-                                                <span className='text-zinc-500 font-normal ml-1'>
-                                                    / {bytesToString(memoryLimitBytes, 0)}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            bytesToString(stats.memoryUsageInBytes, 0)
-                                        )
-                                    }
-                                    bar={<UsageBar value={stats.memoryUsageInBytes} max={memoryLimitBytes} />}
-                                    alarm={alarms.memory}
-                                />
-                                <Stat
-                                    label='Disk'
-                                    value={
-                                        diskLimitBytes > 0 ? (
-                                            <>
-                                                {bytesToString(stats.diskUsageInBytes, 0)}
-                                                <span className='text-zinc-500 font-normal ml-1'>
-                                                    / {bytesToString(diskLimitBytes, 0)}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            bytesToString(stats.diskUsageInBytes, 0)
-                                        )
-                                    }
-                                    bar={<UsageBar value={stats.diskUsageInBytes} max={diskLimitBytes} />}
-                                    alarm={alarms.disk}
-                                />
-                            </div>
-                            <div className='grid grid-cols-3 gap-2 sm:hidden'>
-                                <RingGauge
-                                    label='CPU'
-                                    value={stats.cpuUsagePercent}
-                                    max={server.limits.cpu > 0 ? server.limits.cpu : 100}
-                                    displayPercent={Math.round(stats.cpuUsagePercent)}
-                                    alarm={alarms.cpu}
-                                />
-                                <RingGauge
-                                    label='RAM'
-                                    value={stats.memoryUsageInBytes}
-                                    max={memoryLimitBytes}
-                                    alarm={alarms.memory}
-                                />
-                                <RingGauge
-                                    label='DISK'
-                                    value={stats.diskUsageInBytes}
-                                    max={diskLimitBytes}
-                                    alarm={alarms.disk}
-                                />
-                            </div>
-                        </>
-                    )}
+                <div className='flex min-w-0 flex-col items-end gap-1.5 text-right 2xl:items-start 2xl:text-left'>
+                    <span className='hidden text-[10px] font-semibold uppercase tracking-wider text-zinc-500 sm:block'>
+                        Status
+                    </span>
+                    <span className='whitespace-nowrap text-sm font-semibold text-zinc-200'>
+                        {statusLabel}
+                        {isRunning && stats && stats.uptime > 0 && (
+                            <span className='ml-1 hidden font-normal tabular-nums text-zinc-500 sm:inline'>
+                                (up <UptimeDuration uptime={stats.uptime} />)
+                            </span>
+                        )}
+                    </span>
                 </div>
             </div>
+
+            {/* Stats */}
+            <div className='shrink-0'>
+                {isSuspended ? (
+                    <p className='text-sm text-red-300'>
+                        {server.status === 'suspended' ? 'This server is suspended.' : 'Connection error.'}
+                    </p>
+                ) : server.isNodeUnderMaintenance ? (
+                    <p className='text-sm text-amber-300'>This server&apos;s node is under maintenance.</p>
+                ) : isInstalling || server.isTransferring || server.status === 'restoring_backup' ? (
+                    <p className='text-sm text-zinc-400'>
+                        {server.isTransferring
+                            ? 'Transferring to another node…'
+                            : server.status === 'installing'
+                              ? 'Installation in progress…'
+                              : server.status === 'restoring_backup'
+                                ? 'Restoring backup…'
+                                : 'Unavailable'}
+                    </p>
+                ) : !stats ? (
+                    <>
+                        <div className='hidden sm:grid grid-cols-3 sm:gap-8'>
+                            <StatSkeleton label='CPU' />
+                            <StatSkeleton label='RAM' />
+                            <StatSkeleton label='Disk' />
+                        </div>
+                        <div className='grid grid-cols-3 gap-2 sm:hidden'>
+                            <RingSkeleton />
+                            <RingSkeleton />
+                            <RingSkeleton />
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <div className='hidden sm:grid grid-cols-3 sm:gap-8'>
+                            <Stat
+                                label='CPU'
+                                value={`${stats.cpuUsagePercent.toFixed(1)}%`}
+                                bar={
+                                    server.limits.cpu > 0 ? (
+                                        <UsageBar value={stats.cpuUsagePercent} max={server.limits.cpu} />
+                                    ) : (
+                                        <span className='block h-1 rounded-full bg-[#ffffff08]' />
+                                    )
+                                }
+                                alarm={alarms.cpu}
+                            />
+                            <Stat
+                                label='RAM'
+                                value={
+                                    memoryLimitBytes > 0 ? (
+                                        <>
+                                            {bytesToString(stats.memoryUsageInBytes, 0)}
+                                            <span className='text-zinc-500 font-normal ml-1'>
+                                                / {bytesToString(memoryLimitBytes, 0)}
+                                            </span>
+                                        </>
+                                    ) : (
+                                        bytesToString(stats.memoryUsageInBytes, 0)
+                                    )
+                                }
+                                bar={<UsageBar value={stats.memoryUsageInBytes} max={memoryLimitBytes} />}
+                                alarm={alarms.memory}
+                            />
+                            <Stat
+                                label='Disk'
+                                value={
+                                    diskLimitBytes > 0 ? (
+                                        <>
+                                            {bytesToString(stats.diskUsageInBytes, 0)}
+                                            <span className='text-zinc-500 font-normal ml-1'>
+                                                / {bytesToString(diskLimitBytes, 0)}
+                                            </span>
+                                        </>
+                                    ) : (
+                                        bytesToString(stats.diskUsageInBytes, 0)
+                                    )
+                                }
+                                bar={<UsageBar value={stats.diskUsageInBytes} max={diskLimitBytes} />}
+                                alarm={alarms.disk}
+                            />
+                        </div>
+                        <div className='grid grid-cols-3 gap-2 sm:hidden'>
+                            <RingGauge
+                                label='CPU'
+                                value={stats.cpuUsagePercent}
+                                max={server.limits.cpu > 0 ? server.limits.cpu : 100}
+                                displayPercent={Math.round(stats.cpuUsagePercent)}
+                                alarm={alarms.cpu}
+                            />
+                            <RingGauge
+                                label='RAM'
+                                value={stats.memoryUsageInBytes}
+                                max={memoryLimitBytes}
+                                alarm={alarms.memory}
+                            />
+                            <RingGauge
+                                label='DISK'
+                                value={stats.diskUsageInBytes}
+                                max={diskLimitBytes}
+                                alarm={alarms.disk}
+                            />
+                        </div>
+                    </>
+                )}
+            </div>
+        </div>
+    );
+
+    const rowProps = {
+        ref: setContainerRef,
+        className: `${className ?? ''} group block bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm hover:border-[#ffffff25] hover:from-[#ffffff0c] transition-all duration-150 no-underline`,
+    };
+
+    return navigable ? (
+        <Link {...rowProps} to={`/server/${server.id}`}>
+            {content}
         </Link>
+    ) : (
+        <div {...rowProps}>{content}</div>
     );
 };
 

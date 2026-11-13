@@ -20,6 +20,7 @@ use Pterodactyl\Http\Middleware\Api\Client\Server\AuthenticateServerAccess;
 */
 
 Route::get('/', [Client\ClientController::class, 'index'])->name('api:client.index');
+Route::put('/servers/order', [Client\ClientController::class, 'updateOrder'])->name('api:client.servers.order');
 Route::get('/permissions', [Client\ClientController::class, 'permissions']);
 Route::get('/version', function () {
     return response()->json(['version' => config('app.version')]);

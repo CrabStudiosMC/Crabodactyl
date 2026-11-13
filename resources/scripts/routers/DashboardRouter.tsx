@@ -1,6 +1,7 @@
 // Modified by Crabodactyl.
 import { ChevronLeft, ChevronRight, Ellipsis, FileText, Gear, House, Key, Lock } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
+import { motion } from 'motion/react';
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -233,7 +234,8 @@ const DashboardRouter = () => {
 
                 <Suspense fallback={<Spinner centered />}>
                     <MainWrapper className='w-full'>
-                        <main
+                        <motion.main
+                            layoutScroll
                             data-pyro-main=''
                             data-pyro-transitionrouter=''
                             className='relative inset-[1px] w-full h-full overflow-y-auto overflow-x-hidden rounded-md bg-[#08080875]'
@@ -251,7 +253,7 @@ const DashboardRouter = () => {
 
                                 <Route path='*' element={<NotFound />} />
                             </Routes>
-                        </main>
+                        </motion.main>
                     </MainWrapper>
                 </Suspense>
             </div>
