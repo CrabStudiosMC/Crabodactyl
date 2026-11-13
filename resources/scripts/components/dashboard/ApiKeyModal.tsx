@@ -1,7 +1,8 @@
 // Modified by Crabodactyl.
-import { useContext, useState } from 'react';
 import ModalContext from '@/context/ModalContext';
 import { Copy, CopyCheck, TriangleExclamation } from '@gravity-ui/icons';
+import copy from 'copy-to-clipboard';
+import { useContext, useState } from 'react';
 import { toast } from 'sonner';
 
 import ActionButton from '@/components/elements/ActionButton';
@@ -16,14 +17,31 @@ const ApiKeyModal = ({ apiKey }: Props) => {
     const { dismiss } = useContext(ModalContext);
     const [copied, setCopied] = useState(false);
 
-    const handleCopy = async () => {
-        try {
-            await navigator.clipboard.writeText(apiKey);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-        } catch {
-            toast.error('Failed to copy to clipboard.');
+    const showCopied = () => {
+        setCopied(true);
+        toast.success('API key copied to clipboard.');
+        setTimeout(() => setCopied(false), 1500);
+    };
+
+    const handleCopy = () => {
+        // Keep the primary copy operation synchronous so browsers still regard
+        // it as part of the user's click gesture. Awaiting a rejected Clipboard
+        // API request before falling back can cause the fallback to be denied.
+        if (copy(apiKey, { format: 'text/plain' })) {
+            showCopied();
+            return;
         }
+
+        if (window.isSecureContext && navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(apiKey).then(showCopied).catch(showCopyError);
+            return;
+        }
+
+        showCopyError();
+    };
+
+    const showCopyError = () => {
+        toast.error('Failed to copy API key. Select the key and copy it manually.');
     };
 
     return (
@@ -51,7 +69,8 @@ const ApiKeyModal = ({ apiKey }: Props) => {
                         type='button'
                         onClick={handleCopy}
                         title={copied ? 'Copied' : 'Copy to clipboard'}
-                        className='absolute top-2 right-2 inline-flex items-center justify-center w-8 h-8 rounded-md border border-[#ffffff18] bg-[#0a0a0a]/80 text-zinc-300 hover:text-zinc-100 hover:bg-[#ffffff14] hover:border-[#ffffff28] transition-colors cursor-pointer'
+                        aria-label={copied ? 'Copied API key' : 'Copy API key to clipboard'}
+                        className='absolute top-1/2 right-2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md border border-[#ffffff18] bg-[#0a0a0a]/80 text-zinc-300 hover:text-zinc-100 hover:bg-[#ffffff14] hover:border-[#ffffff28] transition-colors cursor-pointer'
                     >
                         {copied ? (
                             <CopyCheck width={14} height={14} fill='currentColor' className='text-green-400' />
