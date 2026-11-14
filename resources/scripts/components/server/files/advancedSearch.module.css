@@ -1,0 +1,321 @@
+.container {
+    display: grid;
+    grid-template-rows: 0fr;
+    background: #141416;
+    color: #f4f4f5;
+    transition: grid-template-rows 240ms cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.expanded {
+    grid-template-rows: 1fr;
+}
+
+.content {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 100ms ease;
+}
+
+.expanded .content {
+    opacity: 1;
+    transition: opacity 160ms ease 40ms;
+}
+
+.toggle {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    display: flex;
+    width: 28px;
+    height: 26px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    color: #a1a1aa;
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition:
+        background 120ms ease,
+        color 120ms ease;
+}
+
+.toggle:hover,
+.toggle[aria-expanded='true'] {
+    background: #343438;
+    color: #fafafa;
+}
+
+.toggle:focus-visible {
+    outline: 2px solid #a1a1aa !important;
+    outline-offset: -1px;
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border-bottom: 1px solid #303034;
+}
+
+.form {
+    flex: none;
+    padding: 16px 20px;
+}
+
+.queryRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.queryField {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid #424247;
+    border-radius: 8px;
+    background: #101012;
+    color: #929299;
+}
+
+.queryField:focus-within {
+    border-color: #a1a1aa;
+}
+
+.queryField > svg {
+    flex: none;
+}
+
+.queryField input {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: #f4f4f5;
+    font-size: 15px;
+}
+
+.queryField input:focus-visible {
+    outline: none !important;
+}
+
+.folderQuery:focus-visible {
+    outline: none !important;
+    box-shadow: 0 0 0 1px #a1a1aa;
+}
+
+.queryField input::placeholder {
+    color: #85858e;
+}
+
+.searchButton {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--color-brand);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.searchButton:hover:not(:disabled) {
+    background: #d95520;
+}
+
+.searchButton:disabled {
+    background: #2c2c30;
+    color: #85858e;
+    cursor: default;
+}
+
+.enterKey {
+    font-size: 16px;
+    font-weight: 400;
+    opacity: 0.7;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.modes {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    padding: 3px;
+    border-radius: 8px;
+    background: #101012;
+}
+
+.modeIndicator {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    border-radius: 5px;
+    background: #343438;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+    pointer-events: none;
+    transition: left 260ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.modes button {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 5px;
+    color: #a1a1aa;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.modes button[aria-pressed='true'] {
+    color: #fafafa;
+}
+
+.scopeControls {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+}
+
+.scope {
+    display: flex;
+    min-width: 146px;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #39393e;
+    border-radius: 6px;
+    color: #b8b8c0;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.scope:hover,
+.scope[data-state='open'] {
+    border-color: #515157;
+    background: #ffffff06;
+}
+
+.scope > span {
+    flex: 1;
+    text-align: left;
+}
+
+.scope > svg {
+    flex: none;
+}
+
+.caseToggle {
+    flex: none;
+    width: 36px;
+    height: 32px;
+    border: 1px solid #39393e;
+    border-radius: 6px;
+    color: #b8b8c0;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.caseToggle[aria-pressed='true'] {
+    border-color: #686870;
+    background: #343438;
+    color: #fafafa;
+}
+
+.toolbar:disabled {
+    opacity: 0.5;
+}
+
+.toolbar:disabled button {
+    cursor: default;
+}
+
+.scopePath {
+    overflow: hidden;
+    margin-top: 8px;
+    color: #b8b8c0;
+    font-size: 12px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scopePath span {
+    margin-left: 4px;
+    color: #929299;
+}
+
+.panel button:focus-visible,
+.panel a:focus-visible {
+    outline: 2px solid #a1a1aa;
+    outline-offset: 2px;
+}
+
+@media (max-width: 540px) {
+    .enterKey {
+        display: none;
+    }
+
+    .form {
+        padding: 16px 16px 12px;
+    }
+
+    .queryField {
+        gap: 8px;
+    }
+
+    .queryField input {
+        font-size: 16px;
+    }
+
+    .searchButton {
+        padding: 0 12px;
+    }
+
+    .toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .scopeControls {
+        flex: 1 0 100%;
+    }
+
+    .scope {
+        flex: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .container,
+    .content,
+    .expanded .content,
+    .modeIndicator {
+        transition: none;
+    }
+}

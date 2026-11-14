@@ -19,6 +19,7 @@ use Pterodactyl\Http\Requests\Api\Client\Servers\Files\ListFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\ChmodFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\DeleteFileRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\RenameFileRequest;
+use Pterodactyl\Http\Requests\Api\Client\Servers\Files\SearchFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\CreateFolderRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\CompressFilesRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Files\DecompressFilesRequest;
@@ -52,6 +53,26 @@ class FileController extends ClientApiController
         return $this->fractal->collection($contents)
             ->transformWith($this->getTransformer(FileObjectTransformer::class))
             ->toArray();
+    }
+
+    public function search(SearchFilesRequest $request, Server $server): JsonResponse
+    {
+        $parameters = $request->validated();
+        $directory = $parameters['directory'] ?? '/';
+        $mode = $parameters['mode'] ?? 'name';
+        $result = $this->fileRepository->setServer($server)->search(
+            $directory,
+            $parameters['query'],
+            $mode,
+            (bool) ($parameters['case_sensitive'] ?? false)
+        );
+
+        Activity::event('server:file.search')
+            ->property('directory', $directory)
+            ->property('mode', $mode)
+            ->log();
+
+        return new JsonResponse($result, Response::HTTP_OK, ['Cache-Control' => 'no-store']);
     }
 
     /**

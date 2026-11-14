@@ -75,6 +75,7 @@ return [
             'compress_one' => 'Compressed :directory:file',
             'compress_other' => 'Compressed :count files in :directory',
             'read' => 'Viewed the contents of :file',
+            'search' => 'Searched file :mode in :directory',
             'copy' => 'Created a copy of :file',
             'create-directory' => 'Created directory :directory:name',
             'decompress' => 'Decompressed :files in :directory',

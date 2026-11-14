@@ -44,6 +44,7 @@ Route::group([
 
     Route::group(['prefix' => '/files'], function () {
         Route::get('/list', [Elytra\FileController::class, 'directory']);
+        Route::get('/search', [Elytra\FileController::class, 'search'])->middleware('throttle:10,1,file-search');
         Route::get('/contents', [Elytra\FileController::class, 'contents']);
         Route::get('/download', [Elytra\FileController::class, 'download']);
         Route::put('/rename', [Elytra\FileController::class, 'rename']);

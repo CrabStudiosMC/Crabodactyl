@@ -47,6 +47,7 @@ class FileRouteTrimmingTest extends TestCase
             'Elytra contents' => ['/api/client/servers/elytra/' . $server . '/files/contents', 'GET'],
             'Elytra write' => ['/api/client/servers/elytra/' . $server . '/files/write', 'POST'],
             'Elytra directory' => ['/api/client/servers/elytra/' . $server . '/files', 'GET'],
+            'Elytra search' => ['/api/client/servers/elytra/' . $server . '/files/search', 'GET'],
             'legacy contents' => ['/api/client/servers/' . $server . '/files/contents', 'GET'],
         ];
     }

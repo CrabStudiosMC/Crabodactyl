@@ -1,6 +1,6 @@
 // Modified by Crabodactyl.
 import { hashToPath, joinServerPath } from '@/helpers';
-import { ChevronDown, ChevronUp, FolderOpenFill, LayoutColumns3 } from '@gravity-ui/icons';
+import { ChevronDown, ChevronUp, FolderOpenFill, LayoutColumns3, Sliders } from '@gravity-ui/icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import debounce from 'debounce';
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from 'overlayscrollbars-react';
@@ -25,8 +25,10 @@ import { ServerError } from '@/components/elements/ScreenBlock';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
 import { Dialog } from '@/components/elements/dialog';
+import AdvancedFileSearch, { AdvancedSearchView } from '@/components/server/files/AdvancedFileSearch';
 import FileManagerBreadcrumbs from '@/components/server/files/FileManagerBreadcrumbs';
 import FileObjectRow from '@/components/server/files/FileObjectRow';
+import FileSearchResults from '@/components/server/files/FileSearchResults';
 import MassActionsBar from '@/components/server/files/MassActionsBar';
 import NewDirectoryButton from '@/components/server/files/NewDirectoryButton';
 import UploadButton from '@/components/server/files/UploadButton';
@@ -35,6 +37,7 @@ import { httpErrorToHuman } from '@/api/http';
 import copyFile from '@/api/server/files/copyFile';
 import { FileObject } from '@/api/server/files/loadDirectory';
 import renameFiles from '@/api/server/files/renameFiles';
+import searchFiles, { FileSearchOptions } from '@/api/server/files/searchFiles';
 
 import { useStoreActions } from '@/state/hooks';
 import { ServerContext } from '@/state/server';
@@ -42,6 +45,7 @@ import { ServerContext } from '@/state/server';
 import useFileManagerSwr from '@/plugins/useFileManagerSwr';
 
 import NewFileButton from './NewFileButton';
+import searchStyles from './advancedSearch.module.css';
 import { areAllVisibleFilesSelected, fileSelectionState, toggleVisibleFileSelection } from './fileSelectionState';
 import { ToggleableColumn, useColumnVisibility } from './useColumnVisibility';
 
@@ -100,6 +104,64 @@ const FileManagerContainer = () => {
     // useMemo so the debounce timer/identity is stable across renders.
     const debouncedSearchTerm = useMemo(() => debounce(setSearchTerm, 50), []);
 
+    const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
+    const advancedSearchToggleRef = useRef<HTMLButtonElement>(null);
+    const [advancedSearch, setAdvancedSearch] = useState<AdvancedSearchView | null>(null);
+    const activeSearch = useRef<AbortController | null>(null);
+    const clearAdvancedSearch = useCallback(() => {
+        activeSearch.current?.abort();
+        activeSearch.current = null;
+        setAdvancedSearch(null);
+    }, []);
+
+    const closeAdvancedSearch = useCallback(() => {
+        clearAdvancedSearch();
+        setAdvancedSearchOpen(false);
+        advancedSearchToggleRef.current?.focus();
+    }, [clearAdvancedSearch]);
+
+    const runAdvancedSearch = useCallback(
+        async (options: FileSearchOptions) => {
+            if (activeSearch.current) return;
+            const controller = new AbortController();
+            activeSearch.current = controller;
+            setSelectedFiles([]);
+            debouncedSearchTerm.clear();
+            setSearchTerm('');
+            if (searchInputRef.current) searchInputRef.current.value = '';
+            setAdvancedSearch({ searching: true, error: null, result: null });
+            try {
+                const data = await searchFiles(uuid, options, controller.signal);
+                if (activeSearch.current === controller && !controller.signal.aborted) {
+                    setAdvancedSearch({
+                        searching: false,
+                        error: null,
+                        result: {
+                            data,
+                            mode: options.mode,
+                            query: options.query,
+                            matchCase: options.caseSensitive,
+                            directory: options.directory,
+                        },
+                    });
+                }
+            } catch (error) {
+                if (activeSearch.current === controller && !controller.signal.aborted) {
+                    setAdvancedSearch({ searching: false, error: httpErrorToHuman(error), result: null });
+                }
+            } finally {
+                if (activeSearch.current === controller) activeSearch.current = null;
+            }
+        },
+        [uuid, setSelectedFiles, debouncedSearchTerm],
+    );
+
+    useEffect(() => {
+        clearAdvancedSearch();
+        setAdvancedSearchOpen(false);
+        return () => activeSearch.current?.abort();
+    }, [directory, uuid, clearAdvancedSearch]);
+
     const [sortColumn, setSortColumn] = useState<SortColumn>('name');
     const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
@@ -115,7 +177,10 @@ const FileManagerContainer = () => {
             ),
         [files, sortColumn, sortDirection, searchTerm],
     );
-    const visibleFileNames = useMemo(() => filesArray.map((file) => file.name), [filesArray]);
+    const visibleFileNames = useMemo(
+        () => (advancedSearch ? [] : filesArray.map((file) => file.name)),
+        [advancedSearch, filesArray],
+    );
     const allVisibleFilesSelected = areAllVisibleFilesSelected(visibleFileNames, selectedFiles);
 
     useEffect(() => {
@@ -128,11 +193,24 @@ const FileManagerContainer = () => {
         mutate();
     }, [directory]);
 
-    // Ctrl/Cmd+F focuses the file search field instead of opening the
-    // browser's native find dialog (which can't see our virtualized rows).
+    // Keep file search shortcuts in the file manager, including rows hidden by virtualisation.
     useEffect(() => {
         const handleKey = (e: KeyboardEvent) => {
+            if (document.querySelector('[role="dialog"]')) return;
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+                if (e.shiftKey) {
+                    if (!advancedSearchToggleRef.current) return;
+                    e.preventDefault();
+                    setAdvancedSearchOpen(true);
+                    if (advancedSearchOpen) {
+                        const query = document.getElementById('advanced-file-query');
+                        query?.focus();
+                        query?.scrollIntoView({ block: 'nearest' });
+                    } else {
+                        advancedSearchToggleRef.current.scrollIntoView({ block: 'center' });
+                    }
+                    return;
+                }
                 const el = searchInputRef.current;
                 if (el) {
                     e.preventDefault();
@@ -143,7 +221,7 @@ const FileManagerContainer = () => {
         };
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
-    }, []);
+    }, [advancedSearchOpen]);
 
     // In-component clipboard for the Ctrl/Cmd+C/X/V shortcuts below. Lives in
     // a ref because it never affects rendering — it is only read from within
@@ -226,10 +304,14 @@ const FileManagerContainer = () => {
         };
 
         const handleKey = (e: KeyboardEvent) => {
-            // Never hijack keys while the user is typing somewhere or while a
-            // modal/dialog is open on top of the file manager.
+            // Leave shortcuts alone while typing, using advanced search, or interacting with a dialog.
             if (isTypingTarget(e.target)) return;
+            if (e.target instanceof Element && e.target.closest('[data-advanced-file-search]')) return;
             if (document.querySelector('[role="dialog"]')) return;
+            if (advancedSearch) {
+                if (e.key === 'Escape') clearAdvancedSearch();
+                return;
+            }
 
             if (e.key === 'Escape') {
                 if (selectedFiles.length > 0) setSelectedFiles([]);
@@ -276,7 +358,17 @@ const FileManagerContainer = () => {
 
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
-    }, [visibleFileNames, directory, selectedFiles, uuid, mutate, setSelectedFiles, requestDuplicate]);
+    }, [
+        visibleFileNames,
+        directory,
+        selectedFiles,
+        uuid,
+        mutate,
+        setSelectedFiles,
+        requestDuplicate,
+        advancedSearch,
+        clearAdvancedSearch,
+    ]);
 
     const onSelectAllClick = () => {
         setSelectedFiles(toggleVisibleFileSelection(visibleFileNames, selectedFiles));
@@ -294,8 +386,8 @@ const FileManagerContainer = () => {
     // Mirror the currently visible (sorted + filtered) order into the shared
     // selection state so shift-click in SelectFileCheckbox can compute a range.
     useEffect(() => {
-        fileSelectionState.orderedNames = filesArray.map((f) => f.name);
-    }, [filesArray]);
+        fileSelectionState.orderedNames = visibleFileNames;
+    }, [visibleFileNames]);
 
     // Reset the shift-click anchor whenever the current directory changes,
     // otherwise an anchor from a previous folder would still be applied.
@@ -371,11 +463,15 @@ const FileManagerContainer = () => {
     }, [hash, pathname, directory]);
     const rowVirtualizer = useVirtualizer({
         // count: 10000,
-        count: filesArray.length,
+        count: advancedSearch ? 0 : filesArray.length,
         getScrollElement: () => parentRef.current,
         estimateSize: () => 54,
         // scrollMargin: 54,
     });
+
+    useEffect(() => {
+        parentRef.current?.scrollTo({ top: 0 });
+    }, [advancedSearch]);
 
     if (error) {
         return <ServerError title={'Something went wrong.'} message={httpErrorToHuman(error)} />;
@@ -424,7 +520,7 @@ const FileManagerContainer = () => {
                                 }
                             />
                         </div>
-                        <div className='relative min-w-0 flex-1 sm:flex-none sm:w-64'>
+                        <div className='relative min-w-0 flex-1 sm:flex-none sm:w-72'>
                             <div className='absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none'>
                                 <svg
                                     xmlns='http://www.w3.org/2000/svg'
@@ -443,44 +539,77 @@ const FileManagerContainer = () => {
                             </div>
                             <input
                                 ref={searchInputRef}
-                                className='pl-9 pr-3 py-1.5 w-full rounded-md bg-[#ffffff0f] text-sm outline-none focus:bg-[#ffffff15] transition-colors'
+                                className={`${searchStyles.folderQuery} pl-9 pr-11 py-1.5 w-full rounded-md bg-[#ffffff0f] text-sm outline-none focus:bg-[#ffffff15] transition-colors`}
                                 type='text'
-                                aria-label='Search files'
-                                placeholder='Search files…'
-                                onChange={(event) => debouncedSearchTerm(event.target.value)}
+                                aria-label='Search current folder'
+                                placeholder='Search current folder…'
+                                onChange={(event) => {
+                                    clearAdvancedSearch();
+                                    debouncedSearchTerm(event.target.value);
+                                }}
                             />
-                        </div>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
+                            <Can action={'file.read'}>
                                 <button
+                                    ref={advancedSearchToggleRef}
                                     type='button'
-                                    aria-label='Columns'
-                                    title='Columns'
-                                    className='h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-md bg-[#ffffff0f] text-sm text-zinc-300 hover:bg-[#ffffff15] hover:text-zinc-100 transition-colors cursor-pointer'
+                                    className={searchStyles.toggle}
+                                    aria-label='Advanced search'
+                                    aria-expanded={advancedSearchOpen}
+                                    aria-controls='advanced-file-search'
+                                    title='Advanced search (Ctrl/⌘ + Shift + F)'
+                                    data-advanced-file-search
+                                    onClick={() =>
+                                        advancedSearchOpen ? closeAdvancedSearch() : setAdvancedSearchOpen(true)
+                                    }
                                 >
-                                    <LayoutColumns3 width={16} height={16} />
+                                    <Sliders width={16} height={16} aria-hidden='true' />
                                 </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                                align='end'
-                                className='flex flex-col gap-1 bg-[#181818] bg-none border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] backdrop-blur-none shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
-                            >
-                                <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                {COLUMN_OPTIONS.map((column) => (
-                                    <DropdownMenuCheckboxItem
-                                        key={column}
-                                        className='font-bold cursor-pointer rounded-lg focus:bg-[#ffffff10]'
-                                        checked={visibleColumns[column]}
-                                        onSelect={(event) => event.preventDefault()}
-                                        onCheckedChange={() => toggleColumn(column)}
+                            </Can>
+                        </div>
+                        {!advancedSearch && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button
+                                        type='button'
+                                        aria-label='Columns'
+                                        title='Columns'
+                                        className='h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-md bg-[#ffffff0f] text-sm text-zinc-300 hover:bg-[#ffffff15] hover:text-zinc-100 transition-colors cursor-pointer'
                                     >
-                                        {COLUMN_LABELS[column]}
-                                    </DropdownMenuCheckboxItem>
-                                ))}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                                        <LayoutColumns3 width={16} height={16} />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                    align='end'
+                                    className='flex flex-col gap-1 bg-[#181818] bg-none border border-[#ffffff14] ring-1 ring-inset ring-[#ffffff06] backdrop-blur-none shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)]'
+                                >
+                                    <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    {COLUMN_OPTIONS.map((column) => (
+                                        <DropdownMenuCheckboxItem
+                                            key={column}
+                                            className='font-bold cursor-pointer rounded-lg focus:bg-[#ffffff10]'
+                                            checked={visibleColumns[column]}
+                                            onSelect={(event) => event.preventDefault()}
+                                            onCheckedChange={() => toggleColumn(column)}
+                                        >
+                                            {COLUMN_LABELS[column]}
+                                        </DropdownMenuCheckboxItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
                     </div>
+
+                    <Can action={'file.read'}>
+                        <AdvancedFileSearch
+                            key={`${uuid}:${directory}`}
+                            open={advancedSearchOpen}
+                            onClose={closeAdvancedSearch}
+                            search={advancedSearch}
+                            onSearch={runAdvancedSearch}
+                            onReset={clearAdvancedSearch}
+                        />
+                    </Can>
 
                     {/* Scrollable file table */}
                     <OverlayScrollbarsComponent
@@ -504,113 +633,119 @@ const FileManagerContainer = () => {
                         }}
                         className='max-h-screen'
                     >
-                        <div className='sticky top-0 z-10 flex items-center w-full mb-1 pl-[11px] pr-1.5 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
-                            <Checkbox
-                                className='ml-4 flex-none'
-                                checked={allVisibleFilesSelected}
-                                onCheckedChange={() => onSelectAllClick()}
-                            />
-                            <div className='flex flex-1 items-center pl-7 pr-4'>
-                                <button
-                                    type='button'
-                                    onClick={() => handleSort('name')}
-                                    className='flex flex-1 items-center text-left truncate uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
-                                >
-                                    Name
-                                    {sortIcon('name')}
-                                </button>
-                                {visibleColumns.type && (
-                                    <div className='w-28 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400'>
-                                        Type
-                                    </div>
-                                )}
-                                {visibleColumns.permissions && (
-                                    <div className='w-28 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400'>
-                                        Permissions
-                                    </div>
-                                )}
-                                {visibleColumns.size && (
-                                    <button
-                                        type='button'
-                                        onClick={() => handleSort('size')}
-                                        className='w-24 mr-8 hidden sm:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
-                                    >
-                                        Size
-                                        {sortIcon('size')}
-                                    </button>
-                                )}
-                                {visibleColumns.created && (
-                                    <button
-                                        type='button'
-                                        onClick={() => handleSort('created')}
-                                        className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
-                                    >
-                                        Created At
-                                        {sortIcon('created')}
-                                    </button>
-                                )}
-                                {visibleColumns.modified && (
-                                    <button
-                                        type='button'
-                                        onClick={() => handleSort('modified')}
-                                        className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
-                                    >
-                                        Modified At
-                                        {sortIcon('modified')}
-                                    </button>
-                                )}
-                            </div>
-                            {/* spacer to match per-row three-dots menu button */}
-                            <div className='flex-none w-10' aria-hidden />
-                        </div>
-                        {!files ? (
-                            showLoadingSpinner ? (
-                                <div className='flex items-center justify-center py-16 text-zinc-400'>
-                                    <Spinner size='base' />
-                                </div>
-                            ) : null
-                        ) : filesArray.length === 0 ? (
-                            <p className='text-sm text-zinc-500 italic text-center py-12'>
-                                {files.length === 0 ? 'This folder is empty.' : 'No files match your search.'}
-                            </p>
+                        {advancedSearch ? (
+                            <FileSearchResults search={advancedSearch} onNavigate={clearAdvancedSearch} />
                         ) : (
-                            <div
-                                className='w-full overflow-hidden rounded-lg gap-0.5 flex flex-col'
-                                style={{
-                                    height: `${rowVirtualizer.getTotalSize()}px`,
-                                    width: '100%',
-                                    position: 'relative',
-                                }}
-                            >
-                                {rowVirtualizer.getVirtualItems().map((item) => {
-                                    if (filesArray[item.index] !== undefined) {
-                                        return (
-                                            <div
-                                                key={item.key}
-                                                className='w-full absolute left-0 top-0 pb-1 px-1.5'
-                                                style={{
-                                                    height: `${item.size}px`,
-                                                    transform: `translateY(${item.start}px)`,
-                                                }}
-                                            >
-                                                <FileObjectRow
-                                                    // @ts-expect-error - Legacy type suppression
-                                                    file={filesArray[item.index]}
-                                                    key={filesArray[item.index]?.name}
-                                                    isFirst={item.index === 0}
-                                                    isLast={item.index === filesArray.length - 1}
-                                                    visibleColumns={visibleColumns}
-                                                />
+                            <>
+                                <div className='sticky top-0 z-10 flex items-center w-full mb-1 pl-[11px] pr-1.5 py-2.5 text-xs uppercase tracking-wide font-semibold text-zinc-400 bg-[#0a0a0a] border-b border-[#ffffff08]'>
+                                    <Checkbox
+                                        className='ml-4 flex-none'
+                                        checked={allVisibleFilesSelected}
+                                        onCheckedChange={() => onSelectAllClick()}
+                                    />
+                                    <div className='flex flex-1 items-center pl-7 pr-4'>
+                                        <button
+                                            type='button'
+                                            onClick={() => handleSort('name')}
+                                            className='flex flex-1 items-center text-left truncate uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                        >
+                                            Name
+                                            {sortIcon('name')}
+                                        </button>
+                                        {visibleColumns.type && (
+                                            <div className='w-28 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400'>
+                                                Type
                                             </div>
-                                        );
-                                    }
-                                    return <></>;
-                                })}
-                            </div>
+                                        )}
+                                        {visibleColumns.permissions && (
+                                            <div className='w-28 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400'>
+                                                Permissions
+                                            </div>
+                                        )}
+                                        {visibleColumns.size && (
+                                            <button
+                                                type='button'
+                                                onClick={() => handleSort('size')}
+                                                className='w-24 mr-8 hidden sm:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                            >
+                                                Size
+                                                {sortIcon('size')}
+                                            </button>
+                                        )}
+                                        {visibleColumns.created && (
+                                            <button
+                                                type='button'
+                                                onClick={() => handleSort('created')}
+                                                className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                            >
+                                                Created At
+                                                {sortIcon('created')}
+                                            </button>
+                                        )}
+                                        {visibleColumns.modified && (
+                                            <button
+                                                type='button'
+                                                onClick={() => handleSort('modified')}
+                                                className='w-40 mr-8 hidden md:flex items-center justify-end uppercase tracking-wide font-semibold text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors'
+                                            >
+                                                Modified At
+                                                {sortIcon('modified')}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {/* spacer to match per-row three-dots menu button */}
+                                    <div className='flex-none w-10' aria-hidden />
+                                </div>
+                                {!files ? (
+                                    showLoadingSpinner ? (
+                                        <div className='flex items-center justify-center py-16 text-zinc-400'>
+                                            <Spinner size='base' />
+                                        </div>
+                                    ) : null
+                                ) : filesArray.length === 0 ? (
+                                    <p className='text-sm text-zinc-500 italic text-center py-12'>
+                                        {files.length === 0 ? 'This folder is empty.' : 'No files match your search.'}
+                                    </p>
+                                ) : (
+                                    <div
+                                        className='w-full overflow-hidden rounded-lg gap-0.5 flex flex-col'
+                                        style={{
+                                            height: `${rowVirtualizer.getTotalSize()}px`,
+                                            width: '100%',
+                                            position: 'relative',
+                                        }}
+                                    >
+                                        {rowVirtualizer.getVirtualItems().map((item) => {
+                                            if (filesArray[item.index] !== undefined) {
+                                                return (
+                                                    <div
+                                                        key={item.key}
+                                                        className='w-full absolute left-0 top-0 pb-1 px-1.5'
+                                                        style={{
+                                                            height: `${item.size}px`,
+                                                            transform: `translateY(${item.start}px)`,
+                                                        }}
+                                                    >
+                                                        <FileObjectRow
+                                                            // @ts-expect-error - Legacy type suppression
+                                                            file={filesArray[item.index]}
+                                                            key={filesArray[item.index]?.name}
+                                                            isFirst={item.index === 0}
+                                                            isLast={item.index === filesArray.length - 1}
+                                                            visibleColumns={visibleColumns}
+                                                        />
+                                                    </div>
+                                                );
+                                            }
+                                            return <></>;
+                                        })}
+                                    </div>
+                                )}
+                            </>
                         )}
                     </OverlayScrollbarsComponent>
                 </div>
-                <MassActionsBar />
+                {!advancedSearch && <MassActionsBar />}
                 <Dialog.Confirm
                     open={duplicateConfirm !== null}
                     onClose={() => setDuplicateConfirm(null)}

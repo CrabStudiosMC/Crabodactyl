@@ -39,11 +39,20 @@ Crabodactyl is a fork of [Pyrodactyl](https://github.com/pyrodactyl-oss/pyrodact
 ### User experience
 - An **accessible, fully keyboard-navigable** interface — including context menus — designed with modern web accessibility guidelines in mind.
 - **File manager** with **Ctrl+V paste-to-upload**, refreshed **drag-and-drop** uploads, and inline image/video/audio previews.
+- **Advanced file search** across a server or the current folder and its subfolders, by name or literal text contents.
 - **Console search** — search console output with Ctrl+F and an in-console search bar.
 - **Modrinth integration** for browsing and installing mods.
 - **Schedules** with task reordering.
 
 See [`CHANGELOG.md`](./CHANGELOG.md) for upstream release notes.
+
+## File search
+
+The file manager's search box filters the open folder. Use the **Advanced search** button inside the search box (Ctrl/Cmd+Shift+F) to search file and folder names across the server, or within the current folder and its subfolders. Matches appear in the existing file list as a folder tree; clear the search to return to the open folder. Choose **File contents** to search supported UTF-8 text and configuration files; this requires both `file.read` and `file.read-content`. Content results show the first matching line per file and link to the editor.
+
+Advanced search requires the matching Elytra daemon update. It scans on the node and returns matches rather than downloading file contents through the panel. Each server permits one active scan. Searches stop after 8 seconds, 100,000 entries or 200 results; content scans also limit files to 1 MiB and total reads to 64 MiB. Symbolic links, denied/unreadable paths and unsupported files are skipped, and traversal is limited to 128 folder levels. Results show skipped entries and any limit reached; narrow the query or folder scope when a scan is incomplete. These limits bound work without maintaining an index or reading archives and binary world data.
+
+A local Linux ARM64 Docker benchmark with 4,000 world files and 500 plugin configurations (5,003 entries, 62.5 MiB of config text) averaged approximately **27 ms for name search** and **324 ms for content search** over three warm scans. Neither scan reached a limit. Production timings depend on storage and server load; these measurements establish local feasibility rather than a latency guarantee.
 
 ## Tech stack
 

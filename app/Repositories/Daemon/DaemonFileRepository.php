@@ -9,6 +9,7 @@ use Pterodactyl\Models\Server;
 use Psr\Http\Message\ResponseInterface;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\TransferException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Pterodactyl\Exceptions\Http\Server\FileSizeTooLargeException;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 
@@ -94,6 +95,41 @@ class DaemonFileRepository extends DaemonRepository
         }
 
         return json_decode($response->getBody(), true);
+    }
+
+    /**
+     * Search on the node so file contents never need to be fetched individually.
+     *
+     * @throws DaemonConnectionException
+     */
+    public function search(string $directory, string $query, string $mode = 'name', bool $caseSensitive = false): array
+    {
+        Assert::isInstanceOf($this->server, Server::class);
+
+        try {
+            $response = $this->getHttpClient()->get(
+                sprintf('/api/servers/%s/files/search', $this->server->uuid),
+                [
+                    'query' => [
+                        'directory' => $directory,
+                        'query' => $query,
+                        'mode' => $mode,
+                        'case_sensitive' => $caseSensitive ? '1' : '0',
+                    ],
+                    'timeout' => 12,
+                ]
+            );
+        } catch (ClientException $exception) {
+            if ($exception->getResponse()->getStatusCode() === 404 && !is_array(json_decode($exception->getResponse()->getBody(), true))) {
+                throw new HttpException(503, 'Advanced file search requires an updated Elytra daemon on this node. Please ask your administrator to update it.', $exception);
+            }
+
+            throw new DaemonConnectionException($exception);
+        } catch (TransferException $exception) {
+            throw new DaemonConnectionException($exception);
+        }
+
+        return json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
     }
 
     /**
