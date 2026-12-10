@@ -35,8 +35,8 @@ class ServerController extends ApplicationApiController
     public function index(GetServersRequest $request): array
     {
         $servers = QueryBuilder::for(Server::query())
-            ->allowedFilters(['uuid', 'uuidShort', 'name', 'description', 'image', 'external_id'])
-            ->allowedSorts(['id', 'uuid'])
+            ->allowedFilters('uuid', 'uuidShort', 'name', 'description', 'image', 'external_id')
+            ->allowedSorts('id', 'uuid')
             ->paginate(min((int) ($request->query('per_page') ?? 50), 100));
 
         return $this->fractal->collection($servers)

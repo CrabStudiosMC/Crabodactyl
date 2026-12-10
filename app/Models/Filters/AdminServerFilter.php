@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models\Filters;
 
 use Spatie\QueryBuilder\Filters\Filter;
@@ -13,7 +14,7 @@ class AdminServerFilter implements Filter
      *
      * @param string $value
      */
-    public function __invoke(Builder $query, $value, string $property)
+    public function __invoke(Builder $query, mixed $value, string $property): void
     {
         if ($query->getQuery()->from !== 'servers') {
             throw new \BadMethodCallException('Cannot use the AdminServerFilter against a non-server model.');

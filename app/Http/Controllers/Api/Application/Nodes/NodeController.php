@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Application\Nodes;
 
 use Pterodactyl\Models\Node;
@@ -35,8 +36,8 @@ class NodeController extends ApplicationApiController
   public function index(GetNodesRequest $request): array
   {
     $nodes = QueryBuilder::for(Node::query())
-      ->allowedFilters(['uuid', 'name', 'fqdn', 'daemon_token_id'])
-      ->allowedSorts(['id', 'uuid', 'memory', 'disk'])
+      ->allowedFilters('uuid', 'name', 'fqdn', 'daemon_token_id')
+      ->allowedSorts('id', 'uuid', 'memory', 'disk')
       ->paginate($request->query('per_page') ?? 50);
 
     return $this->fractal->collection($nodes)

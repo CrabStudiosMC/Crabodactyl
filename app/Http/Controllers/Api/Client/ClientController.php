@@ -45,13 +45,13 @@ class ClientController extends ClientApiController
 
         $builder = QueryBuilder::for(
             $query
-        )->allowedFilters([
+        )->allowedFilters(
             'uuid',
             'name',
             'description',
             'external_id',
             AllowedFilter::custom('*', new MultiFieldServerFilter($user)),
-        ]);
+        );
 
         $type = $request->input('type');
         // Either return all the servers the user has access to because they are an admin `?type=admin` or

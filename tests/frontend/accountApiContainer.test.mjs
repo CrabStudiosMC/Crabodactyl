@@ -6,7 +6,12 @@ import ts from 'typescript';
 const componentPath = new URL('../../resources/scripts/components/dashboard/AccountApiContainer.tsx', import.meta.url);
 const { outputText } = ts.transpileModule(readFileSync(componentPath, 'utf8'), {
     fileName: 'AccountApiContainer.tsx',
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: false,
+    },
 });
 
 const elements = (node) => {

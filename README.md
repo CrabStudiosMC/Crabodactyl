@@ -10,8 +10,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License">
-  <img src="https://img.shields.io/badge/PHP-8.3%20%E2%80%93%208.4-777BB4.svg" alt="PHP 8.3–8.4">
-  <img src="https://img.shields.io/badge/Laravel-12-FF2D20.svg" alt="Laravel 12">
+  <img src="https://img.shields.io/badge/PHP-8.4.1%2B-777BB4.svg" alt="PHP 8.4.1 or later">
+  <img src="https://img.shields.io/badge/Laravel-13-FF2D20.svg" alt="Laravel 13">
   <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19">
 </p>
 
@@ -58,7 +58,7 @@ A local Linux ARM64 Docker benchmark with 4,000 world files and 500 plugin confi
 
 **Frontend:** React 19, Vite, TypeScript, Tailwind CSS v4, Turbo, built and managed with Bun.
 
-**Backend:** Laravel 12 on PHP 8.3–8.4.
+**Backend:** Laravel 13 on PHP 8.4.1 or later.
 
 ## Lineage & credits
 

@@ -1,0 +1,42 @@
+ARG ALPINE_VERSION=3.25
+
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS server-build
+ARG TARGETOS
+ARG TARGETARCH
+ARG MINIO_VERSION=RELEASE.2025-10-15T17-29-55Z
+ARG MINIO_COMMIT=9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
+RUN apk add --no-cache git
+WORKDIR /src
+# Upstream distributes this server release as source. Use its release metadata generator.
+RUN git clone --depth=1 --branch "$MINIO_VERSION" https://github.com/minio/minio.git . \
+    && test "$(git rev-parse HEAD)" = "$MINIO_COMMIT"
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    ldflags=$(MINIO_RELEASE=RELEASE go run buildscripts/gen-ldflags.go) \
+    && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -mod=readonly \
+        -tags kqueue -trimpath -ldflags "$ldflags" -o /usr/local/bin/minio .
+
+FROM alpine:${ALPINE_VERSION} AS client-download
+ARG TARGETARCH
+ARG MC_VERSION=RELEASE.2025-08-13T08-35-41Z
+RUN apk add --no-cache ca-certificates curl
+WORKDIR /tmp
+RUN set -eu; \
+    filename="mc.linux-$TARGETARCH.$MC_VERSION"; \
+    url="https://github.com/minio/mc/releases/download/$MC_VERSION/$filename"; \
+    curl -fsSL "$url" -o "$filename"; \
+    curl -fsSL "$url.sha256sum" -o "$filename.sha256sum"; \
+    awk -v filename="$filename" '{print $1 "  " filename}' "$filename.sha256sum" | sha256sum -c -; \
+    chmod +x "$filename"; \
+    mv "$filename" /usr/local/bin/mc
+
+FROM alpine:${ALPINE_VERSION} AS server
+RUN apk add --no-cache ca-certificates curl
+COPY --from=server-build /usr/local/bin/minio /usr/local/bin/minio
+COPY --from=server-build /src/LICENSE /src/CREDITS /usr/share/minio/
+ENTRYPOINT ["minio"]
+CMD ["server", "/data", "--console-address", ":9001"]
+
+FROM alpine:${ALPINE_VERSION} AS client
+RUN apk add --no-cache ca-certificates
+COPY --from=client-download /usr/local/bin/mc /usr/local/bin/mc
+ENTRYPOINT ["mc"]

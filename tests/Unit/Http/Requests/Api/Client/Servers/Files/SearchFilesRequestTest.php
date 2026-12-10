@@ -20,7 +20,7 @@ class SearchFilesRequestTest extends TestCase
     {
         $request = $this->request(['query' => 'needle', 'mode' => $mode]);
         $server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
-        $user = $this->createMock(User::class);
+        $user = $this->createStub(User::class);
         $user->method('can')->willReturnCallback(static function ($permission, $resource) use ($server, $read, $readContents) {
             self::assertSame($server, $resource);
 

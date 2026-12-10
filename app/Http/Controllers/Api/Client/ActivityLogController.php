@@ -20,8 +20,8 @@ class ActivityLogController extends ClientApiController
     {
         $activity = QueryBuilder::for($request->user()->activity())
             ->with('actor')
-            ->allowedFilters([AllowedFilter::custom('event', new ActivityEventFilter())])
-            ->allowedSorts(['timestamp'])
+            ->allowedFilters(AllowedFilter::custom('event', new ActivityEventFilter()))
+            ->allowedSorts('timestamp')
             ->whereNotIn('activity_logs.event', ActivityLog::DISABLED_EVENTS)
             ->when(config('activity.hide_admin_activity'), fn (Builder $query) => $query->hideAdminActivityOnServers())
             ->paginate(min($request->query('per_page', 25), 100))

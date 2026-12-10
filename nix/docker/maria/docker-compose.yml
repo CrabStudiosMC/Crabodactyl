@@ -1,6 +1,7 @@
+# Modified by Crabodactyl.
 services:
   mariadb:
-    image: mariadb:latest
+    image: mariadb:12.3.4
     container_name: mariadb
     restart: always
     user: "1000:1000"
@@ -18,7 +19,4 @@ services:
     volumes:
       - ./mariadb_data:/var/lib/mysql
     network_mode: host
-    command: [
-      '--default-authentication-plugin=mysql_native_password'
-    ]
 

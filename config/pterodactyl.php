@@ -107,8 +107,8 @@ return [
     */
 
     'guzzle' => [
-        'timeout' => env('GUZZLE_TIMEOUT', 15),
-        'connect_timeout' => env('GUZZLE_CONNECT_TIMEOUT', 5),
+        'timeout' => (float) env('GUZZLE_TIMEOUT', 15),
+        'connect_timeout' => (float) env('GUZZLE_CONNECT_TIMEOUT', 5),
     ],
 
     /*

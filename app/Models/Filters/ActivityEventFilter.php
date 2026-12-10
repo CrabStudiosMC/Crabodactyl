@@ -9,7 +9,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 class ActivityEventFilter extends FiltersPartial
 {
-    public function __invoke(Builder $query, $value, string $property)
+    public function __invoke(Builder $query, mixed $value, string $property): void
     {
         if (is_array($value)) {
             $value = Arr::flatten($value);
@@ -18,6 +18,6 @@ class ActivityEventFilter extends FiltersPartial
             }
         }
 
-        return parent::__invoke($query, $value, $property);
+        parent::__invoke($query, $value, $property);
     }
 }

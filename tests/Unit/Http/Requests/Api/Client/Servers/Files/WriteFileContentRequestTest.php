@@ -17,7 +17,7 @@ class WriteFileContentRequestTest extends TestCase
     {
         $request = $this->request($mode);
         $server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
-        $user = $this->createMock(User::class);
+        $user = $this->createStub(User::class);
         $user->method('can')->willReturnCallback(static function ($permission, $resource) use ($server, $create, $update) {
             self::assertSame($server, $resource);
 

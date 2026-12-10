@@ -1,8 +1,9 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Remote;
 
-use phpseclib3\Crypt\EC;
+use phpseclib4\Crypt\EC;
 use Pterodactyl\Models\Node;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Server;
@@ -96,11 +97,11 @@ class SftpAuthenticationControllerTest extends IntegrationTestCase
      * the endpoint.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('authorizationTypeDataProvider')]
-    public function testUserIsThrottledIfInvalidCredentialsAreProvided()
+    public function testUserIsThrottledIfInvalidCredentialsAreProvided(string $type)
     {
         for ($i = 0; $i <= 10; ++$i) {
             $this->postJson('/api/remote/sftp/auth', [
-                'type' => 'public_key',
+                'type' => $type,
                 'username' => $i % 2 === 0 ? $this->user->username : $this->getUsername(),
                 'password' => 'invalid key',
             ])
@@ -140,7 +141,7 @@ class SftpAuthenticationControllerTest extends IntegrationTestCase
             : 'foobar';
 
         $this->postJson('/api/remote/sftp/auth', [
-            'type' => 'public_key',
+            'type' => $type,
             'username' => $this->getUsername(),
             'password' => $password,
         ])

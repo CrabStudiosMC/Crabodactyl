@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Transformers\Api\Client;
 
 use Pterodactyl\Models\Subuser;
@@ -23,7 +24,7 @@ class SubuserTransformer extends BaseClientTransformer
     {
         return array_merge(
             $this->makeTransformer(UserTransformer::class)->transform($model->user),
-            ['permissions' => $model->permissions]
+            ['permissions' => array_values($model->permissions ?? [])]
         );
     }
 }

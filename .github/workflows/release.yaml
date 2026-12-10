@@ -1,3 +1,4 @@
+# Modified by Crabodactyl.
 name: Create & Build Release
 on:
   workflow_dispatch:
@@ -13,7 +14,7 @@ on:
         options:
           - release
           - prerelease
-        default: stable
+        default: release
 
 permissions:
   contents: write

@@ -7,7 +7,12 @@ const fakeKey = 'test-only-api-key-not-a-real-secret';
 const componentPath = new URL('../../resources/scripts/components/dashboard/ApiKeyModal.tsx', import.meta.url);
 const { outputText } = ts.transpileModule(readFileSync(componentPath, 'utf8'), {
     fileName: 'ApiKeyModal.tsx',
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: false,
+    },
 });
 
 const elements = (node) => {

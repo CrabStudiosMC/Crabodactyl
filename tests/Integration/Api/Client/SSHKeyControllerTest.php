@@ -1,8 +1,9 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client;
 
-use phpseclib3\Crypt\EC;
+use phpseclib4\Crypt\EC;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\UserSSHKey;
 
@@ -92,6 +93,10 @@ class SSHKeyControllerTest extends ClientApiIntegrationTestCase
     {
         $user = User::factory()->create();
 
+        $this->actingAs($user)->postJson('/api/client/account/ssh-keys', ['name' => 'Name'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.0.meta.source_field', 'public_key');
+
         $this->actingAs($user)->postJson('/api/client/account/ssh-keys', [
             'name' => 'Name',
             'public_key' => 'invalid',
@@ -102,12 +107,14 @@ class SSHKeyControllerTest extends ClientApiIntegrationTestCase
         $this->assertEquals(0, $user->sshKeys()->count());
 
         $key = EC::createKey('Ed25519');
-        $this->actingAs($user)->postJson('/api/client/account/ssh-keys', [
-            'name' => 'Name',
-            'public_key' => $key->toString('PKCS8'),
-        ])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.0.detail', 'The public key provided is not valid.');
+        foreach ([$key, $key->withPassword('test password')] as $privateKey) {
+            $this->actingAs($user)->postJson('/api/client/account/ssh-keys', [
+                'name' => 'Name',
+                'public_key' => $privateKey->toString('PKCS8'),
+            ])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.0.detail', 'The public key provided is not valid.');
+        }
     }
 
     public function testPublicKeyCanBeStored()

@@ -9,11 +9,11 @@ import { dirname, resolve } from 'pathe';
 import { defineConfig } from 'vite';
 import manifestSRI from 'vite-plugin-manifest-sri';
 
-import packageJson from './package.json';
+import packageJson from './package.json' with { type: 'json' };
 
 function getLaravelAppVersion() {
     try {
-        const configPath = path.resolve(__dirname, 'config/app.php');
+        const configPath = path.resolve(import.meta.dirname, 'config/app.php');
         const configContent = fs.readFileSync(configPath, 'utf8');
 
         const versionMatch = configContent.match(/'version'\s*=>\s*'(.*?)'/);
@@ -57,84 +57,8 @@ export default defineConfig({
 
         outDir: 'public/build',
 
-        rollupOptions: {
-            input: path.resolve('resources/scripts/index.tsx'),
-            output: {
-                manualChunks(id: string) {
-                    // Vite's runtime helpers — the __vitePreload module-preload
-                    // helper and the CommonJS interop shim — are VIRTUAL modules
-                    // that live outside node_modules. Left unassigned, Rollup can
-                    // strand them inside a lazy leaf chunk: it parked
-                    // __vitePreload in vendor-codemirror, so the entry and every
-                    // dynamic-import() site statically imported that ~534 KB-gzip
-                    // CodeMirror chunk just to reach a one-line helper — dragging
-                    // the editor onto first paint (the login page included). Pin
-                    // the helpers to the always-eager vendor chunk so the leaf
-                    // chunks (codemirror/xterm/…) stay genuinely lazy.
-                    if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'vendor';
-
-                    if (!id.includes('node_modules')) return undefined;
-
-                    // pnpm rewrites node_modules paths to
-                    //   .../node_modules/.pnpm/<pkg>@<ver>/node_modules/<pkg>/...
-                    // The previous "split on the first node_modules/ and take
-                    // the first segment" strategy returned ".pnpm" for every
-                    // dependency, collapsing the entire vendor graph into one
-                    // ~1MB-gzipped chunk. Take the LAST node_modules/ segment
-                    // (the real package name, scoped or otherwise) instead.
-                    const segments = id.split('node_modules/');
-                    const tail = segments[segments.length - 1] ?? '';
-                    const parts = tail.split('/');
-                    const pkg = parts[0]?.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
-                    if (!pkg) return undefined;
-
-                    // ONLY split out genuinely leaf-shaped libraries — ones
-                    // that nothing else in our vendor graph depends on. If
-                    // a UI library both imports React and is imported back
-                    // by another React-using lib in the catch-all, the
-                    // resulting cross-chunk cycle leaves React's exports
-                    // undefined when the dependent chunk evaluates, which
-                    // bombs every page with
-                    // "Cannot read properties of undefined (reading 'useLayoutEffect')".
-                    // ES modules tolerate intra-chunk cycles via hoisting
-                    // but not cross-chunk ones — so radix / headlessui /
-                    // motion / overlayscrollbars / react-router / styled /
-                    // easy-peasy and React itself all stay in the
-                    // catch-all vendor chunk to keep their cycles internal.
-                    //
-                    // The libs below are safe to split because they're
-                    // pure leaves (codemirror, xterm, chartjs, icons,
-                    // date-fns) AND most of them are only imported by
-                    // lazy-loaded routes, so isolating them keeps initial
-                    // bundle size down.
-                    if (
-                        pkg.startsWith('@codemirror') ||
-                        pkg.startsWith('@lezer') ||
-                        pkg.startsWith('@replit/codemirror')
-                    )
-                        return 'vendor-codemirror';
-                    if (pkg.startsWith('@xterm')) return 'vendor-xterm';
-                    if (pkg === 'date-fns' || pkg === '@date-fns/tz') return 'vendor-datefns';
-                    if (pkg === '@gravity-ui/icons') return 'vendor-icons';
-
-                    // Exact route-only leaves. Keep this an allowlist: broad
-                    // per-package splitting recreated the React cross-chunk
-                    // cycles described above. These packages are imported only
-                    // behind lazy account/server screens, so moving them out of
-                    // the catch-all prevents the entry from downloading them.
-                    if (pkg === 'formik' || pkg === 'yup') return 'vendor-forms';
-                    if (pkg === 'qrcode.react') return 'vendor-account-security';
-                    if (pkg === 'cronstrue') return 'vendor-schedules';
-                    if (pkg === 'prettier') return 'vendor-prettier';
-                    if (pkg === 'yaml' || pkg === 'smol-toml') return 'vendor-file-formats';
-                    if (pkg.startsWith('d3-') || pkg === 'internmap') return 'vendor-dither';
-
-                    // Everything else funnels into a single shared vendor chunk
-                    // — better than ~250 tiny per-package chunks under HTTP/1.
-                    return 'vendor';
-                },
-            },
-        },
+        // Retain the browser support of Vite 7 while upgrading the bundler.
+        target: ['chrome107', 'edge107', 'firefox104', 'safari16'],
     },
 
     define: {

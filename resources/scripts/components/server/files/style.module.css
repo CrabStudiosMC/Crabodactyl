@@ -8,7 +8,7 @@
         @apply w-full first:col-span-2 sm:first:col-span-1;
     }
 
-    @screen md {
+    @variant md {
         @apply mb-0 flex flex-1 justify-end;
 
         & button {

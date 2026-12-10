@@ -1,5 +1,7 @@
 import { AxiosError } from 'axios';
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+
+import http from '../../resources/scripts/api/http';
 
 const listFiles = mock(async () => []);
 const readFile = mock(async () => 'settings:\n  update-folder: update\n');
@@ -8,16 +10,14 @@ const removeFiles = mock(async () => undefined);
 const pullFile = mock(async () => ({}));
 const moveFiles = mock(async () => undefined);
 
-mock.module('@/api/http', () => ({ default: { post: pullFile } }));
 mock.module('@/api/server/files/createDirectory', () => ({ default: makeDirectory }));
 mock.module('@/api/server/files/deleteFiles', () => ({ default: removeFiles }));
 mock.module('@/api/server/files/getFileContents', () => ({ default: readFile }));
 mock.module('@/api/server/files/loadDirectory', () => ({ default: listFiles }));
 mock.module('@/api/server/files/renameFiles', () => ({ default: moveFiles }));
 
-const { getPluginUpdateDirectory, installModFile, supportsPaperUpdates } = await import(
-    '../../resources/scripts/components/server/modrinth/pluginUpdates'
-);
+const { getPluginUpdateDirectory, installModFile, supportsPaperUpdates } =
+    await import('../../resources/scripts/components/server/modrinth/pluginUpdates');
 
 const installedFile = 'ExamplePlugin-1.0.jar';
 const options = {
@@ -65,6 +65,8 @@ const expectNoFileChanges = () => {
     expect(moveFiles).not.toHaveBeenCalled();
 };
 
+let postSpy;
+
 beforeEach(() => {
     for (const operation of [listFiles, readFile, makeDirectory, removeFiles, pullFile, moveFiles])
         operation.mockReset();
@@ -74,7 +76,10 @@ beforeEach(() => {
     removeFiles.mockResolvedValue(undefined);
     pullFile.mockResolvedValue({});
     moveFiles.mockResolvedValue(undefined);
+    postSpy = spyOn(http, 'post').mockImplementation(pullFile);
 });
+
+afterEach(() => postSpy.mockRestore());
 
 describe('Paper update support', () => {
     test.each([

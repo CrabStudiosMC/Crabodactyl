@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { isObject } from '@/lib/objects';
 
 describe('@/lib/objects.ts', function () {
@@ -12,11 +13,21 @@ describe('@/lib/objects.ts', function () {
             expect(isObject(null)).toBe(false);
         });
 
-        it.each([undefined, 123, 'foobar', () => ({}), Function, String(123), isObject, () => null, [], [1, 2, 3]])(
-            'should return false for %p',
-            function (value) {
-                expect(isObject(value)).toBe(false);
-            },
-        );
+        const nonObjects = [
+            undefined,
+            123,
+            'foobar',
+            () => ({}),
+            Function,
+            String(123),
+            isObject,
+            () => null,
+            [],
+            [1, 2, 3],
+        ];
+
+        it.each(nonObjects.map((value) => [value]))('should return false for %p', function (value) {
+            expect(isObject(value)).toBe(false);
+        });
     });
 });

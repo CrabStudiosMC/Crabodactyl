@@ -48,7 +48,7 @@ class DaemonFileContentsTest extends TestCase
             return $response;
         });
 
-        $repository = $this->getMockBuilder(DaemonFileRepository::class)->disableOriginalConstructor()->onlyMethods(['getHttpClient'])->getMock();
+        $repository = $this->getStubBuilder(DaemonFileRepository::class)->disableOriginalConstructor()->onlyMethods(['getHttpClient'])->getStub();
         $repository->method('getHttpClient')->willReturn($client);
         $server = new Server();
         $server->uuid = 'server-uuid';

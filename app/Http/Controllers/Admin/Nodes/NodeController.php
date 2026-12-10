@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin\Nodes;
 
 use Illuminate\View\View;
@@ -26,8 +27,8 @@ class NodeController extends Controller
         $nodes = QueryBuilder::for(
             Node::query()->with('location')->withCount('servers')
         )
-            ->allowedFilters(['uuid', 'name'])
-            ->allowedSorts(['id'])
+            ->allowedFilters('uuid', 'name')
+            ->allowedSorts('id')
             ->paginate(25);
 
         foreach ($nodes as $node) {

@@ -9,9 +9,10 @@ use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Models\Permission;
-use phpseclib3\Crypt\PublicKeyLoader;
+use phpseclib4\Crypt\PublicKeyLoader;
 use Pterodactyl\Http\Controllers\Controller;
-use phpseclib3\Exception\NoKeyLoadedException;
+use phpseclib4\Exception\NoKeyLoadedException;
+use phpseclib4\Exception\PasswordNeededException;
 use Illuminate\Foundation\Auth\ThrottlesLogins;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Pterodactyl\Services\Servers\GetUserPermissionsService;
@@ -59,7 +60,7 @@ class SftpAuthenticationController extends Controller
             $key = null;
             try {
                 $key = PublicKeyLoader::loadPublicKey(trim($request->input('password')));
-            } catch (NoKeyLoadedException) {
+            } catch (NoKeyLoadedException | PasswordNeededException) {
                 // do nothing
             }
 

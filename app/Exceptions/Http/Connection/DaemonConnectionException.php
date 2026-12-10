@@ -6,6 +6,7 @@ namespace Pterodactyl\Exceptions\Http\Connection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\ResponseException;
 use Pterodactyl\Exceptions\DisplayException;
 
 /**
@@ -28,8 +29,7 @@ class DaemonConnectionException extends DisplayException
      */
     public function __construct(GuzzleException $previous, bool $useStatusCode = true)
     {
-        /** @var \GuzzleHttp\Psr7\Response|null $response */
-        $response = method_exists($previous, 'getResponse') ? $previous->getResponse() : null;
+        $response = $previous instanceof ResponseException ? $previous->getResponse() : null;
         $this->requestId = $response?->getHeaderLine('X-Request-Id');
 
         if ($useStatusCode) {

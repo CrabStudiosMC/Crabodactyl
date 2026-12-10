@@ -3,7 +3,7 @@
 
 # Stage 0:
 # Build the frontend (only if not in dev mode)
-FROM --platform=$TARGETOS/$TARGETARCH oven/bun:1-alpine AS frontend
+FROM --platform=$TARGETOS/$TARGETARCH oven/bun:1.4.5-alpine AS frontend
 ARG DEV=false
 # oven/bun's published image runs as the non-root `bun` user; the build needs
 # root to apk-add git and to write node_modules into /app.
@@ -17,17 +17,19 @@ RUN if [ "$DEV" = "false" ]; then \
 COPY . .
 RUN if [ "$DEV" = "false" ]; then \
     bun run ship; \
+    else \
+    mkdir -p public/build; \
     fi
 
 # Stage 1:
 # Build the actual container with all of the needed PHP dependencies that will run the application
-FROM --platform=$TARGETOS/$TARGETARCH php:8.4-fpm-alpine AS php
+FROM --platform=$TARGETOS/$TARGETARCH php:8.6-fpm-alpine AS php
 ARG DEV=false
 WORKDIR /app
 
 # Build-time deps & PHP extensions
 RUN apk add --no-cache --virtual .build-deps \
-    libpng-dev libxml2-dev libzip-dev postgresql18-dev \
+    libpng-dev libxml2-dev libzip-dev postgresql19-dev \
     && docker-php-ext-configure zip \
     && docker-php-ext-install bcmath gd pdo pdo_mysql pdo_pgsql zip \
     && apk del .build-deps \
@@ -37,12 +39,19 @@ RUN apk add --no-cache --virtual .build-deps \
 # Runtime packages
 RUN apk add --no-cache \
     ca-certificates curl git supervisor nginx dcron \
-    tar unzip certbot certbot-nginx mysql-client postgresql18-client \
+    tar unzip certbot certbot-nginx mysql-client postgresql19-client \
     && ln -s /bin/ash /bin/bash
 
+# PHP 8.6's Alpine image no longer includes mbstring.
+RUN apk add --no-cache --virtual .mbstring-build-deps oniguruma-dev \
+    && docker-php-ext-install -j2 mbstring \
+    && apk add --no-cache oniguruma \
+    && apk del .mbstring-build-deps
+
 # Fetch Composer packages before copying source so application changes reuse them
-RUN curl -sS https://getcomposer.org/installer \
-    | php -- --install-dir=/usr/local/bin --filename=composer
+RUN curl --compressed -fsSL https://getcomposer.org/download/2.11.4/composer.phar -o /usr/local/bin/composer \
+    && echo '564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de  /usr/local/bin/composer' | sha256sum -c - \
+    && chmod +x /usr/local/bin/composer
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-autoloader --no-scripts \
     --no-interaction --no-progress --prefer-dist

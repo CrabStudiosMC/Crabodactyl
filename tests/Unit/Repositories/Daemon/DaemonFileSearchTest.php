@@ -98,7 +98,7 @@ class DaemonFileSearchTest extends TestCase
 
     private function repository(Client $client): DaemonFileRepository
     {
-        $repository = $this->getMockBuilder(DaemonFileRepository::class)->disableOriginalConstructor()->onlyMethods(['getHttpClient'])->getMock();
+        $repository = $this->getStubBuilder(DaemonFileRepository::class)->disableOriginalConstructor()->onlyMethods(['getHttpClient'])->getStub();
         $repository->method('getHttpClient')->willReturn($client);
         $server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
         $server->uuid = 'server-uuid';

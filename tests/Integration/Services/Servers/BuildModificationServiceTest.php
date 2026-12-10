@@ -8,7 +8,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Allocation;
-use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\BadResponseException;
 use Pterodactyl\Exceptions\DisplayException;
 use Pterodactyl\Tests\Integration\IntegrationTestCase;
 use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
@@ -158,7 +158,7 @@ class BuildModificationServiceTest extends IntegrationTestCase
 
         $this->daemonServerRepository->expects('setServer->sync')->andThrows(
             new DaemonConnectionException(
-                new RequestException('Bad request', new Request('GET', '/test'), new Response())
+                new BadResponseException('Bad request', new Request('GET', '/test'), new Response())
             )
         );
 

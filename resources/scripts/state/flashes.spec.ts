@@ -1,9 +1,6 @@
 import { expect, mock, spyOn, test } from 'bun:test';
 import { createStore } from 'easy-peasy';
 
-mock.module('@/api/http', () => ({
-    httpErrorToHuman: (error: Error) => error.message,
-}));
 mock.module('sonner', () => ({
     toast: {
         success: mock(() => undefined),

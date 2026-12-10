@@ -10,3 +10,11 @@ flake.nix
 flake.lock
 var/
 srv/
+.env
+.env.*
+!.env.example
+node_modules/
+vendor/
+public/build/
+public/hot
+storage/logs/*

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin;
 
 use Illuminate\View\View;
@@ -66,8 +67,8 @@ public function index(Request $request): View
                 'users.updated_at',
             ])
     )
-        ->allowedFilters(['username', 'email', 'uuid'])
-        ->allowedSorts(['id', 'uuid'])
+        ->allowedFilters('username', 'email', 'uuid')
+        ->allowedSorts('id', 'uuid')
         ->paginate(50);
 
     return $this->view->make('admin.users.index', ['users' => $users]);
@@ -147,7 +148,7 @@ public function index(Request $request): View
      */
     public function json(Request $request): Model|Collection
     {
-        $users = QueryBuilder::for(User::query())->allowedFilters(['email'])->paginate(25);
+        $users = QueryBuilder::for(User::query())->allowedFilters('email')->paginate(25);
 
         // Handle single user requests.
         if ($request->query('user_id')) {
