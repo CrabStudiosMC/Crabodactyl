@@ -383,6 +383,34 @@ class ClientControllerTest extends ClientApiIntegrationTestCase
         $response->assertJsonPath('data.0.attributes.relationships.allocations.data.0.attributes.notes', null);
     }
 
+    public function testAllocationSearchRespectsSecondaryAllocationPermission(): void
+    {
+        [$subuser, $server] = $this->generateTestAccount([Permission::ACTION_WEBSOCKET_CONNECT]);
+        $server->allocation->update(['ip' => '192.0.2.10', 'port' => 25565]);
+        Allocation::factory()->create([
+            'node_id' => $server->node_id,
+            'server_id' => $server->id,
+            'ip' => '192.0.2.11',
+            'port' => 25566,
+        ]);
+
+        $this->actingAs($subuser)->getJson('/api/client?filter[*]=192.0.2.10:25565')
+            ->assertOk()->assertJsonCount(1, 'data');
+        $this->actingAs($subuser)->getJson('/api/client?filter[*]=192.0.2.11')
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($subuser)->getJson('/api/client?view=summary&filter[*]=:25566')
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($server->user)->getJson('/api/client?filter[*]=:25566')
+            ->assertOk()->assertJsonCount(1, 'data');
+
+        $server->subusers()->where('user_id', $subuser->id)->firstOrFail()->update([
+            'permissions' => [Permission::ACTION_WEBSOCKET_CONNECT, Permission::ACTION_ALLOCATION_READ],
+        ]);
+
+        $this->actingAs($subuser)->getJson('/api/client?filter[*]=:25566')
+            ->assertOk()->assertJsonCount(1, 'data');
+    }
+
     public static function filterTypeDataProvider(): array
     {
         return [['admin'], ['admin-all']];

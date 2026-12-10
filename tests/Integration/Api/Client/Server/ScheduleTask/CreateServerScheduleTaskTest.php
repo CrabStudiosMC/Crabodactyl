@@ -39,6 +39,7 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
         $this->assertSame('command', $task->action);
         $this->assertSame('say Test', $task->payload);
         $this->assertSame(10, $task->time_offset);
+        $this->assertSame($permissions === [] ? null : $user->id, $task->delegated_actor_id);
         $this->assertJsonTransformedWith($response->json('attributes'), $task);
     }
 
@@ -178,6 +179,39 @@ class CreateServerScheduleTaskTest extends ClientApiIntegrationTestCase
 
     public static function permissionsDataProvider(): array
     {
-        return [[[]], [[Permission::ACTION_SCHEDULE_UPDATE]]];
+        return [[[]], [[Permission::ACTION_SCHEDULE_UPDATE, Permission::ACTION_CONTROL_CONSOLE]]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('taskActionDataProvider')]
+    public function testActionPermissionIsRequiredForCreateAndUpdate(string $action, ?string $payload, string $permission): void
+    {
+        [$restrictedUser, $server] = $this->generateTestAccount([Permission::ACTION_SCHEDULE_UPDATE]);
+        $schedule = Schedule::factory()->for($server)->create();
+        $task = Task::factory()->for($schedule)->create(['sequence_id' => 1]);
+        $attributes = ['action' => $action, 'payload' => $payload, 'time_offset' => 0];
+
+        $this->actingAs($restrictedUser)->postJson($this->link($schedule, '/tasks'), $attributes)->assertForbidden();
+        $this->postJson($this->link($schedule, '/tasks/' . $task->id), $attributes)->assertForbidden();
+        $this->assertSame('test command', $task->refresh()->payload);
+
+        $server->subusers()->where('user_id', $restrictedUser->id)->firstOrFail()->update([
+            'permissions' => [Permission::ACTION_SCHEDULE_UPDATE, $permission],
+        ]);
+
+        $this->postJson($this->link($schedule, '/tasks'), $attributes)->assertOk();
+        $this->postJson($this->link($schedule, '/tasks/' . $task->id), $attributes)->assertOk();
+        $this->assertSame($restrictedUser->id, $task->refresh()->delegated_actor_id);
+    }
+
+    public static function taskActionDataProvider(): array
+    {
+        return [
+            ['command', 'say Test', Permission::ACTION_CONTROL_CONSOLE],
+            ['power', 'start', Permission::ACTION_CONTROL_START],
+            ['power', 'stop', Permission::ACTION_CONTROL_STOP],
+            ['power', 'restart', Permission::ACTION_CONTROL_RESTART],
+            ['power', 'kill', Permission::ACTION_CONTROL_STOP],
+            ['backup', null, Permission::ACTION_BACKUP_CREATE],
+        ];
     }
 }

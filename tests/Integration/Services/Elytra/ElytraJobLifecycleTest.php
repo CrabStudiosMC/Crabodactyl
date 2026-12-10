@@ -18,6 +18,7 @@ use GuzzleHttp\Exception\ConnectException;
 use Pterodactyl\Models\BackupRepositoryState;
 use Pterodactyl\Services\Elytra\Jobs\BackupJob;
 use Pterodactyl\Services\Elytra\ElytraJobService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Pterodactyl\Repositories\Elytra\ElytraRepository;
 use Pterodactyl\Tests\Integration\IntegrationTestCase;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
@@ -26,6 +27,16 @@ use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 
 class ElytraJobLifecycleTest extends IntegrationTestCase
 {
+    use DatabaseTransactions;
+
+    public function setUp(): void
+    {
+        parent::setUp();
+
+        // The reconciler queries the whole queue. Hide fixtures from earlier test classes for this transaction.
+        ElytraJob::query()->delete();
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('activeJobStatusProvider')]
     public function testBackupPruneSubmissionReusesAnActiveJobForTheServer(string $status): void
     {
@@ -242,11 +253,7 @@ class ElytraJobLifecycleTest extends IntegrationTestCase
         $this->assertSame($persistedData, $sameJob->job_data);
 
         $job->update(['next_retry_at' => now()->subSecond()]);
-        // IntegrationTestCase intentionally shares its database across service
-        // tests, so the global reconciler may also terminalize older test rows.
-        // The assertions below prove that this specific pending request was
-        // retried and bound without assuming it was the only eligible row.
-        $this->assertGreaterThanOrEqual(1, $service->reconcilePendingJobs());
+        $this->assertSame(1, $service->reconcilePendingJobs());
 
         $job->refresh();
         $this->assertSame(ElytraJob::STATUS_SUBMITTED, $job->status);

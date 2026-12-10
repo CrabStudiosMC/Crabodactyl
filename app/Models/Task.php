@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Illuminate\Container\Container;
@@ -15,6 +16,7 @@ use Pterodactyl\Contracts\Extensions\HashidsInterface;
  * @property string $action
  * @property string $payload
  * @property int $time_offset
+ * @property int|null $delegated_actor_id
  * @property bool $is_queued
  * @property bool $is_processing
  * @property bool $continue_on_failure
@@ -62,6 +64,7 @@ class Task extends Model
         'action',
         'payload',
         'time_offset',
+        'delegated_actor_id',
         'is_queued',
         'is_processing',
         'continue_on_failure',
@@ -75,6 +78,7 @@ class Task extends Model
         'schedule_id' => 'integer',
         'sequence_id' => 'integer',
         'time_offset' => 'integer',
+        'delegated_actor_id' => 'integer',
         'is_queued' => 'boolean',
         'is_processing' => 'boolean',
         'continue_on_failure' => 'boolean',
@@ -96,6 +100,7 @@ class Task extends Model
         'action' => 'required|string',
         'payload' => 'required_unless:action,backup|string',
         'time_offset' => 'required|numeric|between:0,900',
+        'delegated_actor_id' => 'nullable|integer',
         'is_queued' => 'boolean',
         'is_processing' => 'boolean',
         'continue_on_failure' => 'boolean',
@@ -104,6 +109,28 @@ class Task extends Model
     public function getRouteKeyName(): string
     {
         return $this->getKeyName();
+    }
+
+    public static function actionPermission(string $action, ?string $payload): ?string
+    {
+        return match ($action) {
+            self::ACTION_COMMAND => Permission::ACTION_CONTROL_CONSOLE,
+            self::ACTION_BACKUP => Permission::ACTION_BACKUP_CREATE,
+            self::ACTION_POWER => match ($payload) {
+                'start' => Permission::ACTION_CONTROL_START,
+                'stop', 'kill' => Permission::ACTION_CONTROL_STOP,
+                'restart' => Permission::ACTION_CONTROL_RESTART,
+                default => null,
+            },
+            default => null,
+        };
+    }
+
+    public function userMayRunAction(User $user, Server $server): bool
+    {
+        $permission = self::actionPermission($this->action, $this->payload);
+
+        return $permission !== null && $user->can($permission, $server);
     }
 
     /**

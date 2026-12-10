@@ -4,10 +4,11 @@
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Subuser;
 
 use Ramsey\Uuid\Uuid;
+use Illuminate\Support\Facades\Bus;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Subuser;
 use Pterodactyl\Models\Permission;
-use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
+use Pterodactyl\Jobs\Server\RevokeDaemonUserAccess;
 use Pterodactyl\Tests\Integration\Api\Client\ClientApiIntegrationTestCase;
 
 class DeleteSubuserTest extends ClientApiIntegrationTestCase
@@ -25,7 +26,7 @@ class DeleteSubuserTest extends ClientApiIntegrationTestCase
      */
     public function testCorrectSubuserIsDeletedFromServer()
     {
-        $this->swap(DaemonServerRepository::class, $mock = \Mockery::mock(DaemonServerRepository::class));
+        Bus::fake([RevokeDaemonUserAccess::class]);
 
         [$user, $server] = $this->generateTestAccount();
 
@@ -45,9 +46,10 @@ class DeleteSubuserTest extends ClientApiIntegrationTestCase
             'permissions' => [Permission::ACTION_WEBSOCKET_CONNECT],
         ]);
 
-        $mock->expects('setServer->revokeUserJTI')->with($subuser->id)->andReturnUndefined();
-
         $this->actingAs($user)->deleteJson("/api/client/servers/elytra/$server->uuid/users/$subuser->uuid")->assertNoContent();
+        Bus::assertDispatched(RevokeDaemonUserAccess::class, fn (RevokeDaemonUserAccess $job) =>
+            $job->userUuid === $subuser->uuid && $job->serverUuid === $server->uuid && $job->nodeId === $server->node_id
+        );
 
         // Try the same test, but this time with a UUID that if cast to an int (shouldn't) line up with
         // anything in the database.
@@ -61,8 +63,9 @@ class DeleteSubuserTest extends ClientApiIntegrationTestCase
             'permissions' => [Permission::ACTION_WEBSOCKET_CONNECT],
         ]);
 
-        $mock->expects('setServer->revokeUserJTI')->with($subuser->id)->andReturnUndefined();
-
         $this->actingAs($user)->deleteJson("/api/client/servers/elytra/$server->uuid/users/$subuser->uuid")->assertNoContent();
+        Bus::assertDispatched(RevokeDaemonUserAccess::class, fn (RevokeDaemonUserAccess $job) =>
+            $job->userUuid === $subuser->uuid && $job->serverUuid === $server->uuid && $job->nodeId === $server->node_id
+        );
     }
 }

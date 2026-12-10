@@ -18,12 +18,13 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Models\ServerOperation;
+use Pterodactyl\Models\ServerVariable;
 use Pterodactyl\Services\Servers\ReinstallServerService;
 use Pterodactyl\Services\Elytra\ElytraJobService;
+use Pterodactyl\Services\ServerOperations\EggChangeService;
 use Pterodactyl\Services\Servers\StartupModificationService;
 use Pterodactyl\Repositories\Daemon\DaemonFileRepository;
 use Pterodactyl\Exceptions\Service\Backup\BackupFailedException;
-use Pterodactyl\Services\ServerOperations\ServerOperationService;
 
 /**
  * Queue job to apply server egg configuration changes.
@@ -65,12 +66,13 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
         ReinstallServerService $reinstallServerService,
         StartupModificationService $startupModificationService,
         DaemonFileRepository $fileRepository,
-        ServerOperationService $operationService
+        EggChangeService $eggChangeService
     ): void {
         $operation = null;
 
         try {
             $operation = ServerOperation::where('operation_id', $this->operationId)->firstOrFail();
+            [$egg, $overrides] = $this->validateChange($eggChangeService);
             $operation->markAsStarted();
 
             Activity::actor($this->user)->event('server:software.change-started')
@@ -83,10 +85,6 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
                 ])
                 ->log();
 
-            $egg = Egg::query()
-                ->with(['variables', 'nest'])
-                ->findOrFail($this->eggId);
-
             $backupJobId = null;
             if ($this->shouldBackup) {
                 $backupJobId = $this->createBackup($elytraJobService, $operation);
@@ -98,13 +96,15 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
             // state or fail outright.
             if ($backupJobId) {
                 $this->waitForJobCompletion($elytraJobService, $backupJobId, $operation);
+                // The backup may take long enough for the user's access to change.
+                [$egg, $overrides] = $this->validateChange($eggChangeService);
             }
 
             if ($this->shouldWipe) {
                 $this->wipeServerFiles($fileRepository, $operation);
             }
 
-            $this->applyServerChanges($egg, $startupModificationService, $reinstallServerService, $operation);
+            $this->applyServerChanges($egg, $overrides, $startupModificationService, $reinstallServerService, $operation);
 
             $this->logSuccessfulChange();
 
@@ -113,6 +113,25 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
             $this->handleJobFailure($e, $operation);
             throw $e;
         }
+    }
+
+    private function validateChange(EggChangeService $eggChangeService): array
+    {
+        $this->server->refresh()->validateCurrentState();
+        $this->user->refresh();
+        $egg = Egg::query()->with('variables')->where('nest_id', $this->nestId)->findOrFail($this->eggId);
+        $overrides = $eggChangeService->validateOverrides(
+            $this->server,
+            $this->user,
+            $egg,
+            $this->dockerImage,
+            $this->startupCommand,
+            $this->environment,
+            $this->shouldBackup,
+            $this->shouldWipe
+        );
+
+        return [$egg, $overrides];
     }
 
     /**
@@ -273,13 +292,14 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
      */
     private function applyServerChanges(
         Egg $egg,
+        array $overrides,
         StartupModificationService $startupModificationService,
         ReinstallServerService $reinstallServerService,
         ServerOperation $operation
     ): void {
         $operation->updateProgress('Applying software configuration...');
 
-        DB::transaction(function () use ($egg, $startupModificationService, $reinstallServerService, $operation) {
+        DB::transaction(function () use ($egg, $overrides, $startupModificationService, $reinstallServerService, $operation) {
             if ($this->server->egg_id !== $this->eggId || $this->server->nest_id !== $this->nestId) {
                 $this->server->update([
                     'egg_id' => $this->eggId,
@@ -287,10 +307,16 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
                 ]);
             }
 
+            foreach ($overrides as $variableId => $value) {
+                ServerVariable::query()->updateOrCreate(
+                    ['server_id' => $this->server->id, 'variable_id' => $variableId],
+                    ['variable_value' => $value]
+                );
+            }
+
             $updateData = [
-                'startup' => $this->startupCommand ?: $egg->startup,
-                'docker_image' => $this->dockerImage,
-                'environment' => $this->environment,
+                'startup' => $this->startupCommand ?? $egg->startup,
+                'docker_image' => $this->dockerImage ?? (array_values($egg->docker_images ?? [])[0] ?? null),
             ];
 
             $updatedServer = $startupModificationService
@@ -317,7 +343,7 @@ class ApplyEggChangeJob extends Job implements ShouldQueue
                 'original_nest_id' => $this->server->getOriginal('nest_id'),
                 'new_nest_id' => $this->nestId,
                 'original_image' => $this->server->getOriginal('image'),
-                'new_image' => $this->dockerImage,
+                'new_image' => $this->server->image,
                 'backup_created' => $this->shouldBackup,
                 'files_wiped' => $this->shouldWipe,
             ])

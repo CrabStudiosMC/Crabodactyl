@@ -6,12 +6,14 @@ namespace Pterodactyl\Services\Servers;
 use Ramsey\Uuid\Uuid;
 use Illuminate\Support\Arr;
 use Pterodactyl\Models\Egg;
+use Pterodactyl\Models\Node;
 use Pterodactyl\Models\User;
 use Webmozart\Assert\Assert;
 use Pterodactyl\Models\Server;
 use Illuminate\Support\Collection;
 use Pterodactyl\Models\Allocation;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Validation\ValidationException;
 use Pterodactyl\Models\Objects\DeploymentObject;
 use Pterodactyl\Repositories\Eloquent\ServerRepository;
 use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
@@ -19,6 +21,7 @@ use Pterodactyl\Services\Deployment\FindViableNodesService;
 use Pterodactyl\Repositories\Eloquent\ServerVariableRepository;
 use Pterodactyl\Services\Deployment\AllocationSelectionService;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
+use Pterodactyl\Exceptions\Service\Deployment\NoViableAllocationException;
 
 class ServerCreationService
 {
@@ -52,22 +55,6 @@ class ServerCreationService
      */
     public function handle(array $data, ?DeploymentObject $deployment = null): Server
     {
-        // If a deployment object has been passed we need to get the allocation
-        // that the server should use, and assign the node from that allocation.
-        if ($deployment instanceof DeploymentObject) {
-            $allocation = $this->configureDeployment($data, $deployment);
-            $data['allocation_id'] = $allocation->id;
-            $data['node_id'] = $allocation->node_id;
-        }
-
-        // Auto-configure the node from the allocation if one was provided but no
-        // node was. Without an allocation, node_id must be supplied explicitly.
-        if (empty($data['node_id'])) {
-            Assert::false(empty($data['allocation_id']), 'A node_id must be provided when creating a server without an allocation.');
-
-            $data['node_id'] = Allocation::query()->findOrFail($data['allocation_id'])->node_id;
-        }
-
         if (empty($data['nest_id'])) {
             Assert::false(empty($data['egg_id']), 'Expected a non-empty egg_id in server creation data.');
 
@@ -84,11 +71,47 @@ class ServerCreationService
         // If that connection fails out we will attempt to perform a cleanup by just
         // deleting the server itself from the system.
         /** @var Server $server */
-        $server = $this->connection->transaction(function () use ($data, $eggVariableData) {
-            // Create the server and assign any additional allocations to it.
+        $server = $this->connection->transaction(function () use ($data, $deployment, $eggVariableData) {
+            $additional = $data['allocation_additional'] ?? [];
+            if (!is_array($additional)) {
+                throw ValidationException::withMessages(['allocation_additional' => 'Additional allocations must be an array.']);
+            }
+
+            if ($deployment !== null) {
+                $allocation = $this->configureDeployment($data, $deployment, $additional);
+                $data['allocation_id'] = $allocation->id;
+                $data['node_id'] = $allocation->node_id;
+            }
+
+            if (empty($data['node_id'])) {
+                Assert::false(empty($data['allocation_id']), 'A node_id must be provided when creating a server without an allocation.');
+                $data['node_id'] = Allocation::query()->findOrFail($data['allocation_id'])->node_id;
+            }
+
+            $allocationIds = $additional;
+            if (!empty($data['allocation_id'])) {
+                $allocationIds[] = $data['allocation_id'];
+            }
+            $allocationIds = array_unique($allocationIds);
+            $allocations = Allocation::query()
+                ->whereKey($allocationIds)
+                ->where('node_id', $data['node_id'])
+                ->whereNull('server_id');
+
+            if ($allocationIds) {
+                // Use the same lock order as self-service allocation before creating the primary reference.
+                Node::query()->whereKey($data['node_id'])->sharedLock()->firstOrFail();
+                if ((clone $allocations)->orderBy('id')->lockForUpdate()->pluck('id')->count() !== count($allocationIds)) {
+                    throw new NoViableAllocationException('One or more selected allocations are unavailable on this node.');
+                }
+            }
+
             $server = $this->createModel($data);
 
-            $this->storeAssignedAllocations($server, $data);
+            if ($allocationIds && $allocations->update(['server_id' => $server->id]) !== count($allocationIds)) {
+                throw new NoViableAllocationException('One or more selected allocations are unavailable on this node.');
+            }
+
             $this->storeEggVariables($server, $eggVariableData);
 
             return $server;
@@ -114,13 +137,21 @@ class ServerCreationService
      * @throws \Pterodactyl\Exceptions\Service\Deployment\NoViableAllocationException
      * @throws \Pterodactyl\Exceptions\Service\Deployment\NoViableNodeException
      */
-    private function configureDeployment(array $data, DeploymentObject $deployment): Allocation
+    private function configureDeployment(array $data, DeploymentObject $deployment, array $additional): Allocation
     {
         /** @var Collection $nodes */
         $nodes = $this->findViableNodesService->setLocations($deployment->getLocations())
             ->setDisk(Arr::get($data, 'disk'))
             ->setMemory(Arr::get($data, 'memory'))
             ->handle();
+
+        if ($additional) {
+            $nodeIds = Allocation::query()->whereKey($additional)->distinct()->pluck('node_id');
+            $nodes = $nodes->where('id', $nodeIds->first());
+            if ($nodeIds->count() !== 1 || $nodes->isEmpty()) {
+                throw new NoViableAllocationException('The additional allocations must be on the same eligible node.');
+            }
+        }
 
         return $this->allocationSelectionService->setDedicated($deployment->isDedicated())
             ->setNodes($nodes->pluck('id')->toArray())
@@ -169,28 +200,6 @@ class ServerCreationService
         ]);
 
         return $model;
-    }
-
-    /**
-     * Configure the allocations assigned to this server.
-     */
-    private function storeAssignedAllocations(Server $server, array $data): void
-    {
-        $records = [];
-        if (!empty($data['allocation_id'])) {
-            $records[] = $data['allocation_id'];
-        }
-        if (isset($data['allocation_additional']) && is_array($data['allocation_additional'])) {
-            $records = array_merge($records, $data['allocation_additional']);
-        }
-
-        if (empty($records)) {
-            return;
-        }
-
-        Allocation::query()->whereIn('id', $records)->update([
-            'server_id' => $server->id,
-        ]);
     }
 
     /**

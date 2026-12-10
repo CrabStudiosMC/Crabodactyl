@@ -20,6 +20,7 @@ use Pterodactyl\Tests\Integration\IntegrationTestCase;
 use Pterodactyl\Services\Servers\ServerCreationService;
 use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
+use Pterodactyl\Exceptions\Service\Deployment\NoViableAllocationException;
 
 class ServerCreationServiceTest extends IntegrationTestCase
 {
@@ -208,6 +209,43 @@ class ServerCreationServiceTest extends IntegrationTestCase
         $this->getService()->handle($data);
 
         $this->assertDatabaseMissing('servers', ['owner_id' => $user->id]);
+    }
+
+    public function testAnAlreadyAssignedAdditionalAllocationLeavesAllAssignmentsIntact(): void
+    {
+        $existingServer = $this->createServerModel();
+        $primary = Allocation::factory()->for($existingServer->node)->create();
+        $additional = Allocation::factory()->for($existingServer->node)->create();
+
+        $this->daemonServerRepository->shouldNotReceive('setServer');
+
+        try {
+            $this->getService()->handle([
+                'name' => 'Allocation contention test',
+                'owner_id' => $existingServer->owner_id,
+                'allocation_id' => $primary->id,
+                'allocation_additional' => [$additional->id, $existingServer->allocation_id],
+                'node_id' => $existingServer->node_id,
+                'memory' => 256,
+                'swap' => 128,
+                'disk' => 100,
+                'io' => 500,
+                'cpu' => 0,
+                'startup' => 'java server.jar',
+                'image' => 'java:8',
+                'egg_id' => $this->bungeecord->id,
+                'environment' => [
+                    'BUNGEE_VERSION' => '123',
+                    'SERVER_JARFILE' => 'server.jar',
+                ],
+            ]);
+            $this->fail('Server creation should reject allocations already assigned to another server.');
+        } catch (NoViableAllocationException) {
+            $this->assertDatabaseMissing('servers', ['allocation_id' => $primary->id]);
+            $this->assertNull($primary->refresh()->server_id);
+            $this->assertNull($additional->refresh()->server_id);
+            $this->assertSame($existingServer->id, $existingServer->allocation->refresh()->server_id);
+        }
     }
 
     private function getService(): ServerCreationService

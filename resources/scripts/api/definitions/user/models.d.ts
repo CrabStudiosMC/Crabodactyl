@@ -1,14 +1,14 @@
+// Modified by Crabodactyl.
 import { Model, UUID } from '@/api/definitions';
 
 import { SubuserPermission } from '@/state/server/subusers';
 
 interface User extends Model {
-    uuid: string;
+    uuid?: string;
     username: string;
-    email: string;
-    image: string;
-    twoFactorEnabled: boolean;
-    createdAt: Date;
+    email?: string;
+    image?: string;
+    createdAt?: Date;
     permissions: SubuserPermission[];
     can(permission: SubuserPermission): boolean;
 }

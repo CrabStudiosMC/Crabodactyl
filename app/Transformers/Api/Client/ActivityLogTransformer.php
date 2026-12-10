@@ -1,15 +1,29 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Transformers\Api\Client;
 
 use Illuminate\Support\Str;
 use Pterodactyl\Models\User;
+use Pterodactyl\Models\Server;
+use Illuminate\Support\Collection;
+use Pterodactyl\Models\Permission;
 use Pterodactyl\Models\ActivityLog;
+use Pterodactyl\Models\ActivityLogSubject;
 use Illuminate\Database\Eloquent\Model;
 
 class ActivityLogTransformer extends BaseClientTransformer
 {
     protected array $availableIncludes = ['actor'];
+
+    private ?Server $server = null;
+
+    public function setServer(Server $server): self
+    {
+        $this->server = $server;
+
+        return $this;
+    }
 
     public function getResourceName(): string
     {
@@ -18,6 +32,8 @@ class ActivityLogTransformer extends BaseClientTransformer
 
     public function transform(ActivityLog $model): array
     {
+        $properties = $this->visibleProperties($model);
+
         return [
             // This is not for security, it is only to provide a unique identifier to
             // the front-end for each entry to improve rendering performance since there
@@ -28,32 +44,53 @@ class ActivityLogTransformer extends BaseClientTransformer
             'is_api' => !is_null($model->api_key_id),
             'ip' => $this->canViewIP($model->actor) ? $model->ip : null,
             'description' => $model->description,
-            'properties' => $this->properties($model),
-            'has_additional_metadata' => $this->hasAdditionalMetadata($model),
+            'properties' => $this->properties($model, $properties),
+            'has_additional_metadata' => $this->hasAdditionalMetadata($model, $properties),
             'timestamp' => $model->timestamp->toAtomString(),
         ];
     }
 
     public function includeActor(ActivityLog $model)
     {
-        if (!$model->actor instanceof User) {
+        $actor = $model->actor;
+        if (!$actor instanceof User) {
             return $this->null();
         }
 
-        return $this->item($model->actor, $this->makeTransformer(UserTransformer::class), User::RESOURCE_NAME);
+        $viewer = $this->getUser();
+        if ($viewer->root_admin || $actor->is($viewer)
+            || ($this->server && ($this->server->owner_id === $actor->id || $this->server->subusers->contains('user_id', $actor->id)))) {
+            return $this->item($actor, $this->makeTransformer(UserTransformer::class), User::RESOURCE_NAME);
+        }
+
+        return $this->item($actor, fn (User $user) => ['username' => $user->username], User::RESOURCE_NAME);
+    }
+
+    private function visibleProperties(ActivityLog $model): Collection
+    {
+        $properties = $model->properties ?? collect();
+        if (!Str::startsWith($model->event, 'server:subuser.')) {
+            return $properties;
+        }
+
+        $viewer = $this->getUser();
+        if ($viewer->root_admin || $model->actor?->is($viewer)
+            || ($this->server && $viewer->can(Permission::ACTION_USER_READ, $this->server))
+            || $model->subjects->contains(fn (ActivityLogSubject $subject) => $subject->subject_type === $viewer->getMorphClass()
+                && (int) $subject->subject_id === $viewer->id)) {
+            return $properties;
+        }
+
+        return $properties->except(['email', 'permissions', 'old', 'new']);
     }
 
     /**
      * Transforms any array values in the properties into a countable field for easier
      * use within the translation outputs.
      */
-    protected function properties(ActivityLog $model): object
+    protected function properties(ActivityLog $model, Collection $properties): object
     {
-        if (!$model->properties || $model->properties->isEmpty()) {
-            return (object) [];
-        }
-
-        $properties = $model->properties
+        $properties = $properties
             ->mapWithKeys(function ($value, $key) use ($model) {
                 if ($key === 'ip' && !optional($model->actor)->is($this->request->user())) {
                     return [$key => '[hidden]'];
@@ -88,9 +125,9 @@ class ActivityLogTransformer extends BaseClientTransformer
      * button that is pointless if there is nothing the user can't already see from
      * the event description.
      */
-    protected function hasAdditionalMetadata(ActivityLog $model): bool
+    protected function hasAdditionalMetadata(ActivityLog $model, Collection $properties): bool
     {
-        if (is_null($model->properties) || $model->properties->isEmpty()) {
+        if ($properties->isEmpty()) {
             return false;
         }
 
@@ -98,7 +135,7 @@ class ActivityLogTransformer extends BaseClientTransformer
         preg_match_all('/:(?<key>[\w.-]+\w)(?:[^\w:]?|$)/', $str, $matches);
 
         $exclude = array_merge($matches['key'], ['ip', 'useragent', 'using_sftp']);
-        foreach ($model->properties->keys() as $key) {
+        foreach ($properties->keys() as $key) {
             if (!in_array($key, $exclude, true)) {
                 return true;
             }

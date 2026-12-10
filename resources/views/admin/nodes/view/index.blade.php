@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -183,7 +184,7 @@
     }).done(function (data) {
       $('[data-attr="info-version"]').html(escapeHtml(data.version));
       $('[data-attr="info-system"]').html(escapeHtml(data.system.type) + ' (' + escapeHtml(data.system.arch) + ') <code>' + escapeHtml(data.system.release) + '</code>');
-      $('[data-attr="info-cpus"]').html(data.system.cpus);
+      $('[data-attr="info-cpus"]').text(data.system.cpus);
     }).fail(function (jqXHR) {
 
     }).always(function () {

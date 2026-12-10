@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -76,7 +77,7 @@
             swal({
                 type: 'success',
                 title: 'Token created.',
-                text: "<p>To auto-configure your node run the following command:<br /><small><pre>" + command + "</pre></small></p>",
+                text: "<p>Run this command on the node within 15 minutes:<br /><small><pre>" + command + "</pre></small></p>",
                 html: true,
             })
         }).fail(function () {

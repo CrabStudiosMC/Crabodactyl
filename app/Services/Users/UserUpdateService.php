@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Users;
 
 use Pterodactyl\Models\User;
@@ -13,8 +14,10 @@ class UserUpdateService
     /**
      * UserUpdateService constructor.
      */
-    public function __construct(private Hasher $hasher)
-    {
+    public function __construct(
+        private Hasher $hasher,
+        private DaemonUserRevocationService $revocations,
+    ) {
     }
 
     /**
@@ -24,6 +27,7 @@ class UserUpdateService
      */
     public function handle(User $user, array $data): User
     {
+        $wasRootAdmin = $user->root_admin;
         if (!empty(array_get($data, 'password'))) {
             $data['password'] = $this->hasher->make($data['password']);
         } else {
@@ -31,6 +35,10 @@ class UserUpdateService
         }
 
         $user->forceFill($data)->saveOrFail();
+
+        if (isset($data['password']) || ($wasRootAdmin && !$user->root_admin)) {
+            $this->revocations->forAccount($user, $wasRootAdmin);
+        }
 
         return $user->refresh();
     }

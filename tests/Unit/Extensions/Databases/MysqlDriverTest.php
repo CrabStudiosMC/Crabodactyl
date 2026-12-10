@@ -5,6 +5,7 @@ namespace Pterodactyl\Tests\Unit\Extensions\Databases;
 use Mockery;
 use PDO;
 use Illuminate\Database\Connection;
+use Pterodactyl\Exceptions\DisplayException;
 use Pterodactyl\Tests\TestCase;
 use Pterodactyl\Extensions\Databases\MysqlDriver;
 
@@ -25,6 +26,10 @@ class MysqlDriverTest extends TestCase
             return true;
         });
         $this->connection->shouldReceive('getPdo')->andReturn(new PDO('sqlite::memory:'));
+        $this->connection->shouldReceive('selectOne')
+            ->with("SHOW GLOBAL VARIABLES LIKE 'partial_revokes'", [], false)
+            ->andReturnNull()
+            ->byDefault();
     }
 
     public function testProvisionDatabaseIssuesExpectedStatements()
@@ -43,7 +48,7 @@ class MysqlDriverTest extends TestCase
         $this->assertStringContainsString('pa$$w0rd', $this->statements[1]);
         $this->assertStringNotContainsString('MAX_USER_CONNECTIONS', $this->statements[1]);
         $this->assertStringContainsString('GRANT SELECT, INSERT, UPDATE, DELETE', $this->statements[2]);
-        $this->assertStringContainsString('ON `s1_demo`.* TO `u1_abc`@`%`', $this->statements[2]);
+        $this->assertStringContainsString('ON `s1\\_demo`.* TO `u1_abc`@`%`', $this->statements[2]);
         $this->assertSame('FLUSH PRIVILEGES', $this->statements[3]);
     }
 
@@ -52,6 +57,47 @@ class MysqlDriverTest extends TestCase
         (new MysqlDriver($this->connection))->provisionDatabase('s1_demo', 'u1_abc', 'pw', '10.0.0.1', 5);
 
         $this->assertStringEndsWith('WITH MAX_USER_CONNECTIONS 5', $this->statements[1]);
+    }
+
+    public function testPartialRevokesUsesLiteralDatabaseName(): void
+    {
+        $this->connection->expects('selectOne')
+            ->with("SHOW GLOBAL VARIABLES LIKE 'partial_revokes'", [], false)
+            ->andReturn((object) ['Value' => 'ON']);
+
+        $driver = new MysqlDriver($this->connection);
+        $driver->provisionDatabase('s1_demo', 'u1_abc', 'pw', '%', null);
+        $this->assertStringContainsString('ON `s1_demo`.* TO', $this->statements[2]);
+        $this->assertFalse($driver->repairDatabaseGrant('s1_demo', 'u1_abc', '%'));
+        $this->assertCount(4, $this->statements);
+    }
+
+    public function testLongEscapedGrantIsRejectedBeforeCreatingAnything(): void
+    {
+        try {
+            (new MysqlDriver($this->connection))->provisionDatabase('s1_' . str_repeat('_', 40), 'u1_abc', 'pw', '%', null);
+            $this->fail('Expected a grant length error.');
+        } catch (DisplayException $exception) {
+            $this->assertStringContainsString('too long', $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->statements);
+    }
+
+    public function testRepairInstallsReplacementBeforeRevokingAndSkipsRepairedAccounts(): void
+    {
+        $this->connection->expects('selectOne')
+            ->with(Mockery::pattern('/^SELECT 1 FROM mysql\.db /'), ['u1_abc', '%', 's1_demo', 's1_demo'], false)
+            ->twice()
+            ->andReturn((object) [1 => 1], null);
+
+        $driver = new MysqlDriver($this->connection);
+        $this->assertTrue($driver->repairDatabaseGrant('s1_demo', 'u1_abc', '%'));
+        $this->assertFalse($driver->repairDatabaseGrant('s1_demo', 'u1_abc', '%'));
+
+        $this->assertCount(2, $this->statements);
+        $this->assertStringContainsString('ON `s1\\_demo`.* TO `u1_abc`@`%`', $this->statements[0]);
+        $this->assertSame('REVOKE ALL PRIVILEGES ON `s1_demo`.* FROM `u1_abc`@`%`', $this->statements[1]);
     }
 
     public function testDropDatabaseIssuesExpectedStatements()

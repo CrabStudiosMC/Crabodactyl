@@ -4,8 +4,11 @@
 namespace Pterodactyl\Tests\Integration\Services\Databases;
 
 use Mockery\MockInterface;
+use Illuminate\Database\Connection;
 use Pterodactyl\Models\Database;
 use Pterodactyl\Models\DatabaseHost;
+use Pterodactyl\Exceptions\DisplayException;
+use Pterodactyl\Extensions\Databases\MysqlDriver;
 use Pterodactyl\Tests\Integration\IntegrationTestCase;
 use Pterodactyl\Contracts\Databases\DatabaseDriverContract;
 use Pterodactyl\Extensions\Databases\DatabaseDriverFactory;
@@ -152,6 +155,30 @@ class DatabaseManagementServiceTest extends IntegrationTestCase
         ]);
 
         $this->assertDatabaseMissing('databases', ['server_id' => $server->id]);
+    }
+
+    public function testGrantLengthFailureDoesNotDropAnExistingRemoteDatabase(): void
+    {
+        $server = $this->createServerModel();
+        $host = DatabaseHost::factory()->create(['node_id' => $server->node_id]);
+        $name = DatabaseManagementService::generateUniqueDatabaseName(str_repeat('_', 40), $server->id);
+        $remote = \Mockery::mock(Connection::class);
+        $remote->expects('selectOne')->with("SHOW GLOBAL VARIABLES LIKE 'partial_revokes'", [], false)->andReturnNull();
+        $remote->shouldNotReceive('statement');
+        $this->driverFactory->expects('forHost')->andReturn(new MysqlDriver($remote));
+
+        try {
+            $this->getService()->create($server, [
+                'remote' => '%',
+                'database' => $name,
+                'database_host_id' => $host->id,
+            ]);
+            $this->fail('Expected a grant length error.');
+        } catch (DisplayException $exception) {
+            $this->assertStringContainsString('too long', $exception->getMessage());
+        }
+
+        $this->assertDatabaseMissing('databases', ['server_id' => $server->id, 'database' => $name]);
     }
 
     public static function invalidDataDataProvider(): array

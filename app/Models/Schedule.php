@@ -145,6 +145,11 @@ class Schedule extends Model
         return $this->belongsTo(Server::class);
     }
 
+    public function userMayRunTasks(User $user, Server $server): bool
+    {
+        return $this->tasks->every(fn (Task $task) => $task->userMayRunAction($user, $server));
+    }
+
     public function runs(): HasMany
     {
         return $this->hasMany(ScheduleRun::class)->orderBy('started_at', 'desc');

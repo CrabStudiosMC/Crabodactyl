@@ -8,13 +8,11 @@ use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Models\Permission;
-use Illuminate\Support\Facades\Log;
 use Pterodactyl\Repositories\Eloquent\SubuserRepository;
 use Pterodactyl\Services\Subusers\SubuserCreationService;
-use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
+use Pterodactyl\Services\Users\DaemonUserRevocationService;
 use Pterodactyl\Transformers\Api\Client\SubuserTransformer;
 use Pterodactyl\Http\Controllers\Api\Client\ClientApiController;
-use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Subusers\GetSubuserRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Subusers\StoreSubuserRequest;
 use Pterodactyl\Http\Requests\Api\Client\Servers\Subusers\DeleteSubuserRequest;
@@ -28,7 +26,7 @@ class SubuserController extends ClientApiController
     public function __construct(
         private SubuserRepository $repository,
         private SubuserCreationService $creationService,
-        private DaemonServerRepository $serverRepository,
+        private DaemonUserRevocationService $revocations,
     ) {
         parent::__construct();
     }
@@ -104,26 +102,17 @@ class SubuserController extends ClientApiController
                 'email' => $subuser->user->email,
                 'old' => $current,
                 'new' => $permissions,
-                'revoked' => true,
+                'revocation_requested' => true,
             ]);
 
-        // Only update the database and hit up the Wings instance to invalidate JTI's if the permissions
-        // have actually changed for the user.
+        // Revoke cached permissions only when the assignment changes.
         if ($permissions !== $current) {
-            $log->transaction(function ($instance) use ($request, $subuser, $server) {
+            $log->transaction(function () use ($request, $subuser, $server) {
                 $this->repository->update($subuser->id, [
                     'permissions' => $this->getDefaultPermissions($request),
                 ]);
 
-                try {
-                    $this->serverRepository->setServer($server)->revokeUserJTI($subuser->user_id);
-                } catch (DaemonConnectionException $exception) {
-                    // Don't block this request if we can't connect to the Wings instance. Chances are it is
-                    // offline and the token will be invalid once Wings boots back.
-                    Log::warning($exception, ['user_id' => $subuser->user_id, 'server_id' => $server->id]);
-
-                    $instance->property('revoked', false);
-                }
+                $this->revocations->forServer($subuser->user, $server);
             });
         }
 
@@ -145,18 +134,11 @@ class SubuserController extends ClientApiController
         $log = Activity::event('server:subuser.delete')
             ->subject($subuser->user)
             ->property('email', $subuser->user->email)
-            ->property('revoked', true);
+            ->property('revocation_requested', true);
 
-        $log->transaction(function ($instance) use ($server, $subuser) {
-            $subuser->delete();
-
-            try {
-                $this->serverRepository->setServer($server)->revokeUserJTI($subuser->user_id);
-            } catch (DaemonConnectionException $exception) {
-                // Don't block this request if we can't connect to the Wings instance.
-                Log::warning($exception, ['user_id' => $subuser->user_id, 'server_id' => $server->id]);
-
-                $instance->property('revoked', false);
+        $log->transaction(function () use ($server, $subuser) {
+            if ($subuser->delete()) {
+                $this->revocations->forServer($subuser->user, $server);
             }
         });
 

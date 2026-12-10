@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Action, action } from 'easy-peasy';
 
 export type SubuserPermission =
@@ -35,7 +36,6 @@ export interface Subuser {
     username: string;
     email: string;
     image: string;
-    twoFactorEnabled: boolean;
     createdAt: Date;
     permissions: SubuserPermission[];
 

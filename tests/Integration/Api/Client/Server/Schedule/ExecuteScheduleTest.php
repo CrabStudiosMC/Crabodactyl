@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Schedule;
 
 use Pterodactyl\Models\Task;
@@ -41,10 +42,11 @@ class ExecuteScheduleTest extends ClientApiIntegrationTestCase
 
         $this->actingAs($user)->postJson($this->link($schedule, '/execute'))->assertStatus(Response::HTTP_ACCEPTED);
 
-        Bus::assertDispatched(function (RunTaskJob $job) use ($task) {
+        Bus::assertDispatched(function (RunTaskJob $job) use ($task, $user) {
             // A task executed right now should not have any job delay associated with it.
             $this->assertNull($job->delay);
             $this->assertSame($task->id, $job->task->id);
+            $this->assertSame($user->id, $job->triggeredBy);
 
             return true;
         });
@@ -65,6 +67,22 @@ class ExecuteScheduleTest extends ClientApiIntegrationTestCase
 
     public static function permissionsDataProvider(): array
     {
-        return [[[]], [[Permission::ACTION_SCHEDULE_UPDATE]]];
+        return [[[]], [[Permission::ACTION_SCHEDULE_UPDATE, Permission::ACTION_CONTROL_CONSOLE]]];
+    }
+
+    public function testAllTaskPermissionsAreRequiredToTriggerAnExistingSchedule(): void
+    {
+        [$user, $server] = $this->generateTestAccount([
+            Permission::ACTION_SCHEDULE_UPDATE,
+            Permission::ACTION_CONTROL_CONSOLE,
+        ]);
+        Bus::fake();
+
+        $schedule = Schedule::factory()->for($server)->create();
+        Task::factory()->for($schedule)->create(['sequence_id' => 1]);
+        Task::factory()->for($schedule)->create(['sequence_id' => 2, 'action' => Task::ACTION_POWER, 'payload' => 'stop']);
+
+        $this->actingAs($user)->postJson($this->link($schedule, '/execute'))->assertForbidden();
+        Bus::assertNothingDispatched();
     }
 }

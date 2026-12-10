@@ -1,19 +1,20 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Schedules;
 
 use Pterodactyl\Models\Permission;
-use Pterodactyl\Http\Requests\Api\Client\ClientApiRequest;
 
-class TriggerScheduleRequest extends ClientApiRequest
+class TriggerScheduleRequest extends ViewScheduleRequest
 {
     public function permission(): string
     {
         return Permission::ACTION_SCHEDULE_UPDATE;
     }
 
-    public function rules(): array
+    public function authorize(): bool
     {
-        return [];
+        return parent::authorize()
+            && $this->route('schedule')->userMayRunTasks($this->user(), $this->route('server'));
     }
 }

@@ -47,7 +47,12 @@ class AccountCreated extends Notification implements ShouldQueue
             ->line('An account has been created for you on ' . config('app.name') . '. Here are your account details.');
 
         if (!is_null($this->token)) {
-            return $message->action('Set up your account', url('/auth/password/reset/' . $this->token . '?email=' . urlencode($this->user->email)));
+            $resetUrl = rtrim(config('app.url'), '/') . route('auth.reset', [
+                'token' => $this->token,
+                'email' => $this->user->email,
+            ], absolute: false);
+
+            return $message->action('Set up your account', $resetUrl);
         }
 
         return $message;

@@ -55,7 +55,7 @@ class ScheduleTaskController extends ClientApiController
         $lastTask = $schedule->tasks()->orderByDesc('sequence_id')->first();
 
         /** @var Task $task */
-        $task = $this->connection->transaction(function () use ($request, $schedule, $lastTask) {
+        $task = $this->connection->transaction(function () use ($request, $server, $schedule, $lastTask) {
             $sequenceId = ($lastTask->sequence_id ?? 0) + 1;
             $requestSequenceId = $request->integer('sequence_id', $sequenceId);
 
@@ -81,6 +81,7 @@ class ScheduleTaskController extends ClientApiController
                 'action' => $request->input('action'),
                 'payload' => $request->input('payload') ?? '',
                 'time_offset' => $request->input('time_offset'),
+                'delegated_actor_id' => $request->delegatedActorId($server),
                 'continue_on_failure' => $request->boolean('continue_on_failure'),
             ]);
         });
@@ -150,7 +151,7 @@ class ScheduleTaskController extends ClientApiController
             throw new HttpForbiddenException("A backup task cannot be created when backups are disabled for this server.");
         }
 
-        $this->connection->transaction(function () use ($request, $schedule, $task) {
+        $this->connection->transaction(function () use ($request, $server, $schedule, $task) {
             $sequenceId = $request->integer('sequence_id', $task->sequence_id);
             // Ensure that the sequence id is at least 1.
             if ($sequenceId < 1) {
@@ -175,6 +176,7 @@ class ScheduleTaskController extends ClientApiController
                 'action' => $request->input('action'),
                 'payload' => $request->input('payload') ?? '',
                 'time_offset' => $request->input('time_offset'),
+                'delegated_actor_id' => $request->delegatedActorId($server),
                 'continue_on_failure' => $request->boolean('continue_on_failure'),
             ]);
         });

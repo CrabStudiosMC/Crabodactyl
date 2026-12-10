@@ -1,10 +1,10 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Auth;
 
 use Illuminate\Support\Str;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -12,7 +12,7 @@ use Pterodactyl\Exceptions\DisplayException;
 use Pterodactyl\Http\Controllers\Controller;
 use Illuminate\Foundation\Auth\ResetsPasswords;
 use Pterodactyl\Http\Requests\Auth\ResetPasswordRequest;
-use Pterodactyl\Contracts\Repository\UserRepositoryInterface;
+use Pterodactyl\Services\Users\UserUpdateService;
 
 class ResetPasswordController extends Controller
 {
@@ -30,8 +30,7 @@ class ResetPasswordController extends Controller
      */
     public function __construct(
         private Dispatcher $dispatcher,
-        private Hasher $hasher,
-        private UserRepositoryInterface $userRepository,
+        private UserUpdateService $updateService,
     ) {
     }
 
@@ -75,8 +74,8 @@ class ResetPasswordController extends Controller
      */
     protected function resetPassword($user, $password)
     {
-        $user = $this->userRepository->update($user->id, [
-            'password' => $this->hasher->make($password),
+        $user = $this->updateService->handle($user, [
+            'password' => $password,
             $user->getRememberTokenName() => Str::random(60),
         ]);
 

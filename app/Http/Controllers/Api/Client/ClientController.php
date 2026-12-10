@@ -50,7 +50,7 @@ class ClientController extends ClientApiController
             'name',
             'description',
             'external_id',
-            AllowedFilter::custom('*', new MultiFieldServerFilter()),
+            AllowedFilter::custom('*', new MultiFieldServerFilter($user)),
         ]);
 
         $type = $request->input('type');

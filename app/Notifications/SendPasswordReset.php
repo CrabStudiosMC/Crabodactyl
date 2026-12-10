@@ -32,6 +32,11 @@ class SendPasswordReset extends Notification implements ShouldQueue
      */
     public function toMail(mixed $notifiable): MailMessage
     {
+        $resetUrl = rtrim(config('app.url'), '/') . route('auth.reset', [
+            'token' => $this->token,
+            'email' => $notifiable->email,
+        ], absolute: false);
+
         return (new MailMessage())
             ->view(['notifications::email', 'notifications::email-plain'], [
                 'heading' => 'Reset your password',
@@ -39,7 +44,7 @@ class SendPasswordReset extends Notification implements ShouldQueue
             ])
             ->subject('Reset your ' . config('app.name') . ' password')
             ->line('We received a password reset request for your account. Use the button below to choose a new password.')
-            ->action('Reset password', url('/auth/password/reset/' . $this->token . '?email=' . urlencode($notifiable->email)))
+            ->action('Reset password', $resetUrl)
             ->line('If you did not request this, you can safely ignore this email.');
     }
 }

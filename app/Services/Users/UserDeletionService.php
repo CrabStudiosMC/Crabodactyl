@@ -1,10 +1,12 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Users;
 
 use Pterodactyl\Models\User;
 use Pterodactyl\Exceptions\DisplayException;
 use Illuminate\Contracts\Translation\Translator;
+use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Contracts\Repository\UserRepositoryInterface;
 use Pterodactyl\Contracts\Repository\ServerRepositoryInterface;
 
@@ -17,6 +19,8 @@ class UserDeletionService
         protected UserRepositoryInterface $repository,
         protected ServerRepositoryInterface $serverRepository,
         protected Translator $translator,
+        private ConnectionInterface $connection,
+        private DaemonUserRevocationService $revocations,
     ) {
     }
 
@@ -31,11 +35,21 @@ class UserDeletionService
             $user = $user->id;
         }
 
-        $servers = $this->serverRepository->setColumns('id')->findCountWhere([['owner_id', '=', $user]]);
-        if ($servers > 0) {
-            throw new DisplayException($this->translator->get('admin/user.exceptions.user_has_servers'));
-        }
+        return $this->connection->transaction(function () use ($user) {
+            $account = User::query()->lockForUpdate()->find($user);
+            if (!$account) {
+                return false;
+            }
 
-        return $this->repository->delete($user);
+            $servers = $this->serverRepository->setColumns('id')->findCountWhere([['owner_id', '=', $user]]);
+            if ($servers > 0) {
+                throw new DisplayException($this->translator->get('admin/user.exceptions.user_has_servers'));
+            }
+
+            // Capture the nodes before the user's subuser assignments are removed.
+            $this->revocations->forAccount($account);
+
+            return $this->repository->delete($user);
+        });
     }
 }

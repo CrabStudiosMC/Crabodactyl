@@ -34,7 +34,7 @@ class SystemInformationController extends Controller
         'type' => Str::title($data['os'] ?? 'Unknown'),
         'arch' => $data['architecture'] ?? '--',
         'release' => $data['kernel_version'] ?? '--',
-        'cpus' => $data['cpu_count'] ?? 0,
+        'cpus' => filter_var($data['cpu_count'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) ?: 0,
       ],
     ]);
   }

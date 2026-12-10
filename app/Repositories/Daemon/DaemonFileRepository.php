@@ -3,11 +3,13 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Repositories\Daemon;
 
-use Illuminate\Support\Arr;
 use Webmozart\Assert\Assert;
+use GuzzleHttp\Psr7\Request;
 use Pterodactyl\Models\Server;
+use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\ResponseInterface;
 use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Pterodactyl\Exceptions\Http\Server\FileSizeTooLargeException;
@@ -32,23 +34,42 @@ class DaemonFileRepository extends DaemonRepository
     {
         Assert::isInstanceOf($this->server, Server::class);
 
+        $request = new Request('GET', sprintf('/api/servers/%s/files/contents', $this->server->uuid));
+
         try {
-            $response = $this->getHttpClient()->get(
-                sprintf('/api/servers/%s/files/contents', $this->server->uuid),
-                [
-                    'query' => ['file' => $path],
-                ]
-            );
-        } catch (ClientException | TransferException $exception) {
+            $response = $this->getHttpClient()->send($request, [
+                'query' => ['file' => $path],
+                'stream' => true,
+                'read_timeout' => config('pterodactyl.guzzle.timeout'),
+                'http_errors' => false,
+                'allow_redirects' => false,
+            ]);
+            $body = $response->getBody();
+
+            try {
+                if ($notLargerThan && (int) $response->getHeaderLine('Content-Length') > $notLargerThan) {
+                    throw new FileSizeTooLargeException();
+                }
+
+                $contents = Utils::copyToString($body, $notLargerThan ? min($notLargerThan, PHP_INT_MAX - 1) + 1 : -1);
+            } catch (\RuntimeException $exception) {
+                throw new RequestException('Unable to read the response from Elytra.', $request, previous: $exception);
+            } finally {
+                $body->close();
+            }
+
+            if ($notLargerThan && strlen($contents) > $notLargerThan) {
+                throw new FileSizeTooLargeException();
+            }
+
+            if ($response->getStatusCode() >= 300) {
+                throw RequestException::create($request, $response->withBody(Utils::streamFor($contents)));
+            }
+
+            return $contents;
+        } catch (TransferException $exception) {
             throw new DaemonConnectionException($exception);
         }
-
-        $length = (int) Arr::get($response->getHeader('Content-Length'), 0, 0);
-        if ($notLargerThan && $length > $notLargerThan) {
-            throw new FileSizeTooLargeException();
-        }
-
-        return $response->getBody()->__toString();
     }
 
     /**

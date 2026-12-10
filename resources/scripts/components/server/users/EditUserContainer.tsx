@@ -82,15 +82,6 @@ const EditUserContainer = () => {
                         </p>
                         <p className='text-sm text-zinc-400 truncate'>{subuser.email}</p>
                     </div>
-                    <span
-                        className={`shrink-0 inline-flex items-center text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded border ${
-                            subuser.twoFactorEnabled
-                                ? 'bg-green-500/10 border-green-500/20 text-green-300'
-                                : 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
-                        }`}
-                    >
-                        {subuser.twoFactorEnabled ? '2FA on' : '2FA off'}
-                    </span>
                 </div>
 
                 <UserFormComponent

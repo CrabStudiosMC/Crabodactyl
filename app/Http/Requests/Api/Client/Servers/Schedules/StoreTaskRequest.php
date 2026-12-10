@@ -1,19 +1,33 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Schedules;
 
+use Pterodactyl\Models\Task;
+use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Permission;
+use Illuminate\Auth\Access\AuthorizationException;
 
 class StoreTaskRequest extends ViewScheduleRequest
 {
-    /**
-     * Determine if the user is allowed to create a new task for this schedule. We simply
-     * check if they can modify a schedule to determine if they're able to do this. There
-     * are no task specific permissions.
-     */
     public function permission(): string
     {
         return Permission::ACTION_SCHEDULE_UPDATE;
+    }
+
+    protected function passedValidation(): void
+    {
+        $permission = Task::actionPermission($this->validated('action'), $this->validated('payload'));
+        if ($permission === null || $this->user()->cannot($permission, $this->route('server'))) {
+            throw new AuthorizationException();
+        }
+    }
+
+    public function delegatedActorId(Server $server): ?int
+    {
+        $user = $this->user();
+
+        return $user->root_admin || $server->owner_id === $user->id ? null : $user->id;
     }
 
     public function rules(): array

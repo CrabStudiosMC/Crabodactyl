@@ -25,7 +25,6 @@ class UserTransformer extends BaseClientTransformer
             'uuid' => $model->uuid,
             'username' => $model->username,
             'email' => $model->email,
-            '2fa_enabled' => $model->use_totp,
             'created_at' => $model->created_at->toAtomString(),
         ];
     }

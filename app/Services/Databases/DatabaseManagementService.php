@@ -6,6 +6,7 @@ namespace Pterodactyl\Services\Databases;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Database;
 use Pterodactyl\Helpers\Utilities;
+use Pterodactyl\Extensions\Databases\MysqlDriver;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Pterodactyl\Extensions\Databases\DatabaseDriverFactory;
@@ -73,9 +74,10 @@ class DatabaseManagementService
         }
 
         $database = null;
+        $provisioningStarted = false;
 
         try {
-            return $this->connection->transaction(function () use ($server, $data, &$database) {
+            return $this->connection->transaction(function () use ($server, $data, &$database, &$provisioningStarted) {
                 if ($this->validateDatabaseLimit) {
                     // Take a row-level lock on the server before counting existing databases so
                     // concurrent create requests serialize here instead of all passing the limit
@@ -111,11 +113,16 @@ class DatabaseManagementService
 
                 $database = $this->createModel($data);
                 $driver = $this->drivers->forHost($database->host);
+                if ($driver instanceof MysqlDriver) {
+                    $driver->validateGrantName($database->database);
+                }
 
+                $password = $this->encrypter->decrypt($database->password);
+                $provisioningStarted = true;
                 $driver->provisionDatabase(
                     $database->database,
                     $database->username,
-                    $this->encrypter->decrypt($database->password),
+                    $password,
                     $database->remote,
                     $database->max_connections,
                 );
@@ -124,7 +131,7 @@ class DatabaseManagementService
             });
         } catch (\Exception $exception) {
             try {
-                if ($database instanceof Database) {
+                if ($provisioningStarted && $database instanceof Database) {
                     $this->drivers->forHost($database->host)->dropDatabase(
                         $database->database,
                         $database->username,
@@ -147,13 +154,36 @@ class DatabaseManagementService
      */
     public function delete(Database $database): ?bool
     {
-        $this->drivers->forHost($database->host)->dropDatabase(
-            $database->database,
-            $database->username,
-            $database->remote,
-        );
+        return $this->connection->transaction(function () use ($database) {
+            $current = Database::query()->whereKey($database->id)->lockForUpdate()->first();
+            if ($current === null) {
+                return null;
+            }
 
-        return $database->delete();
+            $this->drivers->forHost($current->host)->dropDatabase(
+                $current->database,
+                $current->username,
+                $current->remote,
+            );
+
+            return $database->delete();
+        });
+    }
+
+    public function repairGrant(int $databaseId): bool
+    {
+        return $this->connection->transaction(function () use ($databaseId) {
+            // Coordinate with deletion and password rotation before modifying the account.
+            $database = Database::query()->whereKey($databaseId)->lockForUpdate()->first();
+            if ($database === null) {
+                return false;
+            }
+
+            $driver = $this->drivers->forHost($database->host);
+
+            return $driver instanceof MysqlDriver
+                && $driver->repairDatabaseGrant($database->database, $database->username, $database->remote);
+        });
     }
 
     /**

@@ -8,7 +8,6 @@ export const rawDataToServerSubuser = (data: FractalResponseData): Subuser => ({
     username: data.attributes.username,
     email: data.attributes.email,
     image: data.attributes.image,
-    twoFactorEnabled: data.attributes['2fa_enabled'],
     createdAt: new Date(data.attributes.created_at),
     permissions: data.attributes.permissions || [],
     can: (permission) => (data.attributes.permissions || []).indexOf(permission) >= 0,

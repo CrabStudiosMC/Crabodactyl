@@ -10,7 +10,9 @@ use Pterodactyl\Models\Task;
 use GuzzleHttp\Psr7\Response;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Schedule;
+use Pterodactyl\Models\Permission;
 use Pterodactyl\Models\ScheduleRun;
+use Pterodactyl\Models\ServerTransfer;
 use Illuminate\Support\Facades\Bus;
 use Pterodactyl\Jobs\Schedule\RunTaskJob;
 use GuzzleHttp\Exception\BadResponseException;
@@ -97,7 +99,7 @@ class RunTaskJobTest extends IntegrationTestCase
         $mock->expects('send')->with('start')->andReturn(new Response());
 
         $run = $this->createScheduleRun($schedule);
-        Bus::dispatchSync(new RunTaskJob($task, $run->id, $isManualRun));
+        Bus::dispatchSync(new RunTaskJob($task, $run->id, $isManualRun, $isManualRun ? $server->owner_id : null));
 
         $task->refresh();
         $schedule->refresh();
@@ -183,6 +185,65 @@ class RunTaskJobTest extends IntegrationTestCase
     public static function isManualRunDataProvider(): array
     {
         return [[true], [false]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('isManualRunDataProvider')]
+    public function testTaskPermissionsAreRecheckedWhenTheJobRuns(bool $isManualRun): void
+    {
+        [$user, $server] = $this->generateTestAccount([Permission::ACTION_SCHEDULE_UPDATE, Permission::ACTION_CONTROL_START]);
+        $schedule = Schedule::factory()->for($server)->create();
+        $task = Task::factory()->for($schedule)->create([
+            'action' => Task::ACTION_POWER,
+            'payload' => 'start',
+            'is_queued' => true,
+            'delegated_actor_id' => $isManualRun ? null : $user->id,
+        ]);
+        $run = $this->createScheduleRun($schedule);
+        $job = new RunTaskJob($task, $run->id, $isManualRun, $isManualRun ? $user->id : null);
+
+        $server->subusers()->where('user_id', $user->id)->firstOrFail()->update([
+            'permissions' => [Permission::ACTION_SCHEDULE_UPDATE],
+        ]);
+
+        $this->mock(DaemonPowerRepository::class)->shouldNotReceive('setServer');
+        Bus::dispatchSync($job);
+
+        $this->assertFalse($task->refresh()->is_queued);
+        $this->assertSame(ScheduleRun::STATUS_FAILED, $run->refresh()->status);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('blockedStateDataProvider')]
+    public function testLateMaintenanceOrTransferBlocksQueuedWork(string $state): void
+    {
+        $server = $this->createServerModel();
+        $schedule = Schedule::factory()->for($server)->create();
+        $task = Task::factory()->for($schedule)->create(['action' => Task::ACTION_POWER, 'payload' => 'start', 'is_queued' => true]);
+        $run = $this->createScheduleRun($schedule);
+        $job = new RunTaskJob($task, $run->id);
+
+        if ($state === 'maintenance') {
+            $server->node->update(['maintenance_mode' => true]);
+        } else {
+            ServerTransfer::create([
+                'server_id' => $server->id,
+                'old_node' => $server->node_id,
+                'new_node' => $server->node_id,
+                'old_allocation' => $server->allocation_id,
+                'new_allocation' => $server->allocation_id,
+                'successful' => null,
+            ]);
+        }
+
+        $this->mock(DaemonPowerRepository::class)->shouldNotReceive('setServer');
+        Bus::dispatchSync($job);
+
+        $this->assertFalse($task->refresh()->is_queued);
+        $this->assertSame(ScheduleRun::STATUS_FAILED, $run->refresh()->status);
+    }
+
+    public static function blockedStateDataProvider(): array
+    {
+        return [['maintenance'], ['transfer']];
     }
 
     private function createScheduleRun(Schedule $schedule): ScheduleRun

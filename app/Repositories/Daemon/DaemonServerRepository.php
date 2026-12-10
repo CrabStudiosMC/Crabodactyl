@@ -142,6 +142,24 @@ class DaemonServerRepository extends DaemonRepository
     }
 
     /**
+     * Ends the user's SFTP and WebSocket sessions on the selected node.
+     *
+     * @param list<string> $servers An empty list revokes access on the entire node.
+     *
+     * @throws DaemonConnectionException
+     */
+    public function deauthoriseUser(string $userUuid, array $servers): void
+    {
+        try {
+            $this->getHttpClient()->post('/api/deauthorize-user', [
+                'json' => ['user' => $userUuid, 'servers' => $servers],
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new DaemonConnectionException($exception);
+        }
+    }
+
+    /**
      * Revokes an array of JWT JTI's by marking any token generated before the current time on
      * the Wings instance as being invalid.
      *

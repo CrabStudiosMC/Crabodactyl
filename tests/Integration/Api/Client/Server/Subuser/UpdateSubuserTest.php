@@ -3,6 +3,9 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Subuser;
 
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Pterodactyl\Jobs\Server\RevokeDaemonUserAccess;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Subuser;
 use Pterodactyl\Models\Permission;
@@ -10,6 +13,13 @@ use Pterodactyl\Tests\Integration\Api\Client\ClientApiIntegrationTestCase;
 
 class UpdateSubuserTest extends ClientApiIntegrationTestCase
 {
+    public function setUp(): void
+    {
+        parent::setUp();
+
+        Bus::fake([RevokeDaemonUserAccess::class]);
+    }
+
     /**
      * Test that the correct permissions are applied to the account when making updates
      * to a subusers permissions.
@@ -83,6 +93,9 @@ class UpdateSubuserTest extends ClientApiIntegrationTestCase
             ['control.start', 'control.stop', 'websocket.connect'],
             $subuser->permissions
         );
+        Bus::assertDispatched(RevokeDaemonUserAccess::class, fn (RevokeDaemonUserAccess $job) =>
+            $job->userUuid === $subuser->user->uuid && $job->serverUuid === $server->uuid
+        );
     }
 
     /**
@@ -130,5 +143,28 @@ class UpdateSubuserTest extends ClientApiIntegrationTestCase
         $this->actingAs($user)
             ->postJson("/api/client/servers/elytra/$server->uuid/users/$user2->uuid", [])
             ->assertNotFound();
+    }
+
+    public function testRevocationDoesNotRunWhenTheAssignmentChangeIsRolledBack(): void
+    {
+        [$owner, $server] = $this->generateTestAccount();
+        $subuser = Subuser::factory()->for(User::factory()->create())->for($server)->create([
+            'permissions' => [Permission::ACTION_CONTROL_START],
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $this->actingAs($owner)
+                ->postJson($this->link($server, '/users/' . $subuser->user->uuid), [
+                    'permissions' => [Permission::ACTION_WEBSOCKET_CONNECT],
+                ])
+                ->assertOk();
+            Bus::assertNotDispatched(RevokeDaemonUserAccess::class);
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertSame([Permission::ACTION_CONTROL_START], $subuser->refresh()->permissions);
+        Bus::assertNotDispatched(RevokeDaemonUserAccess::class);
     }
 }

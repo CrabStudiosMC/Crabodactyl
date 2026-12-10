@@ -1,10 +1,13 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models\Filters;
 
-use Illuminate\Support\Str;
+use Pterodactyl\Models\User;
+use Pterodactyl\Models\Permission;
 use Spatie\QueryBuilder\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class MultiFieldServerFilter implements Filter
 {
@@ -13,6 +16,10 @@ class MultiFieldServerFilter implements Filter
      * to look at the allocations.
      */
     private const IPV4_REGEX = '/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}(\:\d{1,5})?$/';
+
+    public function __construct(private User $user)
+    {
+    }
 
     /**
      * A multi-column filter for the servers table that allows you to pass in a single value and
@@ -28,31 +35,26 @@ class MultiFieldServerFilter implements Filter
         }
 
         if (preg_match(self::IPV4_REGEX, $value) || preg_match('/^:\d{1,5}$/', $value)) {
-            $query
-                // Only select the server values, otherwise you'll end up merging the allocation and
-                // server objects together, resulting in incorrect behavior and returned values.
-                ->select('servers.*')
-                ->join('allocations', 'allocations.server_id', '=', 'servers.id')
-                ->where(function (Builder $builder) use ($value) {
-                    $parts = explode(':', $value);
+            [$ip, $port] = array_pad(explode(':', $value, 2), 2, null);
+            $query->whereExists(function (QueryBuilder $allocations) use ($ip, $port) {
+                $allocations->selectRaw('1')->from('allocations')
+                    ->whereColumn('allocations.server_id', 'servers.id')
+                    ->when($ip !== '', fn (QueryBuilder $query) => $query->where('allocations.ip', $ip))
+                    ->when($port !== null, fn (QueryBuilder $query) => $query->where('allocations.port', 'LIKE', "$port%"));
 
-                    $builder->when(
-                        !Str::startsWith($value, ':'),
-                        // When the string does not start with a ":" it means we're looking for an IP or IP:Port
-                        // combo, so use a query to handle that.
-                        function (Builder $builder) use ($parts) {
-                            $builder->orWhere('allocations.ip', $parts[0]);
-                            if (!is_null($parts[1] ?? null)) {
-                                $builder->where('allocations.port', 'LIKE', "{$parts[1]}%");
-                            }
-                        },
-                        // Otherwise, just try to search for that specific port in the allocations.
-                        function (Builder $builder) use ($value) {
-                            $builder->orWhere('allocations.port', 'LIKE', substr($value, 1) . '%');
-                        }
-                    );
-                })
-                ->groupBy('servers.id');
+                if (!$this->user->root_admin) {
+                    $allocations->where(function (QueryBuilder $visible) {
+                        $visible->whereColumn('allocations.id', 'servers.allocation_id')
+                            ->orWhere('servers.owner_id', $this->user->id)
+                            ->orWhereExists(function (QueryBuilder $subusers) {
+                                $subusers->selectRaw('1')->from('subusers')
+                                    ->whereColumn('subusers.server_id', 'servers.id')
+                                    ->where('subusers.user_id', $this->user->id)
+                                    ->whereJsonContains('subusers.permissions', Permission::ACTION_ALLOCATION_READ);
+                            });
+                    });
+                }
+            });
 
             return;
         }

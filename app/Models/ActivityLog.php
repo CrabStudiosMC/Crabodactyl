@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
 use Carbon\Carbon;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Eloquent\Model as IlluminateModel;
 
 /**
@@ -113,6 +115,28 @@ class ActivityLog extends Model
     public function scopeForActor(Builder $builder, IlluminateModel $actor): Builder
     {
         return $builder->whereMorphedTo('actor', $actor);
+    }
+
+    public function scopeHideAdminActivityOnServers(Builder $builder): Builder
+    {
+        return $builder->whereNotExists(function (QueryBuilder $servers) {
+            $servers->selectRaw('1')->from('activity_log_subjects')
+                ->join('servers', 'servers.id', '=', 'activity_log_subjects.subject_id')
+                ->whereColumn('activity_log_subjects.activity_log_id', 'activity_logs.id')
+                ->where('activity_log_subjects.subject_type', (new Server())->getMorphClass())
+                ->where('activity_logs.actor_type', (new User())->getMorphClass())
+                ->whereColumn('servers.owner_id', '!=', 'activity_logs.actor_id')
+                ->whereExists(function (QueryBuilder $admins) {
+                    $admins->selectRaw('1')->from('users')
+                        ->whereColumn('users.id', 'activity_logs.actor_id')
+                        ->where('users.root_admin', true);
+                })
+                ->whereNotExists(function (QueryBuilder $subusers) {
+                    $subusers->selectRaw('1')->from('subusers')
+                        ->whereColumn('subusers.server_id', 'servers.id')
+                        ->whereColumn('subusers.user_id', 'activity_logs.actor_id');
+                });
+        });
     }
 
     /**

@@ -1,10 +1,13 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Allocations;
 
 use Webmozart\Assert\Assert;
+use Pterodactyl\Models\Node;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\Allocation;
+use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Exceptions\Service\Allocation\AutoAllocationNotEnabledException;
 use Pterodactyl\Exceptions\Service\Allocation\NoAutoAllocationSpaceAvailableException;
 
@@ -13,8 +16,10 @@ class FindAssignableAllocationService
     /**
      * FindAssignableAllocationService constructor.
      */
-    public function __construct(private AssignmentService $service)
-    {
+    public function __construct(
+        private AssignmentService $service,
+        private ConnectionInterface $connection,
+    ) {
     }
 
     /**
@@ -56,21 +61,20 @@ class FindAssignableAllocationService
             $allocationIp = $resolvedIp;
         }
 
-        // Attempt to find a given available allocation for a server. If one cannot be found
-        // we will fall back to attempting to create a new allocation that can be used for the
-        // server.
-        /** @var Allocation|null $allocation */
-        $allocation = $server->node->allocations()
-            ->where('ip', $allocationIp)
-            ->whereNull('server_id')
-            ->inRandomOrder()
-            ->first();
+        return $this->connection->transaction(function () use ($server, $allocationIp) {
+            // Serialise requests that draw from the same pool even when there is no free row to lock.
+            $node = $server->node()->lockForUpdate()->firstOrFail();
+            $allocation = $node->allocations()
+                ->where('ip', $allocationIp)
+                ->whereNull('server_id')
+                ->inRandomOrder()
+                ->lockForUpdate()
+                ->first() ?? $this->createNewAllocation($node, $allocationIp);
 
-        $allocation = $allocation ?? $this->createNewAllocation($server, $allocationIp);
+            $allocation->skipValidation()->update(['server_id' => $server->id]);
 
-        $allocation->skipValidation()->update(['server_id' => $server->id]);
-
-        return $allocation->refresh();
+            return $allocation->refresh();
+        }, 5);
     }
 
     /**
@@ -84,7 +88,7 @@ class FindAssignableAllocationService
      * @throws \Pterodactyl\Exceptions\Service\Allocation\PortOutOfRangeException
      * @throws \Pterodactyl\Exceptions\Service\Allocation\TooManyPortsInRangeException
      */
-    protected function createNewAllocation(Server $server, string $resolvedIp): Allocation
+    protected function createNewAllocation(Node $node, string $resolvedIp): Allocation
     {
         $start = config('pterodactyl.client_features.allocations.range_start', null);
         $end = config('pterodactyl.client_features.allocations.range_end', null);
@@ -98,9 +102,10 @@ class FindAssignableAllocationService
 
         // Get all of the currently allocated ports for the node so that we can figure out
         // which port might be available.
-        $ports = $server->node->allocations()
+        $ports = $node->allocations()
             ->where('ip', $resolvedIp)
             ->whereBetween('port', [$start, $end])
+            ->lockForUpdate()
             ->pluck('port');
 
         // Compute the difference of the range and the currently created ports, finding
@@ -117,17 +122,16 @@ class FindAssignableAllocationService
         /** @var int $port */
         $port = $available[array_rand($available)];
 
-        $this->service->handle($server->node, [
+        $this->service->handle($node, [
             'allocation_ip' => $resolvedIp,
             'allocation_ports' => [$port],
         ]);
 
-        /** @var Allocation $allocation */
-        $allocation = $server->node->allocations()
+        return $node->allocations()
             ->where('ip', $resolvedIp)
             ->where('port', $port)
-            ->firstOrFail();
-
-        return $allocation;
+            ->whereNull('server_id')
+            ->lockForUpdate()
+            ->first() ?? throw new NoAutoAllocationSpaceAvailableException();
     }
 }

@@ -30,7 +30,7 @@
         "guzzlehttp/guzzle": "^7.12.1",
         "hashids/hashids": "~5.0.2",
         "laracasts/utilities": "^3.2",
-        "laravel/framework": "^12.0",
+        "laravel/framework": "^12.76.0",
         "laravel/helpers": "~1.7.0",
         "laravel/sanctum": "~4.0.3",
         "laravel/tinker": "~2.10.0",
@@ -39,7 +39,7 @@
         "league/flysystem-aws-s3-v3": "~3.29.0",
         "league/flysystem-memory": "~3.29.0",
         "matriphe/iso-639": "~2.0",
-        "phpseclib/phpseclib": "^3.0.52",
+        "phpseclib/phpseclib": "^3.0.58",
         "pragmarx/google2fa": "~8.0.3",
         "predis/predis": "~2.2.2",
         "prologue/alerts": "~1.3.0",
@@ -51,7 +51,7 @@
         "symfony/http-client": "~7.1.5",
         "symfony/mailgun-mailer": "~7.1.3",
         "symfony/postmark-mailer": "~7.1.1",
-        "symfony/yaml": "^7.4.12",
+        "symfony/yaml": "^7.4.23",
         "webmozart/assert": "~1.11.0"
     },
     "require-dev": {

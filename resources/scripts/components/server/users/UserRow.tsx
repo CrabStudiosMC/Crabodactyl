@@ -31,22 +31,13 @@ const UserRow = ({ subuser }: Props) => {
                 <p className='text-xs text-zinc-500 truncate'>{subuser.email}</p>
             </div>
 
-            <div className='hidden sm:flex items-center gap-2 shrink-0 pr-3'>
-                {isSelf && (
+            {isSelf && (
+                <div className='hidden sm:flex items-center gap-2 shrink-0 pr-3'>
                     <span className='inline-flex items-center text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded border bg-brand/10 border-brand/30 text-brand'>
                         You
                     </span>
-                )}
-                <span
-                    className={`inline-flex items-center text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded border ${
-                        subuser.twoFactorEnabled
-                            ? 'bg-green-500/10 border-green-500/20 text-green-300'
-                            : 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
-                    }`}
-                >
-                    {subuser.twoFactorEnabled ? '2FA on' : '2FA off'}
-                </span>
-            </div>
+                </div>
+            )}
 
             <div className='hidden md:block w-28 text-right pr-3'>
                 <p className='text-sm font-semibold text-zinc-100'>{permissionCount}</p>

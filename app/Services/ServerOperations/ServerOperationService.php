@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\ServerOperations;
 
 use Exception;
@@ -124,6 +125,11 @@ class ServerOperationService
      */
     public function formatOperationResponse(ServerOperation $operation): array
     {
+        $parameters = $operation->parameters;
+        if ($operation->type === 'egg_change' && is_array($parameters)) {
+            unset($parameters['startup_command'], $parameters['environment']);
+        }
+
         return [
             'operation_id' => $operation->operation_id,
             'type' => $operation->type,
@@ -132,7 +138,7 @@ class ServerOperationService
             'created_at' => $operation->created_at->toDateTimeString(),
             'updated_at' => $operation->updated_at->toDateTimeString(),
             'started_at' => $operation->started_at?->toDateTimeString(),
-            'parameters' => $operation->parameters,
+            'parameters' => $parameters,
             'is_active' => $operation->isActive(),
             'is_completed' => $operation->isCompleted(),
             'has_failed' => $operation->hasFailed(),

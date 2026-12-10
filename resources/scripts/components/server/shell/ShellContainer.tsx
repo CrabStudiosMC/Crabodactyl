@@ -35,6 +35,7 @@ import getServerStartup from '@/api/swr/getServerStartup';
 import { ServerContext } from '@/state/server';
 
 import { useDeepCompareEffect } from '@/plugins/useDeepCompareEffect';
+import { usePermissions } from '@/plugins/usePermissions';
 
 interface Egg {
     object: string;
@@ -310,6 +311,13 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
             ?.attributes?.name;
     }, [nests, currentEgg]);
     const backupLimit = serverData?.featureLimits.backups;
+    const [canEditCommand, canEditImage, canEditVariables, canCreateBackup, canWipeFiles] = usePermissions([
+        'startup.command',
+        'startup.docker-image',
+        'startup.update',
+        'backup.create',
+        'file.delete',
+    ]);
 
     const { data: backups } = getServerBackups();
     const setServerFromState = ServerContext.useStoreActions((actions) => actions.server.setServerFromState);
@@ -400,9 +408,11 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
     useEffect(() => {
         if (backups) {
             // null = unlimited, 0 = disabled, positive number = cap
-            setShouldBackup(backupLimit !== 0 && (backupLimit === null || backups.backupCount < backupLimit));
+            setShouldBackup(
+                canCreateBackup && backupLimit !== 0 && (backupLimit === null || backups.backupCount < backupLimit),
+            );
         }
-    }, [backups, backupLimit]);
+    }, [backups, backupLimit, canCreateBackup]);
 
     // Countdown effect for wipe confirmation modal
     useEffect(() => {
@@ -450,7 +460,9 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
         setEggPreview(null);
         setPendingVariables({});
         setVariableErrors({});
-        setShouldBackup(backupLimit !== 0 && (backupLimit === null || (backups?.backupCount || 0) < backupLimit));
+        setShouldBackup(
+            canCreateBackup && backupLimit !== 0 && (backupLimit === null || (backups?.backupCount || 0) < backupLimit),
+        );
         setShouldWipe(false);
         setCustomStartup('');
         setSelectedDockerImage('');
@@ -535,7 +547,7 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
         if (!selectedEgg || !selectedNest || !eggPreview) return;
 
         // Show final confirmation if wipe files is selected without backup
-        if (shouldWipe && !shouldBackup) {
+        if (canWipeFiles && shouldWipe && !(canCreateBackup && shouldBackup)) {
             setShowWipeConfirmation(true);
             return;
         }
@@ -552,7 +564,9 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
 
         try {
             // Validate all variables using Laravel-style validation rules
-            const validationErrors = validateEnvironmentVariables(eggPreview.variables, pendingVariables);
+            const validationErrors = canEditVariables
+                ? validateEnvironmentVariables(eggPreview.variables, pendingVariables)
+                : [];
 
             if (validationErrors.length > 0) {
                 throw new Error(`Validation failed:\n${validationErrors.join('\n')}`);
@@ -568,20 +582,23 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
 
             // Filter out empty environment variables to prevent validation issues
             const filteredEnvironment: Record<string, string> = {};
-            Object.entries(pendingVariables).forEach(([key, value]) => {
-                if (value && value.trim() !== '') {
-                    filteredEnvironment[key] = value;
+            if (canEditVariables) {
+                for (const variable of eggPreview.variables) {
+                    const value = pendingVariables[variable.env_variable];
+                    if (variable.user_editable && value?.trim()) {
+                        filteredEnvironment[variable.env_variable] = value;
+                    }
                 }
-            });
+            }
 
             const response = await applyEggChange(uuid, {
                 egg_id: selectedEgg.attributes.id,
                 nest_id: selectedNest.attributes.id,
-                docker_image: actualDockerImage,
-                startup_command: customStartup,
+                docker_image: canEditImage && actualDockerImage ? actualDockerImage : undefined,
+                startup_command: canEditCommand && customStartup.trim() ? customStartup : undefined,
                 environment: filteredEnvironment,
-                should_backup: shouldBackup,
-                should_wipe: shouldWipe,
+                should_backup: canCreateBackup && shouldBackup,
+                should_wipe: canWipeFiles && shouldWipe,
             });
 
             setCurrentOperationId(response.operation_id);
@@ -851,6 +868,7 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                 <label className='block text-sm font-semibold text-zinc-100'>Startup Command</label>
                                 <textarea
                                     value={customStartup}
+                                    readOnly={!canEditCommand}
                                     onChange={(e) => setCustomStartup(e.target.value)}
                                     placeholder='Enter custom startup command...'
                                     rows={1}
@@ -872,7 +890,9 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                             </div>
                             <div className='space-y-2'>
                                 <label className='block text-sm font-semibold text-zinc-100'>Docker Image</label>
-                                {eggPreview.docker_images && Object.keys(eggPreview.docker_images).length > 1 ? (
+                                {canEditImage &&
+                                eggPreview.docker_images &&
+                                Object.keys(eggPreview.docker_images).length > 1 ? (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <button className='w-full flex items-center justify-between gap-3 font-medium text-sm px-4 py-3 rounded-lg bg-[#181818] border border-[#ffffff14] hover:border-[#ffffff25] transition-colors cursor-pointer min-h-[2.75rem]'>
@@ -943,7 +963,7 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                                 .split(',') || [];
                                         const isSelectable = selectValues.length > 0 && !useSwitch;
                                         const value = pendingVariables[variable.env_variable] || '';
-                                        const editable = variable.user_editable;
+                                        const editable = canEditVariables && variable.user_editable;
                                         const error = variableErrors[variable.env_variable];
 
                                         return (
@@ -1116,18 +1136,21 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                             Create Backup
                                         </label>
                                         <p className='text-xs text-zinc-400 leading-relaxed mt-1'>
-                                            {backupLimit !== 0 &&
-                                            (backupLimit === null || (backups?.backupCount || 0) < backupLimit)
-                                                ? 'Snapshot before applying changes'
-                                                : backupLimit === 0
-                                                  ? 'Backups disabled for this server'
-                                                  : 'Backup limit reached'}
+                                            {!canCreateBackup
+                                                ? 'Backup creation requires permission'
+                                                : backupLimit !== 0 &&
+                                                    (backupLimit === null || (backups?.backupCount || 0) < backupLimit)
+                                                  ? 'Snapshot before applying changes'
+                                                  : backupLimit === 0
+                                                    ? 'Backups disabled for this server'
+                                                    : 'Backup limit reached'}
                                         </p>
                                     </div>
                                     <Switch
-                                        checked={shouldBackup}
+                                        checked={canCreateBackup && shouldBackup}
                                         onCheckedChange={setShouldBackup}
                                         disabled={
+                                            !canCreateBackup ||
                                             backupLimit === 0 ||
                                             (backupLimit !== null && (backups?.backupCount || 0) >= backupLimit)
                                         }
@@ -1141,7 +1164,11 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                             Delete all files before installing
                                         </p>
                                     </div>
-                                    <Switch checked={shouldWipe} onCheckedChange={setShouldWipe} />
+                                    <Switch
+                                        checked={canWipeFiles && shouldWipe}
+                                        onCheckedChange={setShouldWipe}
+                                        disabled={!canWipeFiles}
+                                    />
                                 </div>
                             </div>
                         </div>

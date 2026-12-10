@@ -106,22 +106,22 @@ class NetworkAllocationController extends ClientApiController
      */
     public function store(NewAllocationRequest $request, Server $server): array
     {
-        if (!$server->allowsAllocations()) {
-            throw new DisplayException('Cannot assign allocations to this server: allocations are disabled.');
-        }
-
         // Serialize concurrent allocation creates against a row lock on the server so a burst
         // of simultaneous requests can't each pass the limit check and collectively assign more
         // allocations than the server is permitted. (GHSA-jw2v-cq5x-q68g)
         $allocation = DB::transaction(function () use ($server) {
-            Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+            $server = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+            if (!$server->allowsAllocations()) {
+                throw new DisplayException('Cannot assign allocations to this server: allocations are disabled.');
+            }
 
             if ($server->hasAllocationLimit() && $server->allocations()->count() >= $server->allocation_limit) {
                 throw new DisplayException('Cannot assign additional allocations to this server: limit has been reached.');
             }
 
             return $this->assignableAllocationService->handle($server);
-        });
+        }, 5);
 
         Activity::event('server:allocation.create')
             ->subject($allocation)

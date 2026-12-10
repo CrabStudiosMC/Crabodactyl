@@ -10,6 +10,7 @@ use Pterodactyl\Jobs\Schedule\RunTaskJob;
 use Pterodactyl\Exceptions\DisplayException;
 use Pterodactyl\Repositories\Daemon\DaemonServerRepository;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
+use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
 
 class ProcessScheduleService
 {
@@ -23,8 +24,14 @@ class ProcessScheduleService
     /**
      * @throws \Throwable
      */
-    public function handle(Schedule $schedule, bool $now = false): void
+    public function handle(Schedule $schedule, bool $now = false, ?int $triggeredBy = null): void
     {
+        $server = $schedule->server()->with(['node', 'transfer'])->firstOrFail();
+        if ($server->status !== null) {
+            throw new ServerStateConflictException($server);
+        }
+        $server->validateCurrentState();
+
         $task = $schedule->tasks()->orderBy('sequence_id')->first();
         if (is_null($task)) {
             throw new DisplayException('Cannot process schedule for task execution: no tasks are registered.');
@@ -39,11 +46,11 @@ class ProcessScheduleService
         $schedule->update(['next_run_at' => $schedule->getNextRunDate()]);
         $task->update(['is_queued' => true]);
 
-        $job = new RunTaskJob($task, $run->id, $now);
+        $job = new RunTaskJob($task, $run->id, $now, $triggeredBy);
 
         if ($schedule->only_when_online) {
             try {
-                $details = $this->serverRepository->setServer($schedule->server)->getDetails();
+                $details = $this->serverRepository->setServer($server)->getDetails();
                 $state = $details['state'] ?? 'offline';
                 if (in_array($state, ['offline', 'stopping'])) {
                     $this->runService->markFailed($run, 'Server was offline; run skipped (only_when_online).');

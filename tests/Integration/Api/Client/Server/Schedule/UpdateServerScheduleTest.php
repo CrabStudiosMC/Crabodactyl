@@ -3,6 +3,7 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client\Server\Schedule;
 
+use Pterodactyl\Models\Task;
 use Pterodactyl\Models\Schedule;
 use Pterodactyl\Helpers\Utilities;
 use Pterodactyl\Models\Permission;
@@ -82,5 +83,15 @@ class UpdateServerScheduleTest extends ClientApiIntegrationTestCase
     public static function permissionsDataProvider(): array
     {
         return [[[]], [[Permission::ACTION_SCHEDULE_UPDATE]]];
+    }
+
+    public function testActionPermissionIsRequiredToEnableSchedule(): void
+    {
+        [$user, $server] = $this->generateTestAccount([Permission::ACTION_SCHEDULE_UPDATE]);
+        $schedule = Schedule::factory()->for($server)->create(['is_active' => false]);
+        Task::factory()->for($schedule)->create();
+
+        $this->actingAs($user)->postJson($this->link($schedule), ['is_active' => true] + $this->updateData)->assertForbidden();
+        $this->assertFalse($schedule->refresh()->is_active);
     }
 }

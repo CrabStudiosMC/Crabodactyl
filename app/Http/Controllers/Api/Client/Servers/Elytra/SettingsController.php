@@ -188,8 +188,8 @@ class SettingsController extends ClientApiController
             $dockerImage = $request->input('docker_image');
             $startupCommand = $request->input('startup_command');
             $environment = $request->input('environment', []);
-            $shouldBackup = $request->input('should_backup', false);
-            $shouldWipe = $request->input('should_wipe', false);
+            $shouldBackup = $request->boolean('should_backup');
+            $shouldWipe = $request->boolean('should_wipe');
 
             $result = $this->eggChangeService->applyEggChangeAsync(
                 $server,

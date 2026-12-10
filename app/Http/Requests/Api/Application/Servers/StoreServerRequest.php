@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Requests\Api\Application\Servers;
 
 use Pterodactyl\Models\Server;
@@ -53,7 +54,9 @@ class StoreServerRequest extends ApplicationApiRequest
             'feature_limits.backup_storage_mb' => $rules['backup_storage_limit'],
 
             // Placeholders for rules added in withValidator() function.
+            'allocation' => 'sometimes|nullable|array',
             'allocation.default' => '',
+            'allocation.additional' => 'sometimes|nullable|array',
             'allocation.additional.*' => '',
 
             // Automatic deployment rules
@@ -120,14 +123,20 @@ class StoreServerRequest extends ApplicationApiRequest
             return !$input->deploy;
         });
 
-        $validator->sometimes('allocation.additional.*', [
+        $available = Rule::exists('allocations', 'id')->whereNull('server_id');
+        if (!$this->has('deploy')) {
+            $available->where(function ($query) {
+                $query->where('node_id', function ($primary) {
+                    $primary->select('node_id')->from('allocations')->where('id', $this->integer('allocation.default'));
+                });
+            });
+        }
+
+        $validator->addRules(['allocation.additional.*' => [
+            'bail',
             'integer',
-            Rule::exists('allocations', 'id')->where(function ($query) {
-                $query->whereNull('server_id');
-            }),
-        ], function ($input) {
-            return !$input->deploy;
-        });
+            $available,
+        ]]);
 
         $validator->sometimes('deploy.locations', 'present', function ($input) {
             return $input->deploy;

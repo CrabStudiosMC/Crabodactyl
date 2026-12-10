@@ -4,11 +4,14 @@
 namespace Pterodactyl\Jobs\Schedule;
 
 use Illuminate\Support\Str;
+use Illuminate\Auth\Access\AuthorizationException;
 use Pterodactyl\Exceptions\Service\Backup\BackupFailedException;
 use Pterodactyl\Jobs\Job;
 use Pterodactyl\Models\ScheduleRun;
 use Pterodactyl\Models\Task;
+use Pterodactyl\Models\User;
 use Pterodactyl\Models\Backup;
+use Pterodactyl\Models\Permission;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
@@ -18,6 +21,7 @@ use Pterodactyl\Services\Elytra\ElytraJobService;
 use Pterodactyl\Repositories\Daemon\DaemonPowerRepository;
 use Pterodactyl\Repositories\Daemon\DaemonCommandRepository;
 use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
+use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
 use Pterodactyl\Services\Schedules\ScheduleRunService;
 
 class RunTaskJob extends Job implements ShouldQueue
@@ -28,9 +32,13 @@ class RunTaskJob extends Job implements ShouldQueue
 
     private ?ScheduleRunService $runService = null;
 
-    public function __construct(public Task $task, public int $scheduleRunId, public bool $manualRun = false)
+    // Older queued jobs have no initiator in their serialised payload.
+    public ?int $triggeredBy = null;
+
+    public function __construct(public Task $task, public int $scheduleRunId, public bool $manualRun = false, ?int $triggeredBy = null)
     {
         $this->queue = 'standard';
+        $this->triggeredBy = $triggeredBy;
     }
 
     /**
@@ -54,15 +62,27 @@ class RunTaskJob extends Job implements ShouldQueue
             return;
         }
 
-        $server = $this->task->server;
-        // If we made it to this point and the server status is not null it means the
-        // server was likely suspended or marked as reinstalling after the schedule
-        // was queued up. Just end the task right now — this should be a very rare
-        // condition.
-        if (!is_null($server->status)) {
-            $this->failed();
+        $server = $this->task->schedule->server()->with(['node', 'transfer'])->firstOrFail();
+        if ($server->status !== null || $server->node->isUnderMaintenance() || $server->transfer !== null) {
+            $this->failed(new ServerStateConflictException($server));
 
             return;
+        }
+
+        if ($this->manualRun && $this->triggeredBy === null) {
+            $this->failed(new AuthorizationException('The manual run has no recorded initiator. Start it again to authorise it.'));
+
+            return;
+        }
+
+        $actor = null;
+        foreach (array_unique(array_filter([$this->task->delegated_actor_id, $this->triggeredBy])) as $userId) {
+            $actor = User::find($userId);
+            if ($actor === null || $actor->cannot(Permission::ACTION_SCHEDULE_UPDATE, $server) || !$this->task->userMayRunAction($actor, $server)) {
+                $this->failed(new AuthorizationException('The user responsible for this task no longer has permission to run it.'));
+
+                return;
+            }
         }
 
         // Perform the provided task against the daemon.
@@ -133,7 +153,7 @@ class RunTaskJob extends Job implements ShouldQueue
                                 'name' => 'Scheduled Backup - ' . now()->format('Y-m-d H:i'),
                                 'is_automatic' => true,
                             ],
-                            auth()->user() ?? $server->user
+                            $actor ?? $server->user
                         );
                     } finally {
                         Task::where('id', $this->task->id)->update(['is_processing' => false]);
@@ -187,7 +207,7 @@ class RunTaskJob extends Job implements ShouldQueue
         }
 
         $nextTask->update(['is_queued' => true]);
-        $this->dispatch((new self($nextTask, $this->scheduleRunId, $this->manualRun))->delay($nextTask->time_offset));
+        $this->dispatch((new self($nextTask, $this->scheduleRunId, $this->manualRun, $this->triggeredBy))->delay($nextTask->time_offset));
     }
 
     private function markTaskNotQueued()

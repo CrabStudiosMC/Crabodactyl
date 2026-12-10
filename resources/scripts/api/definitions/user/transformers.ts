@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { transform } from '@definitions/helpers';
 import * as Models from '@definitions/user/models';
 
@@ -19,9 +20,8 @@ export default class Transformers {
             username: attributes.username,
             email: attributes.email,
             image: attributes.image,
-            twoFactorEnabled: attributes['2fa_enabled'],
             permissions: attributes.permissions || [],
-            createdAt: new Date(attributes.created_at),
+            createdAt: attributes.created_at ? new Date(attributes.created_at) : undefined,
             can(permission): boolean {
                 return this.permissions.includes(permission);
             },

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Allocations;
 
 use IPTools\Network;
@@ -64,66 +65,65 @@ class AssignmentService
             throw new DisplayException("Could not parse provided allocation IP address ({$underlying}): {$exception->getMessage()}", $exception);
         }
 
-        $this->connection->beginTransaction();
-        foreach ($parsed as $ip) {
-            foreach ($data['allocation_ports'] as $port) {
-                if (!is_digit($port) && !preg_match(self::PORT_RANGE_REGEX, $port)) {
-                    throw new InvalidPortMappingException($port);
-                }
-
-                $insertData = [];
-                if (preg_match(self::PORT_RANGE_REGEX, $port, $matches)) {
-                    $block = range($matches[1], $matches[2]);
-
-                    if (count($block) > self::PORT_RANGE_LIMIT) {
-                        throw new TooManyPortsInRangeException();
+        $this->connection->transaction(function () use ($node, $data, $parsed) {
+            foreach ($parsed as $ip) {
+                foreach ($data['allocation_ports'] as $port) {
+                    if (!is_digit($port) && !preg_match(self::PORT_RANGE_REGEX, $port)) {
+                        throw new InvalidPortMappingException($port);
                     }
 
-                    if ((int) $matches[1] <= self::PORT_FLOOR || (int) $matches[2] > self::PORT_CEIL) {
-                        throw new PortOutOfRangeException();
-                    }
+                    $insertData = [];
+                    if (preg_match(self::PORT_RANGE_REGEX, $port, $matches)) {
+                        $block = range($matches[1], $matches[2]);
 
-                    foreach ($block as $unit) {
+                        if (count($block) > self::PORT_RANGE_LIMIT) {
+                            throw new TooManyPortsInRangeException();
+                        }
+
+                        if ((int) $matches[1] <= self::PORT_FLOOR || (int) $matches[2] > self::PORT_CEIL) {
+                            throw new PortOutOfRangeException();
+                        }
+
+                        foreach ($block as $unit) {
+                            $ipString = $ip->__toString();
+
+                            // Validate the IP string before insertion
+                            if (!filter_var($ipString, FILTER_VALIDATE_IP)) {
+                                throw new DisplayException("Invalid IP address generated: {$ipString}");
+                            }
+
+                            $insertData[] = [
+                                'node_id' => $node->id,
+                                'ip' => $ipString,
+                                'port' => (int) $unit,
+                                'ip_alias' => array_get($data, 'allocation_alias'),
+                                'server_id' => null,
+                            ];
+                        }
+                    } else {
+                        if ((int) $port <= self::PORT_FLOOR || (int) $port > self::PORT_CEIL) {
+                            throw new PortOutOfRangeException();
+                        }
+
                         $ipString = $ip->__toString();
-                        
+
                         // Validate the IP string before insertion
                         if (!filter_var($ipString, FILTER_VALIDATE_IP)) {
                             throw new DisplayException("Invalid IP address generated: {$ipString}");
                         }
-                        
+
                         $insertData[] = [
                             'node_id' => $node->id,
                             'ip' => $ipString,
-                            'port' => (int) $unit,
+                            'port' => (int) $port,
                             'ip_alias' => array_get($data, 'allocation_alias'),
                             'server_id' => null,
                         ];
                     }
-                } else {
-                    if ((int) $port <= self::PORT_FLOOR || (int) $port > self::PORT_CEIL) {
-                        throw new PortOutOfRangeException();
-                    }
 
-                    $ipString = $ip->__toString();
-                    
-                    // Validate the IP string before insertion
-                    if (!filter_var($ipString, FILTER_VALIDATE_IP)) {
-                        throw new DisplayException("Invalid IP address generated: {$ipString}");
-                    }
-                    
-                    $insertData[] = [
-                        'node_id' => $node->id,
-                        'ip' => $ipString,
-                        'port' => (int) $port,
-                        'ip_alias' => array_get($data, 'allocation_alias'),
-                        'server_id' => null,
-                    ];
+                    $this->repository->insertIgnore($insertData);
                 }
-
-                $this->repository->insertIgnore($insertData);
             }
-        }
-
-        $this->connection->commit();
+        });
     }
 }

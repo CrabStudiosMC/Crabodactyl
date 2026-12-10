@@ -1,11 +1,15 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Tests\Integration\Api\Client;
 
 use Illuminate\Support\Str;
 use Pterodactyl\Models\User;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Password;
+use Pterodactyl\Jobs\Server\RevokeDaemonUserAccess;
 
 class AccountControllerTest extends ClientApiIntegrationTestCase
 {
@@ -103,8 +107,8 @@ class AccountControllerTest extends ClientApiIntegrationTestCase
      */
     public function testPasswordIsUpdated()
     {
-        /** @var User $user */
-        $user = User::factory()->create();
+        Bus::fake([RevokeDaemonUserAccess::class]);
+        [$user, $server] = $this->generateTestAccount();
 
         $initialHash = $user->password;
 
@@ -121,6 +125,29 @@ class AccountControllerTest extends ClientApiIntegrationTestCase
         $this->assertFalse(Hash::check('password', $user->password));
 
         $response->assertStatus(Response::HTTP_NO_CONTENT);
+        Bus::assertDispatched(RevokeDaemonUserAccess::class, fn (RevokeDaemonUserAccess $job) =>
+            $job->nodeId === $server->node_id && $job->userUuid === $user->uuid && $job->serverUuid === null
+        );
+    }
+
+    public function testPasswordResetRevokesDaemonAccessWithoutSigningInTheTwoFactorUser(): void
+    {
+        Bus::fake([RevokeDaemonUserAccess::class]);
+        [$user, $server] = $this->generateTestAccount();
+        $user->forceFill(['use_totp' => true, 'remember_token' => 'old-token'])->saveOrFail();
+
+        $this->postJson('/auth/password/reset', [
+            'email' => $user->email,
+            'token' => Password::broker()->createToken($user),
+            'password' => 'New_Password1',
+            'password_confirmation' => 'New_Password1',
+        ])->assertOk()->assertJsonPath('send_to_login', true);
+
+        $this->assertGuest();
+        $this->assertNotSame('old-token', $user->refresh()->getRememberToken());
+        Bus::assertDispatched(RevokeDaemonUserAccess::class, fn (RevokeDaemonUserAccess $job) =>
+            $job->nodeId === $server->node_id && $job->userUuid === $user->uuid && $job->serverUuid === null
+        );
     }
 
     /**

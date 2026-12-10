@@ -4,11 +4,15 @@
 namespace Pterodactyl\Services\ServerOperations;
 
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Pterodactyl\Jobs\Server\ApplyEggChangeJob;
 use Pterodactyl\Models\Egg;
+use Pterodactyl\Models\Permission;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\User;
-use Pterodactyl\Jobs\Server\ApplyEggChangeJob;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
@@ -39,7 +43,7 @@ class EggChangeService
             throw new BadRequestHttpException('The specified egg does not belong to the specified nest.');
         }
         
-        $variables = $egg->variables()->orderBy('name')->get();
+        $variables = $egg->variables->where('user_viewable', true)->sortBy('name')->values();
         $dockerImages = $egg->docker_images ?? [];
 
         $result = [
@@ -69,48 +73,59 @@ class EggChangeService
     }
 
     /**
-     * Validate egg change parameters.
+     * Authorise the software change and any explicit overrides using current permissions.
+     *
+     * @return array<int, string> Validated overrides keyed by variable ID.
      */
-    public function validateEggChangeParameters(
+    public function validateOverrides(
         Server $server,
-        int $eggId,
-        int $nestId,
-        ?string $dockerImage = null,
-        ?string $startupCommand = null
+        User $user,
+        Egg $egg,
+        ?string $dockerImage,
+        ?string $startupCommand,
+        array $environment,
+        bool $shouldBackup,
+        bool $shouldWipe
     ): array {
-        $this->validationService->validateCanAcceptOperation($server, 'egg_change');
-        
-        $egg = Egg::query()
-            ->with(['variables', 'nest'])
-            ->findOrFail($eggId);
-        
-        if ($egg->nest_id !== $nestId) {
-            throw new BadRequestHttpException('The specified egg does not belong to the specified nest.');
+        $allowedImages = array_values($egg->docker_images ?? []);
+        $permissions = [Permission::ACTION_STARTUP_SOFTWARE];
+        if ($dockerImage !== null && $dockerImage !== ($allowedImages[0] ?? null)) {
+            $permissions[] = Permission::ACTION_STARTUP_DOCKER_IMAGE;
         }
-        
-        $startupCommand = $startupCommand ? trim($startupCommand) : null;
-        $dockerImage = $dockerImage ? trim($dockerImage) : null;
-        
-        if ($startupCommand && strlen($startupCommand) > 2048) {
-            throw new BadRequestHttpException('Startup command is too long (max 2048 characters).');
+        if ($startupCommand !== null && $startupCommand !== trim($egg->startup ?? '')) {
+            $permissions[] = Permission::ACTION_STARTUP_COMMAND;
         }
-        
-        if ($dockerImage) {
-            $allowedImages = array_values($egg->docker_images ?? []);
-            if (!empty($allowedImages) && !in_array($dockerImage, $allowedImages)) {
-                throw new BadRequestHttpException('The specified Docker image is not allowed for this egg.');
+        if ($environment !== []) {
+            $permissions[] = Permission::ACTION_STARTUP_UPDATE;
+        }
+        if ($shouldBackup) {
+            $permissions[] = Permission::ACTION_BACKUP_CREATE;
+        }
+        if ($shouldWipe) {
+            $permissions[] = Permission::ACTION_FILE_DELETE;
+        }
+        if (!$user->can($permissions, $server)) {
+            throw new AuthorizationException();
+        }
+        if ($dockerImage !== null && !in_array($dockerImage, $allowedImages, true)) {
+            throw ValidationException::withMessages(['docker_image' => 'The selected Docker image is not allowed for this egg.']);
+        }
+
+        $variables = $egg->variables->keyBy('env_variable');
+        $rules = [];
+        $overrides = [];
+        foreach ($environment as $name => $value) {
+            $variable = $variables->get($name);
+            if (!$variable || !$variable->user_viewable || !$variable->user_editable) {
+                throw ValidationException::withMessages(["environment.$name" => 'This environment variable cannot be edited.']);
             }
+            $rules["environment.$name"] = $variable->rules;
+            $overrides[$variable->id] = $value ?? '';
         }
-        
-        if (!$dockerImage && !empty($egg->docker_images)) {
-            $dockerImage = array_values($egg->docker_images)[0];
-        }
-        
-        return [
-            'egg' => $egg,
-            'docker_image' => $dockerImage,
-            'startup_command' => $startupCommand,
-        ];
+
+        Validator::make(['environment' => $environment], $rules)->validate();
+
+        return $overrides;
     }
 
     /**
@@ -127,17 +142,22 @@ class EggChangeService
         bool $shouldBackup = false,
         bool $shouldWipe = false
     ): array {
-        $validated = $this->validateEggChangeParameters(
-            $server,
-            $eggId,
-            $nestId,
-            $dockerImage,
-            $startupCommand
-        );
+        $this->validationService->validateCanAcceptOperation($server, 'egg_change');
+        $egg = Egg::query()->with('variables')->findOrFail($eggId);
+        if ($egg->nest_id !== $nestId) {
+            throw ValidationException::withMessages(['egg_id' => 'The selected egg does not belong to the specified nest.']);
+        }
 
-        $dockerImage = $validated['docker_image'];
-        $startupCommand = $validated['startup_command'];
-        
+        $dockerImage = filled($dockerImage) ? trim($dockerImage) : null;
+        $startupCommand = filled($startupCommand) ? trim($startupCommand) : null;
+        $this->validateOverrides($server, $user, $egg, $dockerImage, $startupCommand, $environment, $shouldBackup, $shouldWipe);
+        if ($dockerImage === (array_values($egg->docker_images ?? [])[0] ?? null)) {
+            $dockerImage = null;
+        }
+        if ($startupCommand === trim($egg->startup ?? '')) {
+            $startupCommand = null;
+        }
+
         $operation = $this->operationService->createOperation(
             $server,
             $user,
@@ -148,8 +168,6 @@ class EggChangeService
                 'from_nest_id' => $server->nest_id,
                 'to_nest_id' => $nestId,
                 'docker_image' => $dockerImage,
-                'startup_command' => $startupCommand,
-                'environment' => $environment,
                 'should_backup' => $shouldBackup,
                 'should_wipe' => $shouldWipe,
             ]

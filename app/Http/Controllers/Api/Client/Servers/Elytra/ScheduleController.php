@@ -142,7 +142,7 @@ class ScheduleController extends ClientApiController
             throw new NotFoundHttpException();
         }
 
-        $this->service->handle($schedule, true);
+        $this->service->handle($schedule, true, $request->user()->id);
 
         Activity::event('server:schedule.execute')->subject($schedule)->property('name', $schedule->name)->log();
 
