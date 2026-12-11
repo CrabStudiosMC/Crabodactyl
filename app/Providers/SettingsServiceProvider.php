@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Providers;
 
 use Psr\Log\LoggerInterface as Log;
@@ -85,7 +86,18 @@ class SettingsServiceProvider extends ServiceProvider
     }
 
     foreach ($this->keys as $key) {
-      $value = array_get($values, 'settings::' . $key, $config->get(str_replace(':', '.', $key)));
+      $configKey = str_replace(':', '.', $key);
+      $value = array_get($values, 'settings::' . $key, $config->get($configKey));
+
+      // Persisted settings are strings, while Guzzle requires numeric timeouts.
+      if ($key === 'pterodactyl:guzzle:timeout' || $key === 'pterodactyl:guzzle:connect_timeout') {
+        $timeout = is_numeric($value) ? (float) $value : null;
+        if ($timeout !== null && is_finite($timeout) && $timeout >= 0) {
+          $config->set($configKey, $timeout);
+        }
+        continue;
+      }
+
       if (in_array($key, self::$encrypted)) {
         try {
           $value = $encrypter->decrypt($value);
@@ -111,7 +123,7 @@ class SettingsServiceProvider extends ServiceProvider
           $value = null;
       }
 
-      $config->set(str_replace(':', '.', $key), $value);
+      $config->set($configKey, $value);
     }
   }
 
