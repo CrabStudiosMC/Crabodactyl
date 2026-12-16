@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Repositories\Eloquent;
 
 use Pterodactyl\Models\Nest;
@@ -66,7 +67,7 @@ class NestRepository extends EloquentRepository implements NestRepositoryInterfa
      */
     public function getWithEggServers(int $id): Nest
     {
-        $instance = $this->getBuilder()->with('eggs.servers')->find($id, $this->getColumns());
+        $instance = $this->getBuilder()->with('eggs.servers', 'eggs.upstream:egg_id,source,checked_at,error,differences')->find($id, $this->getColumns());
         if (!$instance) {
             throw new RecordNotFoundException();
         }

@@ -12,6 +12,7 @@ use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 use Pterodactyl\Services\Servers\ServerNotifications;
 use Pterodactyl\Console\Commands\Schedule\ProcessRunnableCommand;
 use Pterodactyl\Console\Commands\Schedule\ReapScheduleRunsCommand;
+use Pterodactyl\Console\Commands\Maintenance\CheckEggUpdatesCommand;
 use Pterodactyl\Console\Commands\Maintenance\PruneRusticReposCommand;
 use Pterodactyl\Console\Commands\Maintenance\ReconcileElytraJobsCommand;
 use Pterodactyl\Console\Commands\Maintenance\PruneOrphanedBackupsCommand;
@@ -48,6 +49,7 @@ class Kernel extends ConsoleKernel
         $schedule->command(ReapScheduleRunsCommand::class)->everyMinute()->withoutOverlapping();
         $schedule->command(ReconcileElytraJobsCommand::class)->everyMinute()->withoutOverlapping();
         $schedule->command(CleanServiceBackupFilesCommand::class)->daily();
+        $schedule->command(CheckEggUpdatesCommand::class)->daily()->withoutOverlapping()->runInBackground();
 
         if (config('backups.prune_age')) {
             $schedule->command(PruneOrphanedBackupsCommand::class)->everyThirtyMinutes();

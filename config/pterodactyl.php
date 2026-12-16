@@ -14,6 +14,8 @@ return [
 
     'load_environment_only' => (bool) env('APP_ENVIRONMENT_ONLY', false),
 
+    'allowed_egg_hosts' => array_map('trim', explode(',', strtolower(env('ALLOWED_EGG_HOSTS', '')))),
+
     /*
     |--------------------------------------------------------------------------
     | Service Author

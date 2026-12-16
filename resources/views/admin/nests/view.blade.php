@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -81,6 +82,7 @@
                         <th>ID</th>
                         <th>Name</th>
                         <th>Description</th>
+                        <th>Upstream</th>
                         <th class="text-center">Servers</th>
                         <th class="text-center"></th>
                     </tr>
@@ -88,7 +90,23 @@
                         <tr>
                             <td class="align-middle"><code>{{ $egg->id }}</code></td>
                             <td class="align-middle"><a href="{{ route('admin.nests.egg.view', $egg->id) }}" data-toggle="tooltip" data-placement="right" title="{{ $egg->author }}">{{ $egg->name }}</a></td>
-                            <td class="col-xs-8 align-middle">{{ $egg->description }}</td>
+                            <td class="col-xs-6 align-middle">{{ $egg->description }}</td>
+                            <td class="align-middle">
+                                <a href="{{ route('admin.nests.egg.updates', $egg->id) }}">
+                                    @if(!$egg->update_url)
+                                        Set source
+                                    @elseif($egg->upstream?->source !== $egg->update_url)
+                                        Never checked
+                                    @elseif($egg->upstream->error)
+                                        <span class="text-danger">Check failed</span>
+                                    @else
+                                        {{ $egg->upstream->differences ? $egg->upstream->differences . ' to review' : 'Up to date' }}
+                                    @endif
+                                </a>
+                                @if($egg->update_url && $egg->upstream?->source === $egg->update_url)
+                                    <small class="text-muted text-nowrap">Checked {{ $egg->upstream->checked_at->diffForHumans() }}</small>
+                                @endif
+                            </td>
                             <td class="text-center align-middle"><code>{{ $egg->servers->count() }}</code></td>
                             <td class="align-middle">
                                 <a href="{{ route('admin.nests.egg.export', ['egg' => $egg->id]) }}"><i class="fa fa-download"></i></a>

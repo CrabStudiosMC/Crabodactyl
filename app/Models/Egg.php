@@ -1,7 +1,9 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,7 +18,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property array|null $features
  * @property string $docker_image -- deprecated, use $docker_images
  * @property array<string, string> $docker_images
- * @property string $update_url
+ * @property string|null $update_url
+ * @property EggUpstream|null $upstream
  * @property bool $force_outgoing_ip
  * @property array|null $file_denylist
  * @property string|null $config_files
@@ -258,6 +261,11 @@ class Egg extends Model
         }
 
         return $this->configFrom->file_denylist;
+    }
+
+    public function upstream(): HasOne
+    {
+        return $this->hasOne(EggUpstream::class);
     }
 
     /**
