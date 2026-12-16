@@ -9,6 +9,7 @@
                 <ul class="nav nav-tabs">
                     <li @if($activeTab === 'basic')class="active"@endif><a href="{{ route('admin.settings') }}">General</a></li>
                     <li @if($activeTab === 'mail')class="active"@endif><a href="{{ route('admin.settings.mail') }}">Mail</a></li>
+                    <li @if($activeTab === 'notifications')class="active"@endif><a href="{{ route('admin.settings.notifications') }}">Notifications</a></li>
                     <li @if($activeTab === 'captcha')class="active"@endif><a href="{{ route('admin.settings.captcha') }}">Captcha</a></li>
                     <li @if($activeTab === 'advanced')class="active"@endif><a href="{{ route('admin.settings.advanced') }}">Advanced</a></li>
                 </ul>

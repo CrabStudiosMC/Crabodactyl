@@ -4,6 +4,7 @@ namespace Pterodactyl\Services\Backups;
 
 use Carbon\CarbonImmutable;
 use Pterodactyl\Models\Server;
+use Pterodactyl\Services\Servers\ServerNotifications;
 
 class BackupIntegrityStatusService
 {
@@ -64,11 +65,17 @@ class BackupIntegrityStatusService
             });
         }
 
-        return $query->update([
+        $recorded = $query->update([
             'backup_integrity_status' => $status,
             'backup_integrity_mode' => $mode,
             'backup_integrity_checked_at' => $checkedAt->utc(),
             'backup_integrity_error' => $status === 'error' ? $error : null,
         ]) === 1;
+
+        if ($recorded && $status === 'error') {
+            ServerNotifications::publish($server->id, 'integrity.failed', $mode . ':' . $checkedAt->getTimestamp(), $checkedAt);
+        }
+
+        return $recorded;
     }
 }

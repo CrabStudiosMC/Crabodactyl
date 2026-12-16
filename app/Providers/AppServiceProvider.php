@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Pterodactyl\Extensions\Themes\Theme;
+use Symfony\Component\HttpClient\HttpClient;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -63,6 +65,8 @@ class AppServiceProvider extends ServiceProvider
    */
   public function register(): void
   {
+    $this->app->bind(NoPrivateNetworkHttpClient::class, fn () => new NoPrivateNetworkHttpClient(HttpClient::create()));
+
     // Only load the settings service provider if the environment
     // is configured to allow it.
     if (!config('pterodactyl.load_environment_only', false) && $this->app->environment() !== 'testing') {

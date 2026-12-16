@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Pterodactyl\Models\ScheduleRun;
 use Illuminate\Database\ConnectionInterface;
 use Pterodactyl\Exceptions\DisplayException;
+use Pterodactyl\Services\Servers\ServerNotifications;
 
 class ScheduleRunService
 {
@@ -63,6 +64,7 @@ class ScheduleRunService
 
             Schedule::where('id', $fresh->schedule_id)->update(['last_run_at' => $fresh->finished_at]);
             $fresh->refresh();
+            ServerNotifications::publish($fresh->schedule->server_id, 'schedule.failed', (string) $fresh->id);
             $this->publishRunUpdated($fresh, $fresh->schedule->server);
         });
     }

@@ -44,6 +44,7 @@ return [
         ],
     ],
     'server' => [
+        'crash' => 'Server process crashed',
         'reinstall' => 'Reinstalled server',
         'console' => [
             'command' => 'Executed ":command" on the server',

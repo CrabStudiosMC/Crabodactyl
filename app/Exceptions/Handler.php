@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Exceptions;
 
 use Exception;
@@ -59,6 +60,7 @@ class Handler extends ExceptionHandler
      * A list of the inputs that are never flashed for validation exceptions.
      */
     protected $dontFlash = [
+        'endpoint',
         'token',
         'secret',
         'password',

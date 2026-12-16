@@ -9,6 +9,7 @@ use Pterodactyl\Models\Backup;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Http\Controllers\Controller;
+use Pterodactyl\Services\Servers\ServerNotifications;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Pterodactyl\Http\Requests\Api\Remote\ReportBackupCompleteRequest;
@@ -60,6 +61,10 @@ class BackupStatusController extends Controller
                 'snapshot_id' => $successful ? $request->input('snapshot_id') : null,
                 'completed_at' => CarbonImmutable::now(),
             ])->save();
+
+            if (!$successful) {
+                ServerNotifications::publish($model->server_id, 'backup.failed', $model->uuid);
+            }
         });
 
         return new JsonResponse([], JsonResponse::HTTP_NO_CONTENT);

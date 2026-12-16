@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Api\Remote;
 
 use Carbon\Carbon;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Pterodactyl\Models\ActivityLog;
 use Pterodactyl\Models\ActivityLogSubject;
 use Pterodactyl\Http\Controllers\Controller;
+use Pterodactyl\Services\Servers\ServerNotifications;
 use Pterodactyl\Http\Requests\Api\Remote\ActivityEventRequest;
 
 class ActivityProcessingController extends Controller
@@ -26,6 +28,7 @@ class ActivityProcessingController extends Controller
         $users = User::query()->whereIn('uuid', $request->users())->get()->keyBy('uuid');
 
         $logs = [];
+        $crashes = [];
         foreach ($request->input('data') as $datum) {
             /** @var Server|null $server */
             $server = $servers->get($datum['server']);
@@ -69,6 +72,9 @@ class ActivityProcessingController extends Controller
             }
 
             $logs[$datum['server']][] = $log;
+            if ($datum['event'] === 'server:crash') {
+                $crashes[$datum['server']][$datum['timestamp']] = $when;
+            }
         }
 
         foreach ($logs as $key => $data) {
@@ -85,6 +91,9 @@ class ActivityProcessingController extends Controller
             }
 
             ActivityLogSubject::insert($batch);
+            foreach ($crashes[$key] ?? [] as $timestamp => $when) {
+                ServerNotifications::publish($server->id, 'server.crashed', $timestamp, $when);
+            }
         }
     }
 }

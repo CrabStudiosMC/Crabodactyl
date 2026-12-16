@@ -72,6 +72,15 @@ Route::group(['prefix' => 'settings'], function () {
     Route::get('/advanced', [Admin\Settings\AdvancedController::class, 'index'])->name('admin.settings.advanced');
     Route::get('/captcha', [Admin\Settings\CaptchaController::class, 'index'])->name('admin.settings.captcha');
 
+    Route::group(['prefix' => 'notifications', 'where' => ['channel' => 'webhook|discord|email']], function () {
+        Route::get('/', [Admin\Settings\NotificationController::class, 'index'])->name('admin.settings.notifications');
+        Route::put('/{channel}', [Admin\Settings\NotificationController::class, 'update'])
+            ->middleware('throttle:20,1,notification-save')->name('admin.settings.notifications.update');
+        Route::delete('/{channel}', [Admin\Settings\NotificationController::class, 'disable'])->name('admin.settings.notifications.disable');
+        Route::post('/{channel}/test', [Admin\Settings\NotificationController::class, 'test'])
+            ->middleware('throttle:5,1,notification-test')->name('admin.settings.notifications.test');
+    });
+
     Route::post('/mail/test', [Admin\Settings\MailController::class, 'test'])->name('admin.settings.mail.test');
 
     Route::patch('/', [Admin\Settings\IndexController::class, 'update']);

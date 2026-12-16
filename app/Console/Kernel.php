@@ -7,6 +7,7 @@ use Pterodactyl\Models\ActivityLog;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Console\PruneCommand;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use Pterodactyl\Services\Servers\ServerNotifications;
 use Pterodactyl\Console\Commands\Schedule\ProcessRunnableCommand;
 use Pterodactyl\Console\Commands\Schedule\ReapScheduleRunsCommand;
 use Pterodactyl\Console\Commands\Maintenance\PruneRusticReposCommand;
@@ -31,6 +32,7 @@ class Kernel extends ConsoleKernel
     {
         // https://laravel.com/docs/10.x/upgrade#redis-cache-tags
         $schedule->command('cache:prune-stale-tags')->hourly();
+        $schedule->call([ServerNotifications::class, 'retryPending'])->name('Retry notification submissions')->everyMinute();
 
         $schedule->command(ProcessRunnableCommand::class)->everyMinute()->withoutOverlapping();
         $schedule->command(ReapScheduleRunsCommand::class)->everyMinute()->withoutOverlapping();
