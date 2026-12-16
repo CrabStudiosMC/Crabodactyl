@@ -29,7 +29,13 @@ interface MetricSample {
     networkOut: number;
 }
 
+interface DiskIOSample {
+    read_bytes_per_second: number;
+    write_bytes_per_second: number;
+}
+
 interface SocketStats {
+    disk_io?: DiskIOSample;
     cpu_absolute: number;
     memory_bytes: number;
     network?: {
@@ -54,6 +60,11 @@ const NETWORK_CONFIG = {
     networkOut: { label: 'Outbound', color: 'blue' as const },
 };
 
+const DISK_IO_CONFIG = {
+    read_bytes_per_second: { label: 'Read', color: 'orange' as const },
+    write_bytes_per_second: { label: 'Write', color: 'blue' as const },
+};
+
 const RATE_BASE = 1000;
 const RATE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 const MEGABYTE = 1_000_000;
@@ -65,6 +76,7 @@ const formatMemory = (bytes: number): string =>
         : `${Math.round(bytes / MEGABYTE).toLocaleString()} MB`;
 const formatRate = (value: number): string => {
     const bytes = Math.max(0, value);
+    if (bytes > 0 && bytes < 0.1) return '<0.1 B/s';
     let unit =
         bytes > 0 ? Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(RATE_BASE)), 0), RATE_UNITS.length - 1) : 0;
     let scaled = bytes / RATE_BASE ** unit;
@@ -74,14 +86,17 @@ const formatRate = (value: number): string => {
         unit += 1;
     }
 
-    const decimals = unit >= 2 ? 1 : 0;
+    const decimals = unit >= 2 || bytes < 1 ? 1 : 0;
     return `${Number(scaled.toFixed(decimals)).toLocaleString()} ${RATE_UNITS[unit]}/s`;
 };
 
 const StatGraphs = () => {
     const status = ServerContext.useStoreState((state) => state.status.value);
+    const connected = ServerContext.useStoreState((state) => state.socket.connected);
     const previous = useRef<Record<'tx' | 'rx', number>>({ tx: -1, rx: -1 });
     const [samples, setSamples] = useState<MetricSample[]>(emptySamples);
+    const [diskSamples, setDiskSamples] = useState<DiskIOSample[]>([]);
+    const [diskLegendTarget, setDiskLegendTarget] = useState<HTMLDivElement | null>(null);
     const [networkLegendTarget, setNetworkLegendTarget] = useState<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -91,12 +106,30 @@ const StatGraphs = () => {
         }
     }, [status]);
 
+    useEffect(() => {
+        if (!connected || status === 'offline') setDiskSamples([]);
+    }, [connected, status]);
+
     const onStats = useCallback((data: string) => {
         let values: SocketStats;
         try {
             values = JSON.parse(data) as SocketStats;
         } catch {
             return;
+        }
+
+        // The chart treats missing values as zero. Start a new history after any gap.
+        const io = values.disk_io;
+        if (
+            io &&
+            Number.isFinite(io.read_bytes_per_second) &&
+            Number.isFinite(io.write_bytes_per_second) &&
+            io.read_bytes_per_second >= 0 &&
+            io.write_bytes_per_second >= 0
+        ) {
+            setDiskSamples((current) => [...current.slice(1 - SAMPLE_COUNT), io]);
+        } else {
+            setDiskSamples([]);
         }
 
         const rxBytes = Number(values.network?.rx_bytes ?? 0);
@@ -174,6 +207,32 @@ const StatGraphs = () => {
                         <Area dataKey='networkIn' variant='gradient' />
                         <Area dataKey='networkOut' variant='gradient' />
                     </AreaChart>
+                </ChartBlock>
+            </div>
+            <div
+                className='relative z-0 skeleton-anim-2 hover:z-20'
+                style={{ animationDelay: '140ms', animationTimingFunction: ANIMATION_TIMING_FUNCTION }}
+            >
+                <ChartBlock title='Disk I/O' legend={<div ref={setDiskLegendTarget} />}>
+                    {diskSamples.length > 0 ? (
+                        <AreaChart
+                            {...graphProps}
+                            data={diskSamples}
+                            config={DISK_IO_CONFIG}
+                            margins={{ ...CHART_MARGINS, left: 60 }}
+                        >
+                            <Grid />
+                            <YAxis tickCount={3} tickMargin={4} tickFormatter={formatRate} />
+                            {diskLegendTarget && <Legend isClickable inline portalContainer={diskLegendTarget} />}
+                            <Tooltip valueFormatter={formatRate} />
+                            <Area dataKey='read_bytes_per_second' variant='gradient' />
+                            <Area dataKey='write_bytes_per_second' variant='gradient' />
+                        </AreaChart>
+                    ) : (
+                        <div className='flex h-full items-center justify-center text-sm text-zinc-400'>
+                            {status === 'offline' ? 'Offline' : 'Disk I/O unavailable'}
+                        </div>
+                    )}
                 </ChartBlock>
             </div>
         </>
