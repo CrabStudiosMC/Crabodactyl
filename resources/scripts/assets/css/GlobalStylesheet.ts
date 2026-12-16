@@ -41,6 +41,16 @@ export default createGlobalStyle`
         --control-focus: white;
     }
 
+    /* Radix moves focus on hover, when the row background already shows the selection. */
+    [role^='menuitem'][data-highlighted]:focus-visible {
+        outline: 1px solid transparent;
+        outline-offset: -1px;
+    }
+
+    [role^='menuitem'][data-highlighted]:focus-visible:not(:hover) {
+        outline-color: rgb(255 255 255 / 45%);
+    }
+
     /* The inset edge covers a field's existing border without changing its size.
        Only the main input or select trigger lends focus to its containing field.
        Auxiliary buttons (e.g. next match) keep their own keyboard indicator. */

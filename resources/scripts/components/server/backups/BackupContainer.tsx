@@ -47,7 +47,6 @@ import {
     parseDeleteAllJobUpdate,
 } from './deleteAllState';
 import { cancelTrack, completeDelete, trackDelete } from './deleteToastTracker';
-import { cancelPruneTrack, completePrune, failPrune, trackPrune } from './pruneToastTracker';
 import { useUnifiedBackups } from './useUnifiedBackups';
 
 const BackupItemElytra = lazy(() => import('./elytra/BackupItem'));
@@ -142,6 +141,8 @@ const BackupContainer = () => {
     const { page, setPage } = useContext(ServerBackupContext);
     const liveProgress = useContext(LiveProgressContext);
     const [createModalVisible, setCreateModalVisible] = useState(false);
+    const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+    const [deleteAllError, setDeleteAllError] = useState<string | null>(null);
     const [deleteAllModalVisible, setDeleteAllModalVisible] = useState(false);
     const [isDeletingAll, setIsDeletingAll] = useState(false);
     const [isHydratingDeleteAll, setIsHydratingDeleteAll] = useState(true);
@@ -178,17 +179,6 @@ const BackupContainer = () => {
     const backupStorageLimit = ServerContext.useStoreState((state) => state.server.data!.featureLimits.backupStorageMb);
     const hasTwoFactor = useStoreState((state: ApplicationStore) => state.user.data?.useTotp || false);
     const [canDeleteBackups] = usePermissions(['backup.delete']);
-    const deleteAllToastId = `backup:delete-all:${uuid}`;
-
-    const showDeleteAllLoadingToast = useCallback(() => {
-        toast.loading(
-            <span className='flex items-center gap-2'>
-                <Spinner size='small' />
-                <span>Deleting backup repository…</span>
-            </span>,
-            { id: deleteAllToastId, icon: <span aria-hidden /> },
-        );
-    }, [deleteAllToastId]);
 
     const clearSelection = useCallback(() => {
         setSelectedBackups(new Set());
@@ -257,7 +247,6 @@ const BackupContainer = () => {
                 };
                 deleteAllPhaseRef.current = 'active';
                 setIsDeletingAll(true);
-                showDeleteAllLoadingToast();
 
                 return;
             }
@@ -270,12 +259,12 @@ const BackupContainer = () => {
 
             if (wasTracked) {
                 if (update.status === 'completed') {
-                    toast.success('Backup repository deleted', { id: deleteAllToastId });
+                    toast.success('All backups deleted.');
                     clearSelection();
+                } else if (update.status === 'cancelled') {
+                    toast.info('Backup deletion cancelled.');
                 } else {
-                    toast.error(update.error || update.message || 'Backup repository deletion failed', {
-                        id: deleteAllToastId,
-                    });
+                    toast.error(update.error || update.message || 'Backup repository deletion failed.');
                 }
             }
 
@@ -284,7 +273,7 @@ const BackupContainer = () => {
             void refresh();
             window.setTimeout(() => void refresh(), 1500);
         },
-        [clearSelection, deleteAllToastId, refresh, showDeleteAllLoadingToast],
+        [clearSelection, refresh],
     );
 
     useEffect(() => {
@@ -309,7 +298,6 @@ const BackupContainer = () => {
                     deleteAllJobRef.current = deleteAllIdentityFromJob(active);
                     deleteAllPhaseRef.current = 'active';
                     setIsDeletingAll(true);
-                    showDeleteAllLoadingToast();
                 } else {
                     deleteAllPhaseRef.current = 'idle';
                 }
@@ -328,9 +316,8 @@ const BackupContainer = () => {
 
         return () => {
             cancelled = true;
-            toast.dismiss(deleteAllToastId);
         };
-    }, [deleteAllToastId, processDeleteAllUpdate, showDeleteAllLoadingToast, uuid]);
+    }, [processDeleteAllUpdate, uuid]);
 
     // Elytra normally sends the terminal backup.status frame directly, but a
     // browser can reconnect after that frame and before the Panel callback has
@@ -403,13 +390,27 @@ const BackupContainer = () => {
             return;
         }
         if (parsed?.operation !== 'prune') return;
-        if (parsed?.status === 'completed' || parsed?.status === 'failed') {
-            setIsPruning(false);
+        if (parsed.status === 'running' || parsed.status === 'pending' || parsed.status === 'submitted') {
+            setIsPruning(true);
+            return;
+        }
+        if (parsed.status !== 'completed' && parsed.status !== 'failed' && parsed.status !== 'cancelled') return;
+        setIsPruning(false);
+        if (!isPruning) return;
+
+        if (parsed.status === 'completed') {
+            toast.success('Storage cleanup complete.');
+        } else if (parsed.status === 'cancelled') {
+            toast.info('Storage cleanup cancelled.');
+        } else {
+            const detail = parsed.error || parsed.message;
+            toast.error(typeof detail === 'string' ? detail : 'Storage cleanup failed.');
         }
     });
 
     const resetDeleteAllForm = () => {
         setDeleteAllModalVisible(false);
+        setDeleteAllError(null);
         setDeleteAllConfirm('');
         setDeleteAllPassword('');
         setDeleteAllTotpCode('');
@@ -418,15 +419,15 @@ const BackupContainer = () => {
     const handleDeleteAll = async () => {
         if (isDeletingAll || isHydratingDeleteAll || hasActiveOperation || isPruning || isBulkDeleting) return;
         if (!isDeleteAllConfirmationValid(deleteAllConfirm)) {
-            toast.error(`Type "${DELETE_ALL_CONFIRMATION_PHRASE}" to confirm.`);
+            setDeleteAllError(`Type "${DELETE_ALL_CONFIRMATION_PHRASE}" to confirm.`);
             return;
         }
         if (deleteAllPassword === '') {
-            toast.error('Your account password is required.');
+            setDeleteAllError('Your account password is required.');
             return;
         }
         if (hasTwoFactor && deleteAllTotpCode.length !== 6) {
-            toast.error('A valid six-digit two-factor authentication code is required.');
+            setDeleteAllError('A valid six-digit two-factor authentication code is required.');
             return;
         }
 
@@ -434,13 +435,14 @@ const BackupContainer = () => {
         pendingDeleteAllUpdateRef.current = null;
         deleteAllPhaseRef.current = 'submitting';
         setIsDeletingAll(true);
-        showDeleteAllLoadingToast();
+        setDeleteAllError(null);
 
         try {
             const job = await deleteAllServerBackups(uuid, deleteAllPassword, hasTwoFactor, deleteAllTotpCode);
             deleteAllJobRef.current = deleteAllIdentityFromJob(job);
             deleteAllPhaseRef.current = 'active';
             resetDeleteAllForm();
+            setMaintenanceOpen(true);
 
             const pendingUpdate = pendingDeleteAllUpdateRef.current;
             pendingDeleteAllUpdateRef.current = null;
@@ -462,9 +464,7 @@ const BackupContainer = () => {
             deleteAllJobRef.current = null;
             pendingDeleteAllUpdateRef.current = null;
             setIsDeletingAll(false);
-            toast.error(httpErrorToHuman(error) || 'Failed to start backup repository deletion', {
-                id: deleteAllToastId,
-            });
+            setDeleteAllError(httpErrorToHuman(error) || 'Failed to start backup repository deletion.');
         }
     };
 
@@ -472,21 +472,11 @@ const BackupContainer = () => {
         if (isPruning || isDeletingAll || isBulkDeleting || hasActiveOperation) return;
         setIsPruning(true);
 
-        const toastId = toast.loading(
-            <span className='flex items-center gap-2'>
-                <Spinner size='small' />
-                <span>Pruning backup repository…</span>
-            </span>,
-            { icon: <span aria-hidden /> },
-        );
-        trackPrune(uuid, toastId);
-
         try {
             const http = (await import('@/api/http')).default;
             await http.post(`/api/client/servers/elytra/${uuid}/backups/prune`, {});
         } catch (error) {
-            cancelPruneTrack(uuid);
-            toast.error(httpErrorToHuman(error) || 'Failed to start prune', { id: toastId });
+            toast.error(httpErrorToHuman(error) || 'Failed to start storage cleanup.');
             setIsPruning(false);
         }
     };
@@ -608,6 +598,9 @@ const BackupContainer = () => {
                 titleChildren={
                     <div className='flex flex-wrap items-center justify-end gap-2'>
                         <MaintenanceStatusButton
+                            open={maintenanceOpen}
+                            onOpenChange={setMaintenanceOpen}
+                            isDeletingAll={isDeletingAll}
                             storage={storage}
                             canPrune={
                                 canDeleteBackups === true &&
@@ -740,6 +733,11 @@ const BackupContainer = () => {
                             </div>
                         )}
 
+                        {deleteAllError && (
+                            <p role='alert' className='text-sm text-red-300'>
+                                {deleteAllError}
+                            </p>
+                        )}
                         <div className='flex justify-end gap-3 pb-6 pt-2'>
                             <ActionButton variant='secondary' onClick={resetDeleteAllForm} disabled={isDeletingAll}>
                                 Cancel
@@ -1081,14 +1079,11 @@ const BackupContainerWrapper = () => {
             if (data?.operation === 'prune') {
                 const pruneStatus = data?.status;
                 if (pruneStatus === 'completed') {
-                    completePrune(uuid);
                     mutate();
                     // Elytra's websocket can arrive just before its asynchronous
                     // completion callback commits the new repository state.
                     // Revalidate once more after that short race window.
                     window.setTimeout(() => mutate(), 1500);
-                } else if (pruneStatus === 'failed') {
-                    failPrune(uuid, data?.error || data?.message || 'Prune failed');
                 }
                 return;
             }
@@ -1200,7 +1195,7 @@ const BackupContainerWrapper = () => {
                 }
             }
         },
-        [mutate, uuid],
+        [mutate],
     );
 
     useWebsocketEvent(SocketEvent.BACKUP_STATUS, handleBackupStatus);

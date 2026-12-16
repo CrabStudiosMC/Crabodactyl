@@ -24,7 +24,7 @@ export interface AuthoritativeIntegrityResult extends IntegrityCheckRecord {
 
 export interface IntegrityModePresentation {
     label: string;
-    description: string | null;
+    description: string;
     requiresConfirmation: boolean;
     confirmationWarning: string | null;
 }
@@ -47,19 +47,19 @@ const lifecycleStatuses: IntegrityCheckJobStatus[] = [
 const modePresentations: Record<IntegrityCheckMode, IntegrityModePresentation> = {
     index: {
         label: 'Quick check',
-        description: null,
+        description: 'Checks backup records for errors.',
         requiresConfirmation: false,
         confirmationWarning: null,
     },
     'subset-5': {
-        label: 'Spot-read 5%',
-        description: null,
+        label: 'Spot check',
+        description: 'Checks a 5% sample of backup data.',
         requiresConfirmation: false,
         confirmationWarning: null,
     },
     full: {
         label: 'Full data check',
-        description: 'Reads 100% of repository data · can take hours',
+        description: 'Checks all backup data. Can take hours.',
         requiresConfirmation: true,
         confirmationWarning:
             "Rustic will read 100% of this server's backup repository. For a large S3 repository this can transfer the entire repository and run for hours, up to the node's configured integrity-check timeout.",

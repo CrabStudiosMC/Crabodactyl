@@ -93,7 +93,7 @@ describe('@/components/server/backups/backupIntegrityState.ts', function () {
         expect(update?.mode).toBe('full');
         expect(integrityModeLabel('full')).toBe('Full data check');
         expect(integrityModePresentation('full')).toMatchObject({
-            description: 'Reads 100% of repository data · can take hours',
+            description: 'Checks all backup data. Can take hours.',
             requiresConfirmation: true,
         });
         expect(integrityModePresentation('full').confirmationWarning).toContain('entire repository');

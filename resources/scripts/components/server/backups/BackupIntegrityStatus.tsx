@@ -1,4 +1,4 @@
-import { ChevronDown } from '@gravity-ui/icons';
+import { BroomMotion, ChartPie, ChevronDown, ListCheck, ShieldCheck, TrashBin } from '@gravity-ui/icons';
 import { formatDistanceToNow } from 'date-fns';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -7,6 +7,7 @@ import ConfirmationModal from '@/components/elements/ConfirmationModal';
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
@@ -44,6 +45,8 @@ type ActiveIntegrityJob = {
     mode: IntegrityCheckMode;
     status: IntegrityCheckJobStatus;
     progress: number;
+    message: string | null;
+    startedAt: number;
 };
 
 interface StorageInfo {
@@ -53,6 +56,9 @@ interface StorageInfo {
 }
 
 interface Props {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    isDeletingAll: boolean;
     storage?: StorageInfo;
     canPrune: boolean;
     canDeleteRepository: boolean;
@@ -73,7 +79,6 @@ const healthMap: Record<HealthLevel, { dot: string; text: string; ring: string }
 };
 
 const activeColors = {
-    dot: 'bg-amber-400 animate-pulse',
     text: 'text-amber-200',
     ring: 'border-amber-500/30',
 };
@@ -85,8 +90,45 @@ const activeStatusRank: Partial<Record<IntegrityCheckJobStatus, number>> = {
 };
 
 const fullCheckPresentation = integrityModePresentation('full');
+const checkIcons = { index: ListCheck, 'subset-5': ChartPie, full: ShieldCheck };
+
+const CheckActivity = ({ job }: { job: ActiveIntegrityJob }) => {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const interval = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(interval);
+    }, []);
+
+    const seconds = Math.max(0, Math.floor((now - job.startedAt) / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, '0');
+    const elapsed = `${hours ? `${hours}:` : ''}${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+    const operation = job.status === 'running' ? job.message || 'Checking repository' : 'Queued';
+
+    return (
+        <div className='flex items-center gap-2'>
+            <Spinner size='small' />
+            <div className='flex min-w-0 flex-col gap-0.5'>
+                <span className='flex items-baseline gap-2 text-sm font-semibold text-zinc-100'>
+                    {integrityModeLabel(job.mode)}
+                    <span
+                        role='timer'
+                        aria-label='Elapsed time'
+                        className='text-xs font-medium text-amber-200 tabular-nums'
+                    >
+                        {elapsed}
+                    </span>
+                </span>
+                <span className='text-xs font-normal text-zinc-300'>{operation}</span>
+            </div>
+        </div>
+    );
+};
 
 const MaintenanceStatusButton = ({
+    open,
+    onOpenChange,
+    isDeletingAll,
     storage,
     canPrune,
     canDeleteRepository,
@@ -104,13 +146,11 @@ const MaintenanceStatusButton = ({
         'subset-5': initialMode === 'subset-5' ? { ...initial } : { ...emptyCheck },
         full: initialMode === 'full' ? { ...initial } : { ...emptyCheck },
     }));
-    const [open, setOpen] = useState(false);
     const [confirmationMode, setConfirmationMode] = useState<IntegrityCheckMode | null>(null);
     const [activeJob, setActiveJobState] = useState<ActiveIntegrityJob | null>(null);
     const [hydrating, setHydrating] = useState(true);
     const [hydrationFailed, setHydrationFailed] = useState(false);
     const activeJobRef = useRef<ActiveIntegrityJob | null>(null);
-    const activityToastRef = useRef<string | number | null>(null);
     const submissionGuardRef = useRef(false);
     const terminalJobIdsRef = useRef(new Set<string>());
 
@@ -118,24 +158,6 @@ const MaintenanceStatusButton = ({
         activeJobRef.current = job;
         submissionGuardRef.current = job !== null;
         setActiveJobState(job);
-    }, []);
-
-    const showActivityToast = useCallback((job: ActiveIntegrityJob) => {
-        const phase = job.status === 'running' ? 'running' : 'queued';
-        const progress = job.status === 'running' && job.progress > 0 ? ` · ${Math.round(job.progress)}%` : '';
-        const id = toast.loading(
-            <span className='flex items-center gap-2'>
-                <Spinner size='small' />
-                <span>
-                    {integrityModeLabel(job.mode)} {phase}…{progress}
-                </span>
-            </span>,
-            {
-                icon: <span aria-hidden />,
-                ...(activityToastRef.current !== null ? { id: activityToastRef.current } : {}),
-            },
-        );
-        activityToastRef.current = id;
     }, []);
 
     const storeResult = useCallback(
@@ -158,41 +180,30 @@ const MaintenanceStatusButton = ({
             const current = activeJobRef.current;
             const matchesActive =
                 current === null || current.jobId === null || update.jobId === null || current.jobId === update.jobId;
-            const toastId = matchesActive ? activityToastRef.current : null;
-            const toastOptions = toastId !== null ? { id: toastId } : undefined;
-
-            if (update.status === 'cancelled') {
-                toast.info(`${integrityModeLabel(update.mode)} cancelled`, toastOptions);
-            } else {
-                const result = explicitIntegrityResult(update);
-                const resultStatus = result?.status ?? null;
-                const error = update.error ?? update.message ?? 'unknown error';
-
-                if (result !== null) {
-                    storeResult(update.mode, result.status, result.checkedAt, result.error);
-                }
-
-                if (resultStatus === 'ok') {
-                    toast.success('Integrity check passed', toastOptions);
-                } else if (resultStatus === 'error' || update.status === 'failed') {
-                    toast.error(`Integrity check failed: ${error}`, toastOptions);
-                } else {
-                    // Do not infer a healthy repository merely because a job
-                    // completed if its integrity result is absent.
-                    toast.success('Integrity check completed', toastOptions);
-                }
+            const check = integrityModeLabel(update.mode);
+            const outcome = update.status === 'cancelled' ? null : explicitIntegrityResult(update);
+            if (outcome?.status) {
+                storeResult(update.mode, outcome.status, outcome.checkedAt, outcome.error);
             }
 
-            if (matchesActive) {
-                activityToastRef.current = null;
-                setActiveJob(null);
+            if (!matchesActive) return;
+            setActiveJob(null);
+            if (update.status === 'cancelled') {
+                toast.info(`${check} cancelled.`);
+            } else if (outcome?.status === 'error' || update.status === 'failed') {
+                const detail = update.error ?? update.message;
+                toast.error(`${check} failed. ${detail ?? ''}`.trim());
+            } else if (outcome?.status === 'ok') {
+                toast.success(`${check} passed.`);
+            } else {
+                toast.info(`${check} completed without a result.`);
             }
         },
         [setActiveJob, storeResult],
     );
 
     const handleIntegrityUpdate = useCallback(
-        (raw: unknown) => {
+        (raw: unknown, createdAt?: string | null) => {
             const update = parseIntegrityJobUpdate(raw);
             if (update === null) return;
 
@@ -209,16 +220,18 @@ const MaintenanceStatusButton = ({
                 return;
             }
 
+            const created = createdAt ? Date.parse(createdAt) : NaN;
             const next: ActiveIntegrityJob = {
                 jobId: update.jobId ?? current?.jobId ?? null,
                 mode: update.mode,
                 status: update.status,
                 progress: Math.max(current?.progress ?? 0, update.progress),
+                message: current && current.progress > update.progress ? current.message : update.message,
+                startedAt: Number.isFinite(created) ? created : (current?.startedAt ?? Date.now()),
             };
             setActiveJob(next);
-            showActivityToast(next);
         },
-        [finishJob, setActiveJob, showActivityToast],
+        [finishJob, setActiveJob],
     );
 
     useWebsocketEvent(SocketEvent.BACKUP_STATUS, handleIntegrityUpdate);
@@ -229,29 +242,15 @@ const MaintenanceStatusButton = ({
         getActiveIntegrityChecks(uuid)
             .then((jobs) => {
                 if (cancelled) return;
-                const active = jobs
-                    .map((job) => parseIntegrityJobUpdate(job))
-                    .find(
-                        (job) =>
-                            job !== null &&
-                            isActiveIntegrityStatus(job.status) &&
-                            (job.jobId === null || !terminalJobIdsRef.current.has(job.jobId)),
-                    );
-
-                if (active) {
-                    const hydrated: ActiveIntegrityJob = {
-                        jobId: active.jobId,
-                        mode: active.mode,
-                        status: active.status,
-                        progress: active.progress,
-                    };
-                    setActiveJob(hydrated);
-                    showActivityToast(hydrated);
+                for (const job of jobs) {
+                    if (isActiveIntegrityStatus(job.status)) handleIntegrityUpdate(job, job.created_at);
+                    if (activeJobRef.current) break;
                 }
             })
             .catch(() => {
                 if (cancelled) return;
                 setHydrationFailed(true);
+                toast.error('Could not load active backup checks. Refresh the page to try again.');
             })
             .finally(() => {
                 if (!cancelled) setHydrating(false);
@@ -260,51 +259,46 @@ const MaintenanceStatusButton = ({
         return () => {
             cancelled = true;
         };
-    }, [setActiveJob, showActivityToast, uuid]);
+    }, [handleIntegrityUpdate, uuid]);
 
-    useEffect(
-        () => () => {
-            if (activityToastRef.current !== null) toast.dismiss(activityToastRef.current);
-        },
-        [],
-    );
-
-    const isRunning = activeJob !== null;
+    const isRunning = activeJob !== null || isPruning || isDeletingAll;
     const integrityUnavailable = hydrating || hydrationFailed || isRunning;
     const needsPruning = storage?.needs_pruning ?? storage?.prune_state === 'recommended';
     const pruneState = needsPruning ? 'recommended' : (storage?.prune_state ?? 'clean');
-    const showPrune = canPrune;
+    const showPrune = canPrune || isPruning;
 
     const authoritativeResult = deriveAuthoritativeIntegrityResult(state);
     const worst = authoritativeResult?.status ?? null;
 
-    const level: HealthLevel = worst === 'error' ? 'unhealthy' : worst === 'ok' ? 'healthy' : 'unknown';
-    const healthLabel = worst === 'error' ? 'Integrity failed' : worst === 'ok' ? 'Healthy' : 'Not checked';
-    const label = activeJob
-        ? activeJob.status === 'running'
-            ? 'Checking integrity'
-            : 'Integrity queued'
-        : healthLabel;
+    const level: HealthLevel = hydrationFailed
+        ? 'unknown'
+        : worst === 'error'
+          ? 'unhealthy'
+          : worst === 'ok'
+            ? 'healthy'
+            : 'unknown';
+    const healthLabel = hydrationFailed
+        ? 'Status unavailable'
+        : worst === 'error'
+          ? 'Check failed'
+          : worst === 'ok'
+            ? 'Healthy'
+            : 'Not checked';
+    const label = activeJob ? (activeJob.status === 'running' ? 'Checking' : 'Queued') : healthLabel;
     const colors = activeJob ? activeColors : healthMap[level];
 
     const run = async (mode: IntegrityCheckMode) => {
-        setOpen(false);
-        if (hydrating) {
-            toast.info('Checking for an active integrity check. Please wait.');
-            return;
-        }
-        if (hydrationFailed) {
-            toast.error('Unable to verify whether an integrity check is active. Refresh the page before trying again.');
-            return;
-        }
-        if (submissionGuardRef.current) {
-            toast.info('An integrity check is already queued or running.');
-            return;
-        }
+        if (integrityUnavailable || submissionGuardRef.current) return;
 
-        const optimistic: ActiveIntegrityJob = { jobId: null, mode, status: 'pending', progress: 0 };
+        const optimistic: ActiveIntegrityJob = {
+            jobId: null,
+            mode,
+            status: 'pending',
+            progress: 0,
+            message: null,
+            startedAt: Date.now(),
+        };
         setActiveJob(optimistic);
-        showActivityToast(optimistic);
 
         try {
             const response = await runIntegrityCheck(uuid, mode);
@@ -317,17 +311,15 @@ const MaintenanceStatusButton = ({
             if (update.jobId !== null && terminalJobIdsRef.current.has(update.jobId)) return;
             handleIntegrityUpdate(response);
         } catch (error) {
-            const toastId = activityToastRef.current;
-            activityToastRef.current = null;
             setActiveJob(null);
-            toast.error(httpErrorToHuman(error), toastId !== null ? { id: toastId } : undefined);
+            toast.error(httpErrorToHuman(error));
         }
     };
 
     const requestRun = (mode: IntegrityCheckMode) => {
         const presentation = integrityModePresentation(mode);
         if (presentation.requiresConfirmation) {
-            setOpen(false);
+            onOpenChange(false);
             setConfirmationMode(mode);
             return;
         }
@@ -338,27 +330,13 @@ const MaintenanceStatusButton = ({
     const confirmRun = () => {
         const mode = confirmationMode;
         setConfirmationMode(null);
-        if (mode !== null) void run(mode);
-    };
-
-    const lastCheckedLine = (record: IntegrityCheckRecord) => {
-        if (!record.checkedAt) return 'not run this session';
-        const checkedAt = new Date(record.checkedAt);
-        if (Number.isNaN(checkedAt.getTime())) return record.status === 'ok' ? 'healthy' : 'failed';
-        const when = formatDistanceToNow(checkedAt, { addSuffix: true });
-        return `${record.status === 'ok' ? 'healthy' : record.status === 'error' ? 'failed' : '—'} · ${when}`;
-    };
-
-    const modeStatusLine = (mode: IntegrityCheckMode) => {
-        if (hydrating) return 'checking for active jobs…';
-        if (hydrationFailed) return 'active job status unavailable · refresh required';
-        if (activeJob?.mode === mode) {
-            const progress =
-                activeJob.status === 'running' && activeJob.progress > 0 ? ` · ${activeJob.progress}%` : '';
-            return `${activeJob.status === 'running' ? 'running' : 'queued'}${progress}`;
+        if (mode !== null) {
+            onOpenChange(true);
+            void run(mode);
         }
-        return lastCheckedLine(state[mode]);
     };
+
+    const checkedAt = Date.parse(authoritativeResult?.checkedAt ?? '');
 
     return (
         <>
@@ -378,7 +356,7 @@ const MaintenanceStatusButton = ({
                     </p>
                 </div>
             </ConfirmationModal>
-            <DropdownMenu open={open} onOpenChange={setOpen}>
+            <DropdownMenu open={open} onOpenChange={onOpenChange}>
                 <DropdownMenuTrigger asChild>
                     <button
                         type='button'
@@ -386,73 +364,96 @@ const MaintenanceStatusButton = ({
                         aria-label={`Backup maintenance: ${label}`}
                         aria-busy={isRunning}
                     >
-                        <span aria-hidden className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                        <span aria-hidden className='grid size-4 shrink-0 place-items-center'>
+                            {isRunning ? (
+                                <Spinner size='small' />
+                            ) : (
+                                <span className={`size-2 rounded-full ${healthMap[level].dot}`} />
+                            )}
+                        </span>
                         <span>Backup maintenance</span>
                         <ChevronDown width={14} height={14} fill='currentColor' className='opacity-60' />
                     </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                     align='end'
-                    className='w-72 bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06]'
+                    collisionPadding={8}
+                    className='w-84 max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto bg-none! bg-[#181818]! backdrop-blur-none! border border-[#ffffff14] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-[#ffffff06]'
                 >
-                    <DropdownMenuLabel className='text-xs text-zinc-400 font-normal'>
-                        Repository integrity · {label}
+                    <DropdownMenuLabel className='flex items-center justify-between px-3 py-1.5 text-xs font-medium text-zinc-400'>
+                        Backup checks
+                        <span
+                            className={`flex items-center gap-1.5 ${colors.text}`}
+                            title={
+                                !activeJob && Number.isFinite(checkedAt)
+                                    ? `Checked ${formatDistanceToNow(checkedAt, { addSuffix: true })}`
+                                    : undefined
+                            }
+                        >
+                            {!activeJob && (
+                                <span aria-hidden className={`size-1.5 rounded-full ${healthMap[level].dot}`} />
+                            )}
+                            {label}
+                        </span>
                     </DropdownMenuLabel>
-                    <DropdownMenuItem
-                        className='cursor-pointer'
-                        onSelect={() => requestRun('index')}
-                        disabled={integrityUnavailable}
-                    >
-                        <div className='flex flex-col w-full'>
-                            <span className='text-sm text-zinc-100'>Quick check</span>
-                            <span className='text-[11px] text-zinc-500'>{modeStatusLine('index')}</span>
-                        </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        className='cursor-pointer'
-                        onSelect={() => requestRun('subset-5')}
-                        disabled={integrityUnavailable}
-                    >
-                        <div className='flex flex-col w-full'>
-                            <span className='text-sm text-zinc-100'>Spot-read 5%</span>
-                            <span className='text-[11px] text-zinc-500'>{modeStatusLine('subset-5')}</span>
-                        </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        className='cursor-pointer'
-                        onSelect={() => requestRun('full')}
-                        disabled={integrityUnavailable}
-                    >
-                        <div className='flex flex-col w-full'>
-                            <span className='text-sm text-zinc-100'>{fullCheckPresentation.label}</span>
-                            <span className='text-[11px] text-amber-300/80'>{fullCheckPresentation.description}</span>
-                            <span className='text-[11px] text-zinc-500'>{modeStatusLine('full')}</span>
-                        </div>
-                    </DropdownMenuItem>
+                    <DropdownMenuGroup className='space-y-1'>
+                        {(['index', 'subset-5', 'full'] as const).map((mode) => {
+                            const { label, description } = integrityModePresentation(mode);
+                            const active = activeJob?.mode === mode;
+                            const Icon = checkIcons[mode];
+
+                            return (
+                                <DropdownMenuItem
+                                    key={mode}
+                                    className={`gap-3 px-3 py-2.5 font-medium ${active ? 'data-disabled:opacity-100' : 'cursor-pointer'}`}
+                                    onSelect={(event) => {
+                                        event.preventDefault();
+                                        requestRun(mode);
+                                    }}
+                                    disabled={integrityUnavailable}
+                                >
+                                    {active ? (
+                                        <CheckActivity job={activeJob} />
+                                    ) : (
+                                        <>
+                                            <Icon aria-hidden className='size-4 shrink-0 text-zinc-300' />
+                                            <div className='flex flex-col gap-0.5'>
+                                                <span className='text-zinc-100'>{label}</span>
+                                                <span className='text-xs font-normal text-zinc-400'>{description}</span>
+                                            </div>
+                                        </>
+                                    )}
+                                </DropdownMenuItem>
+                            );
+                        })}
+                    </DropdownMenuGroup>
                     {showPrune && (
                         <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuLabel className='text-xs text-zinc-400 font-normal'>Storage</DropdownMenuLabel>
+                            <DropdownMenuSeparator className='mx-2 my-1' />
                             <DropdownMenuItem
-                                className='cursor-pointer'
-                                onSelect={(e) => {
-                                    if (isPruning) {
-                                        e.preventDefault();
-                                        return;
-                                    }
-                                    setOpen(false);
+                                className={`gap-3 px-3 py-2.5 font-medium ${isPruning ? 'data-disabled:opacity-100' : 'cursor-pointer'}`}
+                                onSelect={(event) => {
+                                    event.preventDefault();
                                     onPrune();
                                 }}
-                                disabled={isPruning}
+                                disabled={isRunning || deleteRepositoryDisabled}
                             >
-                                <div className='flex flex-col w-full'>
-                                    <span className='text-sm text-zinc-100'>Prune now</span>
-                                    <span className='text-[11px] text-zinc-500'>
-                                        {pruneState === 'recommended'
-                                            ? 'Repository cleanup recommended · checked hourly'
-                                            : pruneState === 'unknown'
-                                              ? 'Cleanup status unknown · run once to establish a baseline'
-                                              : 'No cleanup pending · manual prune available'}
+                                {isPruning ? (
+                                    <Spinner size='small' />
+                                ) : (
+                                    <BroomMotion aria-hidden className='size-4 shrink-0 text-zinc-300' />
+                                )}
+                                <div className='flex flex-col gap-0.5'>
+                                    <span className='text-zinc-100'>
+                                        {isPruning ? 'Cleaning up storage…' : 'Clean up storage'}
+                                        {!isPruning && pruneState === 'recommended' && (
+                                            <span className='ml-2 text-xs text-amber-200'>Recommended</span>
+                                        )}
+                                    </span>
+                                    <span className='text-xs font-normal text-zinc-400'>
+                                        {!isPruning && pruneState === 'clean'
+                                            ? 'No cleanup needed right now.'
+                                            : 'Frees up space left by deleted backups.'}
                                     </span>
                                 </div>
                             </DropdownMenuItem>
@@ -460,27 +461,22 @@ const MaintenanceStatusButton = ({
                     )}
                     {canDeleteRepository && (
                         <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuLabel className='text-xs text-red-300/80 font-normal'>
-                                Danger zone
-                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator className='mx-2 my-1' />
                             <DropdownMenuItem
-                                className='cursor-pointer'
-                                onSelect={(event) => {
-                                    if (deleteRepositoryDisabled) {
-                                        event.preventDefault();
-                                        return;
-                                    }
-                                    setOpen(false);
-                                    onDeleteRepository();
-                                }}
-                                disabled={deleteRepositoryDisabled}
+                                className={`gap-3 px-3 py-2.5 font-medium focus:bg-red-500/10 ${isDeletingAll ? 'data-disabled:opacity-100' : 'cursor-pointer'}`}
+                                onSelect={onDeleteRepository}
+                                disabled={deleteRepositoryDisabled || isRunning}
                             >
-                                <div className='flex flex-col w-full'>
-                                    <span className='text-sm text-red-300'>Delete repository</span>
-                                    <span className='text-[11px] text-zinc-500'>
-                                        Permanently remove this server&apos;s complete backup history
+                                {isDeletingAll ? (
+                                    <Spinner size='small' />
+                                ) : (
+                                    <TrashBin aria-hidden className='size-4 shrink-0 text-red-300' />
+                                )}
+                                <div className='flex flex-col gap-0.5'>
+                                    <span className='text-red-300'>
+                                        {isDeletingAll ? 'Deleting all backups…' : 'Delete all backups'}
                                     </span>
+                                    <span className='text-xs font-normal text-zinc-400'>This can’t be undone.</span>
                                 </div>
                             </DropdownMenuItem>
                         </>
