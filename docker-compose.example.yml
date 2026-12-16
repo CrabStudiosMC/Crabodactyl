@@ -47,7 +47,8 @@ services:
         image: redis:8.12.2-alpine
         restart: always
     panel:
-        image: ghcr.io/pyrodactyl-oss/pyrodactyl:latest
+        # This fork publishes main as canary. Pin a canary-<commit> tag for reproducible deployments.
+        image: ghcr.io/crabstudiosmc/pyrodactyl:canary
         restart: always
         ports:
             - '80:80'

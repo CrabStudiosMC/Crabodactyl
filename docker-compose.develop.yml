@@ -50,7 +50,7 @@ services:
         image: redis:8.12.2-alpine
         restart: always
     panel:
-        image: ghcr.io/crabcraftmc/pyrodactyl:canary
+        image: ghcr.io/crabstudiosmc/pyrodactyl:canary
         restart: always
         ports:
             - '3000:80'

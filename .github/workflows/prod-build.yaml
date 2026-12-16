@@ -6,6 +6,7 @@ on:
     types: [published]
 
 permissions:
+  contents: read
   packages: write
 
 jobs:
@@ -22,7 +23,7 @@ jobs:
         uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
-          username: ${{ github.repository_owner }}
+          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
@@ -35,7 +36,7 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: |
-            ghcr.io/crabcraftmc/pyrodactyl:${{ github.ref_name }}
-            ghcr.io/crabcraftmc/pyrodactyl:latest
+            ghcr.io/crabstudiosmc/pyrodactyl:${{ github.ref_name }}
+            ghcr.io/crabstudiosmc/pyrodactyl:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

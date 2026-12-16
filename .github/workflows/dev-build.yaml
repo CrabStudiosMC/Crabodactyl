@@ -27,7 +27,7 @@ jobs:
         uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
-          username: ${{ github.repository_owner }}
+          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
@@ -39,8 +39,8 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/crabcraftmc/pyrodactyl:canary
-            ghcr.io/crabcraftmc/pyrodactyl:canary-${{ github.sha }}
+            ghcr.io/crabstudiosmc/pyrodactyl:canary
+            ghcr.io/crabstudiosmc/pyrodactyl:canary-${{ github.sha }}
           platforms: linux/amd64
           cache-from: type=gha
           cache-to: type=gha,mode=max
