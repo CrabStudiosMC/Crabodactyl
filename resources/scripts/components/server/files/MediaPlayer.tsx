@@ -103,7 +103,7 @@ const IconButton = ({ label, onClick, children }: IconButtonProps) => (
         aria-label={label}
         title={label}
         onClick={onClick}
-        className='flex h-8 w-8 flex-none items-center justify-center rounded-md border border-transparent text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 cursor-pointer'
+        className='flex h-8 w-8 flex-none items-center justify-center rounded-md border border-transparent text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-white cursor-pointer'
     >
         {children}
     </button>
@@ -412,7 +412,7 @@ const MediaPlayer = ({ src, type }: Props) => {
                     type='button'
                     onClick={cycleRate}
                     title='Playback speed'
-                    className='flex h-8 min-w-8 flex-none items-center justify-center rounded-md border border-transparent px-2 text-xs font-medium text-zinc-300 tabular-nums transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 cursor-pointer'
+                    className='flex h-8 min-w-8 flex-none items-center justify-center rounded-md border border-transparent px-2 text-xs font-medium text-zinc-300 tabular-nums transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-white cursor-pointer'
                 >
                     {rate}x
                 </button>

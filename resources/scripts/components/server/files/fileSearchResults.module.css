@@ -188,13 +188,6 @@
     color: #f4f4f5;
 }
 
-.link:focus-visible,
-.reveal:focus-visible,
-.clear:focus-visible {
-    outline: 2px solid #a1a1aa;
-    outline-offset: -2px;
-}
-
 .notice,
 .skipped,
 .error {

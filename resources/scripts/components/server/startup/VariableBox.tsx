@@ -131,7 +131,10 @@ const VariableBox = ({ variable, onSaveStateChange }: Props) => {
                     />
                 </div>
             ) : selectValues.length > 0 && (variable.serverValue ?? variable.defaultValue) ? (
-                <div className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden'>
+                <div
+                    data-focus-field
+                    className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden'
+                >
                     <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
                         {`{{${variable.envVariable}}}`}
                     </span>
@@ -183,7 +186,10 @@ const VariableBox = ({ variable, onSaveStateChange }: Props) => {
                     </DropdownMenu>
                 </div>
             ) : (
-                <div className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden focus-within:border-brand transition-colors'>
+                <div
+                    data-focus-field
+                    className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden transition-colors'
+                >
                     <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
                         {`{{${variable.envVariable}}}`}
                     </span>

@@ -74,7 +74,7 @@ const SearchPanel = ({ search, onSearch, onReset, open, onClose }: AdvancedFileS
         >
             <form onSubmit={submit} className={styles.form}>
                 <div className={styles.queryRow}>
-                    <div className={styles.queryField}>
+                    <div data-focus-field className={styles.queryField}>
                         <Magnifier width={20} height={20} aria-hidden='true' />
                         <label htmlFor='advanced-file-query' className='sr-only'>
                             Search for

@@ -145,7 +145,7 @@ function ResetPasswordContainer() {
                     <div className='w-full py-2 text-center'>
                         <Link
                             to='/auth/login'
-                            className='block w-full rounded-full border border-white/20 px-4 py-2.5 text-center text-xs font-medium tracking-wide text-white uppercase no-underline transition-colors duration-200 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/30'
+                            className='block w-full rounded-full border border-white/20 px-4 py-2.5 text-center text-xs font-medium tracking-wide text-white uppercase no-underline transition-colors duration-200 hover:bg-white/10 hover:text-white'
                         >
                             Return to Login
                         </Link>

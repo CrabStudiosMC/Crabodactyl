@@ -101,7 +101,7 @@ const ForgotPasswordContainer = () => {
                     <div className='w-full py-2 text-center'>
                         <Link
                             to='/auth/login'
-                            className='block w-full text-center py-2.5 px-4 text-xs font-medium tracking-wide uppercase text-white hover:text-white/80 transition-colors duration-200 border border-white/20 rounded-full hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/30'
+                            className='block w-full text-center py-2.5 px-4 text-xs font-medium tracking-wide uppercase text-white hover:text-white/80 transition-colors duration-200 border border-white/20 rounded-full hover:bg-white/10'
                         >
                             Return to Login
                         </Link>

@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import styled, { css } from 'styled-components';
 
 export interface Props {
@@ -31,12 +32,6 @@ const checkboxStyle = css<Props>`
         border-color: rgba(255, 255, 255, 0.3);
     }
 
-    &:focus {
-        outline: none;
-        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
-        border-color: #3b82f6;
-    }
-
     &:disabled {
         opacity: 0.5;
         cursor: not-allowed;
@@ -65,7 +60,6 @@ const inputStyle = css<Props>`
     padding-top: 0.5rem;
     padding-bottom: 0.5rem;
     border-radius: 0.5rem;
-    outline: none;
     background-color: rgba(255, 255, 255, 0.09); /* Converted the hex color with alpha to rgba */
     font-size: 0.875rem; /* 14px */
 `;

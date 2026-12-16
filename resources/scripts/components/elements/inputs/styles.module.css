@@ -1,12 +1,8 @@
+/* Modified by Crabodactyl. */
 @import '../../../assets/tailwind.css';
 
 .checkbox_input {
     @apply h-4 w-4 rounded-sm border-zinc-500 bg-zinc-600 text-zinc-500;
-
-    &:focus,
-    &:active {
-        @apply ring-2 ring-zinc-500 ring-offset-2 ring-offset-zinc-700;
-    }
 
     &.indeterminate:checked {
         @apply border border-zinc-500 text-zinc-500/50;

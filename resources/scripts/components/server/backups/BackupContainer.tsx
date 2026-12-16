@@ -697,7 +697,7 @@ const BackupContainer = () => {
                                 autoComplete='off'
                                 spellCheck={false}
                                 autoFocus
-                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-red-400 font-mono'
+                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 [--control-focus:var(--color-red-400)] font-mono'
                                 value={deleteAllConfirm}
                                 onChange={(event) => setDeleteAllConfirm(event.target.value)}
                                 disabled={isDeletingAll}
@@ -712,7 +712,7 @@ const BackupContainer = () => {
                                 id='delete-all-password'
                                 type='password'
                                 autoComplete='current-password'
-                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-red-400'
+                                className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 [--control-focus:var(--color-red-400)]'
                                 value={deleteAllPassword}
                                 onChange={(event) => setDeleteAllPassword(event.target.value)}
                                 disabled={isDeletingAll}
@@ -730,7 +730,7 @@ const BackupContainer = () => {
                                     inputMode='numeric'
                                     autoComplete='one-time-code'
                                     maxLength={6}
-                                    className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-red-400 font-mono'
+                                    className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 [--control-focus:var(--color-red-400)] font-mono'
                                     value={deleteAllTotpCode}
                                     onChange={(event) =>
                                         setDeleteAllTotpCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))

@@ -500,6 +500,7 @@ const Console = () => {
                     {/* Expands in place into the search field instead of opening an
                         overlay — the icon button is the left edge of the control. */}
                     <div
+                        data-focus-field
                         className={clsx(
                             'inline-flex items-center rounded-lg border transition-colors',
                             searchOpen
@@ -616,7 +617,7 @@ const Console = () => {
                                 terminal.scrollToBottom();
                                 terminal.focus();
                             }}
-                            className='absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#ffffff20] bg-[#181818] px-3 py-1.5 font-sans text-xs font-medium text-zinc-200 shadow-lg transition-colors hover:bg-[#242424] hover:text-orange-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 cursor-pointer'
+                            className='absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#ffffff20] bg-[#181818] px-3 py-1.5 font-sans text-xs font-medium text-zinc-200 shadow-lg transition-colors hover:bg-[#242424] hover:text-orange-400 cursor-pointer'
                         >
                             <ChevronDown className='h-3.5 w-3.5' aria-hidden />
                             Jump to bottom
@@ -624,7 +625,10 @@ const Console = () => {
                     )}
                 </div>
                 {canSendCommands && (
-                    <div className='relative border-t-[1px] border-[#ffffff11] bg-[#0f0f0f] transition-colors duration-150 focus-within:bg-[#1a1a1a]'>
+                    <div
+                        data-focus-field
+                        className='relative rounded-b-xl border-t-[1px] border-[#ffffff11] bg-[#0f0f0f] transition-colors duration-150 focus-within:bg-[#1a1a1a]'
+                    >
                         {commandCompletion && (
                             <div className='pointer-events-none absolute inset-0 z-20 flex items-center overflow-hidden whitespace-pre px-3 py-1.5 font-mono text-xs sm:px-4 sm:py-2 sm:text-sm'>
                                 <span aria-hidden className='invisible'>

@@ -1026,7 +1026,10 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                                         />
                                                     </div>
                                                 ) : isSelectable ? (
-                                                    <div className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden'>
+                                                    <div
+                                                        data-focus-field
+                                                        className='flex items-stretch border border-[#ffffff14] rounded-lg overflow-hidden'
+                                                    >
                                                         <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>
                                                             {`{{${variable.env_variable}}}`}
                                                         </span>
@@ -1072,10 +1075,11 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                                     </div>
                                                 ) : (
                                                     <div
+                                                        data-focus-field
                                                         className={`flex items-stretch overflow-hidden rounded-lg border transition-colors ${
                                                             error
-                                                                ? 'border-red-500/70 bg-red-500/[0.04] focus-within:border-red-400 focus-within:ring-1 focus-within:ring-red-500/30'
-                                                                : 'border-[#ffffff14] focus-within:border-brand'
+                                                                ? 'border-red-500/70 bg-red-500/[0.04] [--control-focus:var(--color-red-400)]'
+                                                                : 'border-[#ffffff14]'
                                                         }`}
                                                     >
                                                         <span className='flex items-center px-3 font-mono text-xs text-zinc-500 bg-[#ffffff06] border-r border-[#ffffff10] whitespace-nowrap'>

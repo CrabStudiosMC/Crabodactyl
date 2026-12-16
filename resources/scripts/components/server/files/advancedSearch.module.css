@@ -46,11 +46,6 @@
     color: #fafafa;
 }
 
-.toggle:focus-visible {
-    outline: 2px solid #a1a1aa !important;
-    outline-offset: -1px;
-}
-
 .panel {
     display: flex;
     flex-direction: column;
@@ -83,10 +78,6 @@
     color: #929299;
 }
 
-.queryField:focus-within {
-    border-color: #a1a1aa;
-}
-
 .queryField > svg {
     flex: none;
 }
@@ -103,20 +94,12 @@
     font-size: 15px;
 }
 
-.queryField input:focus-visible {
-    outline: none !important;
-}
-
-.folderQuery:focus-visible {
-    outline: none !important;
-    box-shadow: 0 0 0 1px #a1a1aa;
-}
-
 .queryField input::placeholder {
     color: #85858e;
 }
 
 .searchButton {
+    --control-focus: white;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -268,12 +251,6 @@
 .scopePath span {
     margin-left: 4px;
     color: #929299;
-}
-
-.panel button:focus-visible,
-.panel a:focus-visible {
-    outline: 2px solid #a1a1aa;
-    outline-offset: 2px;
 }
 
 @media (max-width: 540px) {

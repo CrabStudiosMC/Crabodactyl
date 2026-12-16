@@ -30,9 +30,29 @@ export default createGlobalStyle`
         outline: none;
     }
 
-    :is(textarea, select, input, button, a, [role='button'], [tabindex]):focus-visible {
-        outline: 2px solid var(--color-brand) !important;
-        outline-offset: 3px;
+    /* Keep keyboard focus inside the control, including in clipped menus and toolbars. */
+    :is(button, a[href], [role='button'], input):focus-visible,
+    [tabindex='0']:not([contenteditable]):focus-visible {
+        outline: 2px solid var(--control-focus, var(--color-brand));
+        outline-offset: -2px;
+    }
+
+    :is(.bg-brand, [role='checkbox'][data-state='checked'], [role='switch'][data-state='checked']):focus-visible {
+        --control-focus: white;
+    }
+
+    /* The inset edge covers a field's existing border without changing its size.
+       Only the main input or select trigger lends focus to its containing field.
+       Auxiliary buttons (e.g. next match) keep their own keyboard indicator. */
+    :is(textarea, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])):focus-visible,
+    [data-focus-field]:has(> :is(input, button[aria-haspopup='menu']):focus-visible),
+    [data-focus-field]:has(> button[aria-haspopup='menu'][aria-expanded='true']) {
+        outline: 1px solid var(--control-focus, var(--color-brand));
+        outline-offset: -1px;
+    }
+
+    [data-focus-field] > :is(input, button[aria-haspopup='menu']):focus-visible {
+        outline: none;
     }
 
     input[type=number]::-webkit-outer-spin-button,
@@ -230,6 +250,7 @@ export default createGlobalStyle`
     }
 
     .cmdk-search {
+        border-radius: 13px 13px 0 0;
         min-height: 58px;
         flex-shrink: 0;
         display: flex;

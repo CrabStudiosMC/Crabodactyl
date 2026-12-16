@@ -352,7 +352,7 @@ const CommandMenu = ({ scope }: Props) => {
 
     return (
         <Command.Dialog open={open} onOpenChange={changeOpen} label='Command menu'>
-            <div className='cmdk-search'>
+            <div data-focus-field className='cmdk-search'>
                 <Magnifier aria-hidden fill='currentColor' />
                 <Command.Input
                     value={query}

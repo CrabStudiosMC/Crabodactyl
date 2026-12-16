@@ -539,7 +539,7 @@ const FileManagerContainer = () => {
                             </div>
                             <input
                                 ref={searchInputRef}
-                                className={`${searchStyles.folderQuery} pl-9 pr-11 py-1.5 w-full rounded-md bg-[#ffffff0f] text-sm outline-none focus:bg-[#ffffff15] transition-colors`}
+                                className='pl-9 pr-11 py-1.5 w-full rounded-md bg-[#ffffff0f] text-sm outline-none focus:bg-[#ffffff15] transition-colors'
                                 type='text'
                                 aria-label='Search current folder'
                                 placeholder='Search current folder…'
