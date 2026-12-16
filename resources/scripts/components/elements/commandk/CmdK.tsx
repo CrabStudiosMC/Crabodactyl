@@ -153,10 +153,6 @@ const PanelItems = ({ close }: ItemProps) => {
                 <Key fill='currentColor' />
                 <span>SSH keys</span>
             </Command.Item>
-            <Command.Item keywords={['account', 'audit', 'history']} onSelect={() => go('/account/activity')}>
-                <FileText fill='currentColor' />
-                <span>Account activity</span>
-            </Command.Item>
             {rootAdmin && (
                 <Command.Item
                     asChild

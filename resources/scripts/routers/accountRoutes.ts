@@ -4,13 +4,12 @@ import { lazy } from 'react';
 import type { RouteDefinition } from '@/routers/routeTypes';
 
 // Account screens are not needed for the server list. Keeping every screen
-// behind a lazy boundary prevents forms, validation, QR, and activity tooling
+// behind a lazy boundary prevents forms, validation and QR tooling
 // from joining the dashboard's initial chunk.
 const AccountOverviewContainer = lazy(() => import('@/components/dashboard/AccountOverviewContainer'));
 const SignedInDevices = lazy(() => import('@/components/dashboard/SignedInDevices'));
 const AccountApiContainer = lazy(() => import('@/components/dashboard/AccountApiContainer'));
 const AccountSSHContainer = lazy(() => import('@/components/dashboard/ssh/AccountSSHContainer'));
-const ActivityLogContainer = lazy(() => import('@/components/dashboard/activity/ActivityLogContainer'));
 
 const accountRoutes: RouteDefinition[] = [
     {
@@ -37,12 +36,6 @@ const accountRoutes: RouteDefinition[] = [
         path: 'ssh',
         name: 'SSH Keys',
         component: AccountSSHContainer,
-    },
-    {
-        route: 'activity',
-        path: 'activity',
-        name: 'Activity',
-        component: ActivityLogContainer,
     },
 ];
 

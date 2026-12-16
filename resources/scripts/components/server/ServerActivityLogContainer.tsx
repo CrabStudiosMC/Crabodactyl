@@ -17,8 +17,7 @@ import Spinner from '@/components/elements/Spinner';
 import ActivityLogEntry from '@/components/elements/activity/ActivityLogEntry';
 import PaginationFooter from '@/components/elements/table/PaginationFooter';
 
-import { ActivityLogFilters } from '@/api/account/activity';
-import { useActivityLogs } from '@/api/server/activity';
+import { type ActivityLogFilters, useActivityLogs } from '@/api/server/activity';
 
 import { useFlashKey } from '@/plugins/useFlash';
 import useLocationHash from '@/plugins/useLocationHash';
