@@ -253,7 +253,7 @@ class BackupsController extends ClientApiController
         ]);
     }
 
-    public function streamDownload(Request $request, Server $server, Backup $backup): JsonResponse
+    public function downloadFiles(Request $request, Server $server, Backup $backup): JsonResponse
     {
         if (!$request->user()->can(Permission::ACTION_BACKUP_DOWNLOAD, $server)) {
             throw new AuthorizationException();
@@ -264,23 +264,36 @@ class BackupsController extends ClientApiController
         }
 
         if (!$backup->isRustic()) {
-            throw new BadRequestHttpException('Only Rustic backups can be streamed.');
+            throw new BadRequestHttpException('Only Rustic backups support file downloads.');
+        }
+
+        $browse = $request->isMethod('get');
+        if ($browse) {
+            $request->validate(['path' => 'nullable|string|max:2048']);
+            $paths = [(string) $request->input('path')];
+        } else {
+            $paths = $request->validate([
+                'paths' => 'required|array|list|min:1|max:100',
+                'paths.*' => 'required|string|max:2048',
+            ])['paths'];
         }
 
         try {
-            $url = $this->downloadLinkService->handleStream($backup, $request->user());
+            $url = $this->downloadLinkService->handleFiles($backup, $request->user(), $paths, $browse);
         } catch (\InvalidArgumentException $exception) {
             throw new BadRequestHttpException($exception->getMessage(), $exception);
         }
 
-        Activity::event('backup:download')
-            ->subject($server)
-            ->property([
-                'backup_name' => $backup->name,
-                'download_requested' => true,
-                'download_mode' => 'experimental_stream',
-            ])
-            ->log();
+        if (!$browse) {
+            Activity::event('backup:download')
+                ->subject($server)
+                ->property([
+                    'backup_name' => $backup->name,
+                    'download_requested' => true,
+                    'download_mode' => 'selection',
+                ])
+                ->log();
+        }
 
         return new JsonResponse([
             'object' => 'signed_url',

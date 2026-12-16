@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 import { Xmark } from '@gravity-ui/icons';
 import { Dialog as HDialog } from '@headlessui/react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -37,6 +38,7 @@ const Dialog = ({
     description,
     onClose,
     hideCloseIcon,
+    panelClassName,
     preventExternalClose,
     children,
 }: RenderDialogProps) => {
@@ -92,7 +94,7 @@ const Dialog = ({
                                     animate={down ? 'bounce' : 'open'}
                                     exit={'closed'}
                                     variants={variants}
-                                    className={styles.panel}
+                                    className={`${styles.panel} ${panelClassName ?? ''}`}
                                 >
                                     <div className={'flex p-6 pb-0 overflow-y-auto'}>
                                         {iconPosition === 'container' && icon}

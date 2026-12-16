@@ -3,6 +3,7 @@
 namespace Pterodactyl\Tests\Unit\Services\Backups;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Pterodactyl\Models\Node;
 use Pterodactyl\Models\User;
 use Pterodactyl\Models\Backup;
@@ -39,8 +40,8 @@ class DownloadLinkServiceTest extends TestCase
         $this->assertSame($user->uuid, $claims['user_uuid']);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('streamDownloadCompatibilityProvider')]
-    public function testStreamDownloadUrlUsesDedicatedPathScopeAndCompatibleSnapshotIdentifiers(
+    #[\PHPUnit\Framework\Attributes\DataProvider('downloadFilesCompatibilityProvider')]
+    public function testSelectiveDownloadUrlUsesDedicatedPathScopeAndCompatibleSnapshotIdentifiers(
         string $disk,
         string $snapshotId,
         string $repositoryType,
@@ -50,13 +51,14 @@ class DownloadLinkServiceTest extends TestCase
             'snapshot_id' => $snapshotId,
         ]);
 
-        $url = app(DownloadLinkService::class)->handleStream($backup, $user);
+        $paths = [Str::random() . '/' . Str::random(), Str::random()];
+        $url = app(DownloadLinkService::class)->handleFiles($backup, $user, $paths, false);
         $parts = parse_url($url);
 
         $this->assertSame('https', $parts['scheme']);
         $this->assertSame('public-node.example.test', $parts['host']);
         $this->assertSame(8443, $parts['port']);
-        $this->assertSame('/download/backup/stream', $parts['path']);
+        $this->assertSame('/download/backup/files', $parts['path']);
         $this->assertStringNotContainsString('internal-node.example.test', $url);
 
         parse_str($parts['query'], $query);
@@ -67,11 +69,13 @@ class DownloadLinkServiceTest extends TestCase
         $this->assertSame($disk, $claims['backup_disk']);
         $this->assertSame($repositoryType, $claims['repository_type']);
         $this->assertSame($snapshotId, $claims['snapshot_id']);
-        $this->assertSame(NodeJWTService::SCOPE_BACKUP_DOWNLOAD_STREAM, $claims['scope']);
+        $this->assertSame($paths, $claims['snapshot_paths']);
+        $this->assertFalse($claims['browse']);
+        $this->assertSame(NodeJWTService::SCOPE_BACKUP_FILES, $claims['scope']);
         $this->assertSame($user->uuid, $claims['user_uuid']);
     }
 
-    public static function streamDownloadCompatibilityProvider(): array
+    public static function downloadFilesCompatibilityProvider(): array
     {
         return [
             'Rustic S3 full hash' => [Backup::ADAPTER_RUSTIC_S3, str_repeat('b', 64), 's3'],
@@ -84,44 +88,44 @@ class DownloadLinkServiceTest extends TestCase
         ];
     }
 
-    public function testFailedBackupCannotBeStreamed(): void
+    public function testFailedBackupCannotBeBrowsed(): void
     {
         [$backup, $user] = $this->makeBackup(['is_successful' => false]);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Cannot download a failed backup.');
 
-        app(DownloadLinkService::class)->handleStream($backup, $user);
+        app(DownloadLinkService::class)->handleFiles($backup, $user, [''], true);
     }
 
-    public function testBackupWithoutSnapshotCannotBeStreamed(): void
+    public function testBackupWithoutSnapshotCannotBeBrowsed(): void
     {
         [$backup, $user] = $this->makeBackup(['snapshot_id' => null]);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Rustic backup cannot be downloaded: missing snapshot ID.');
 
-        app(DownloadLinkService::class)->handleStream($backup, $user);
+        app(DownloadLinkService::class)->handleFiles($backup, $user, [''], true);
     }
 
-    public function testIncompleteBackupCannotBeStreamed(): void
+    public function testIncompleteBackupCannotBeBrowsed(): void
     {
         [$backup, $user] = $this->makeBackup(['completed_at' => null]);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Cannot download backup that is still in progress.');
 
-        app(DownloadLinkService::class)->handleStream($backup, $user);
+        app(DownloadLinkService::class)->handleFiles($backup, $user, [''], true);
     }
 
-    public function testNonRusticBackupCannotBeStreamed(): void
+    public function testNonRusticBackupCannotBeBrowsed(): void
     {
         [$backup, $user] = $this->makeBackup(['disk' => 's3']);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Only Rustic backups can be streamed.');
+        $this->expectExceptionMessage('Only Rustic backups support file downloads.');
 
-        app(DownloadLinkService::class)->handleStream($backup, $user);
+        app(DownloadLinkService::class)->handleFiles($backup, $user, [''], true);
     }
 
     public function testFailedBackupCannotBeDownloaded(): void

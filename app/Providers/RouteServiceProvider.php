@@ -28,7 +28,8 @@ class RouteServiceProvider extends ServiceProvider
         // Disable trimming string values when requesting file information — it isn't helpful
         // and messes up the ability to actually open a directory that ends with a space.
         TrimStrings::skipWhen(function (Request $request) {
-            return preg_match(self::FILE_PATH_REGEX, $request->getPathInfo()) === 1;
+            return preg_match(self::FILE_PATH_REGEX, $request->getPathInfo()) === 1
+                || $request->is('api/client/servers/elytra/*/backups/*/download/files');
         });
 
         // This is needed to make use of the "resolveRouteBinding" functionality in the

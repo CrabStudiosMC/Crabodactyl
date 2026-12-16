@@ -3,5 +3,5 @@ export interface BackupDownloadEligibility {
     isRustic: boolean;
 }
 
-export const canUseExperimentalBackupStream = (backup: BackupDownloadEligibility): boolean =>
+export const canDownloadBackupFiles = (backup: BackupDownloadEligibility): boolean =>
     backup.isSuccessful === true && backup.isRustic;

@@ -112,7 +112,7 @@ Route::group([
             ->middleware('throttle:60,60');
         Route::get('/{backup}', [Elytra\BackupsController::class, 'show']);
         Route::get('/{backup}/download', [Elytra\BackupsController::class, 'download']);
-        Route::get('/{backup}/download/stream', [Elytra\BackupsController::class, 'streamDownload']);
+        Route::match(['get', 'post'], '/{backup}/download/files', [Elytra\BackupsController::class, 'downloadFiles']);
         Route::post('/{backup}/restore', [Elytra\BackupsController::class, 'restore'])
             ->middleware('server.operation.rate-limit');
         Route::post('/{backup}/rename', [Elytra\BackupsController::class, 'rename']);

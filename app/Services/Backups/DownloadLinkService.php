@@ -30,30 +30,28 @@ class DownloadLinkService
         return $this->buildSignedUrl($backup, $user, '/download/backup', NodeJWTService::SCOPE_BACKUP_DOWNLOAD);
     }
 
-    /**
-     * Returns a URL for Elytra's experimental, direct Rustic archive stream.
-     *
-     * This is deliberately separate from handle() so the established staged
-     * download path remains the default and the two daemon endpoints cannot
-     * accept each other's signed URLs.
-     */
-    public function handleStream(Backup $backup, User $user): string
+    public function handleFiles(Backup $backup, User $user, array $paths, bool $browse): string
     {
         $this->validateBackupForDownload($backup);
 
         if (!$backup->isRustic()) {
-            throw new \InvalidArgumentException('Only Rustic backups can be streamed.');
+            throw new \InvalidArgumentException('Only Rustic backups support file downloads.');
+        }
+
+        if (!$paths || (!$browse && in_array('', $paths, true))) {
+            throw new \InvalidArgumentException('Select a file or folder.');
         }
 
         return $this->buildSignedUrl(
             $backup,
             $user,
-            '/download/backup/stream',
-            NodeJWTService::SCOPE_BACKUP_DOWNLOAD_STREAM
+            '/download/backup/files',
+            NodeJWTService::SCOPE_BACKUP_FILES,
+            ['snapshot_paths' => $paths, 'browse' => $browse]
         );
     }
 
-    private function buildSignedUrl(Backup $backup, User $user, string $path, string $scope): string
+    private function buildSignedUrl(Backup $backup, User $user, string $path, string $scope, array $claims = []): string
     {
         $token = $this->jwtService
             ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
@@ -64,7 +62,7 @@ class DownloadLinkService
                 'backup_disk' => $backup->disk,
                 'repository_type' => $backup->getRepositoryType(),
                 'snapshot_id' => $backup->snapshot_id,
-            ])
+            ] + $claims)
             ->setScope($scope)
             ->handle($backup->server->node, $user->id . $backup->server->uuid);
 

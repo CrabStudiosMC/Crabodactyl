@@ -4,6 +4,7 @@ import {
     CloudArrowUpIn,
     Copy,
     CopyCheck,
+    FolderOpen,
     Pencil,
     Shield,
     TrashBin,
@@ -22,7 +23,7 @@ import SpinnerOverlay from '@/components/elements/SpinnerOverlay';
 import { Dialog } from '@/components/elements/dialog';
 
 import http, { httpErrorToHuman } from '@/api/http';
-import { getServerBackupDownloadUrl, getServerBackupStreamDownloadUrl } from '@/api/server/backups';
+import { getServerBackupDownloadUrl } from '@/api/server/backups';
 import { ServerBackup } from '@/api/server/types';
 
 import { ApplicationStore } from '@/state';
@@ -30,9 +31,10 @@ import { ServerContext } from '@/state/server';
 
 import useFlash from '@/plugins/useFlash';
 
-import { canUseExperimentalBackupStream } from '../backupDownloadOptions';
+import { canDownloadBackupFiles } from '../backupDownloadOptions';
 import { cancelTrack, trackDelete } from '../deleteToastTracker';
 import { useUnifiedBackups } from '../useUnifiedBackups';
+import BackupFilesDialog from './BackupFilesDialog';
 
 interface Props {
     backup: Pick<ServerBackup, 'uuid' | 'name' | 'isSuccessful' | 'isLocked' | 'isRustic'>;
@@ -67,26 +69,6 @@ const BackupContextMenu = ({ backup }: Props) => {
             // The established path reconstructs the snapshot into Elytra's
             // disk-backed staging area, then tar/gzips that tree to the browser.
             // A direct navigation keeps the response out of Panel/browser JS.
-            window.location.assign(url);
-        } catch (error) {
-            clearAndAddHttpError({ key: 'backups', error });
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const doStreamDownload = async () => {
-        setLoading(true);
-        clearFlashes('backups');
-
-        try {
-            const url = await getServerBackupStreamDownloadUrl(uuid, backup.uuid);
-
-            toast.info('Starting experimental backup stream...');
-
-            // A top-level navigation lets the browser consume Elytra's response
-            // as a download while Rustic builds it. Axios/fetch + Blob would
-            // buffer the entire archive in browser memory before saving it.
             window.location.assign(url);
         } catch (error) {
             clearAndAddHttpError({ key: 'backups', error });
@@ -244,6 +226,7 @@ const BackupContextMenu = ({ backup }: Props) => {
 
     return (
         <>
+            {modal === 'files' && <BackupFilesDialog server={uuid} backup={backup} onClose={() => setModal('')} />}
             <Dialog open={modal === 'rename'} onClose={() => setModal('')} title='Rename Backup'>
                 <div className='space-y-4'>
                     <div>
@@ -462,10 +445,10 @@ const BackupContextMenu = ({ backup }: Props) => {
                                 <ArrowDownToLine width={16} height={16} className='mr-2' fill='currentColor' />
                                 Download
                             </ContextMenuItem>
-                            {canUseExperimentalBackupStream(backup) && (
-                                <ContextMenuItem onClick={doStreamDownload} className='cursor-pointer'>
-                                    <ArrowDownToLine width={16} height={16} className='mr-2' fill='currentColor' />
-                                    Stream download (Experimental)
+                            {canDownloadBackupFiles(backup) && (
+                                <ContextMenuItem onClick={() => setModal('files')} className='cursor-pointer'>
+                                    <FolderOpen width={16} height={16} className='mr-2' fill='currentColor' />
+                                    Download files or folders…
                                 </ContextMenuItem>
                             )}
                         </Can>

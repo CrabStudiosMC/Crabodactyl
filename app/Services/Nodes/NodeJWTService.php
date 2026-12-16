@@ -21,7 +21,7 @@ class NodeJWTService
 
     public const SCOPE_BACKUP_DOWNLOAD = 'backup-download';
 
-    public const SCOPE_BACKUP_DOWNLOAD_STREAM = 'backup-download-stream';
+    public const SCOPE_BACKUP_FILES = 'backup-files';
 
     public const SCOPE_TRANSFER = 'transfer';
 

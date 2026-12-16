@@ -116,7 +116,7 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         );
     }
 
-    public function testSubuserWithDownloadPermissionCanRequestExperimentalStreamSignedUrl(): void
+    public function testSubuserWithDownloadPermissionCanRequestBackupFilesSignedUrl(): void
     {
         [$user, $server] = $this->generateTestAccount([Permission::ACTION_BACKUP_DOWNLOAD]);
         $backup = Backup::factory()->create([
@@ -125,27 +125,29 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
             'completed_at' => CarbonImmutable::now(),
         ]);
 
+        $paths = [bin2hex(random_bytes(8)), bin2hex(random_bytes(8))];
         $this->mock(DownloadLinkService::class)
-            ->expects('handleStream')
+            ->expects('handleFiles')
             ->once()
-            ->withArgs(fn (Backup $candidate, $actor) => $candidate->is($backup) && $actor->is($user))
-            ->andReturn('https://node.example.test/download/backup/stream?token=signed');
+            ->withArgs(fn (Backup $candidate, $actor, $selection, $browse) => $candidate->is($backup)
+                && $actor->is($user) && $selection === $paths && !$browse)
+            ->andReturn('https://node.example.test/download/backup/files?token=signed');
 
         $this->actingAs($user)
-            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->postJson($this->link($server, '/backups/' . $backup->uuid . '/download/files'), ['paths' => $paths])
             ->assertOk()
             ->assertJsonPath('object', 'signed_url')
-            ->assertJsonPath('attributes.url', 'https://node.example.test/download/backup/stream?token=signed');
+            ->assertJsonPath('attributes.url', 'https://node.example.test/download/backup/files?token=signed');
 
         Event::assertDispatched(ActivityLogged::class, function (ActivityLogged $event) use ($backup) {
             return $event->is('backup:download')
                 && $event->model->properties->get('backup_name') === $backup->name
                 && $event->model->properties->get('download_requested') === true
-                && $event->model->properties->get('download_mode') === 'experimental_stream';
+                && $event->model->properties->get('download_mode') === 'selection';
         });
     }
 
-    public function testSubuserWithoutDownloadPermissionCannotRequestExperimentalStreamSignedUrl(): void
+    public function testSubuserWithoutDownloadPermissionCannotRequestBackupFilesSignedUrl(): void
     {
         [$user, $server] = $this->generateTestAccount([Permission::ACTION_BACKUP_READ]);
         $backup = Backup::factory()->create([
@@ -154,10 +156,16 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
             'completed_at' => CarbonImmutable::now(),
         ]);
 
-        $this->mock(DownloadLinkService::class)->expects('handleStream')->never();
+        $this->mock(DownloadLinkService::class)->expects('handleFiles')->never();
 
         $this->actingAs($user)
-            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/files'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->postJson($this->link($server, '/backups/' . $backup->uuid . '/download/files'), [
+                'paths' => [bin2hex(random_bytes(8)), bin2hex(random_bytes(8))],
+            ])
             ->assertForbidden();
 
         Event::assertNotDispatched(
@@ -166,7 +174,7 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         );
     }
 
-    public function testNonRusticBackupCannotRequestExperimentalStreamSignedUrl(): void
+    public function testNonRusticBackupCannotRequestBackupFilesSignedUrl(): void
     {
         [$user, $server] = $this->generateTestAccount();
         $backup = Backup::factory()->create([
@@ -179,12 +187,12 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
             ->where('id', $backup->id)
             ->update(['disk' => 's3']);
 
-        $this->mock(DownloadLinkService::class)->expects('handleStream')->never();
+        $this->mock(DownloadLinkService::class)->expects('handleFiles')->never();
 
         $this->actingAs($user)
-            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/files'))
             ->assertBadRequest()
-            ->assertJsonPath('errors.0.detail', 'Only Rustic backups can be streamed.');
+            ->assertJsonPath('errors.0.detail', 'Only Rustic backups support file downloads.');
 
         Event::assertNotDispatched(
             ActivityLogged::class,
@@ -192,7 +200,7 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         );
     }
 
-    public function testFailedBackupCannotRequestExperimentalStreamSignedUrl(): void
+    public function testFailedBackupCannotRequestBackupFilesSignedUrl(): void
     {
         [$user, $server] = $this->generateTestAccount();
         $backup = Backup::factory()->create([
@@ -201,10 +209,10 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
             'completed_at' => CarbonImmutable::now(),
         ]);
 
-        $this->mock(DownloadLinkService::class)->expects('handleStream')->never();
+        $this->mock(DownloadLinkService::class)->expects('handleFiles')->never();
 
         $this->actingAs($user)
-            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/stream'))
+            ->getJson($this->link($server, '/backups/' . $backup->uuid . '/download/files'))
             ->assertBadRequest()
             ->assertJsonPath('errors.0.detail', 'Cannot download an incomplete backup.');
 
@@ -399,8 +407,8 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         // valid call exercises the authorization logic without a real backend.
         if ($endpoint === '/download') {
             $this->mock(DownloadLinkService::class)->expects('handle')->andReturn('https://example.com/download');
-        } elseif ($endpoint === '/download/stream') {
-            $this->mock(DownloadLinkService::class)->expects('handleStream')->andReturn('https://example.com/download/stream');
+        } elseif ($endpoint === '/download/files') {
+            $this->mock(DownloadLinkService::class)->expects('handleFiles')->andReturn('https://example.com/download/files');
         } elseif ($method === 'DELETE') {
             $this->mock(ElytraJobService::class)->expects('submitJob')->andReturn(['job_id' => 'test-job']);
         }
@@ -428,7 +436,7 @@ class BackupAuthorizationTest extends ClientApiIntegrationTestCase
         return [
             ['GET', ''],
             ['GET', '/download'],
-            ['GET', '/download/stream'],
+            ['GET', '/download/files'],
             ['DELETE', ''],
         ];
     }

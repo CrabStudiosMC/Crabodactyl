@@ -28,7 +28,7 @@ export const restoreServerBackup = async (
 export { default as createServerBackup } from './createServerBackup';
 export { default as deleteServerBackup } from './deleteServerBackup';
 export { default as getServerBackupDownloadUrl } from './getServerBackupDownloadUrl';
-export { default as getServerBackupStreamDownloadUrl } from './getServerBackupStreamDownloadUrl';
+export { downloadBackupFiles, listBackupFiles } from './backupFiles';
 export { default as renameServerBackup } from './renameServerBackup';
 export { default as retryBackup } from './retryBackup';
 export type { BackupJobStatus } from './getBackupStatus';
