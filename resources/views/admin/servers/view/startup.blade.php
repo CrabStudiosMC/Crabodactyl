@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -106,6 +107,7 @@
 @section('footer-scripts')
     @parent
     {!! Theme::js('vendor/lodash/lodash.js') !!}
+    {!! Theme::js('js/admin/server/paper.js') !!}
     <script>
     function escapeHtml(str) {
         var div = document.createElement('div');
@@ -169,6 +171,7 @@
                     </div>';
                 $('#appendVariablesTo').append(dataAppend).find('#egg_variable_' + item.env_variable).val(setValue);
             });
+            setupPaperSelectors(objectChain, $('#pDockerImage'));
         });
 
         $('#pNestId').select2({placeholder: 'Select a Nest'}).on('change', function () {

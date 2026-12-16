@@ -368,7 +368,8 @@
         // END Persist 'Service Variables'
     </script>
 
-    {!! Theme::js('js/admin/new-server.js?v=20220530') !!}
+    {!! Theme::js('js/admin/server/paper.js') !!}
+    {!! Theme::js('js/admin/new-server.js?v=20261216') !!}
 
     <script type="application/javascript">
         $(document).ready(function() {

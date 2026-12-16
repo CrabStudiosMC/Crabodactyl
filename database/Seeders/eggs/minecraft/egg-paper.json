@@ -33,7 +33,7 @@
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/ash\r\n# Paper Installation Script\r\n#\r\n# Server Files: /mnt/server\r\nPROJECT=paper\r\n\r\nif [ -n \"${DL_PATH}\" ]; then\r\n\techo -e \"Using supplied download url: ${DL_PATH}\"\r\n\tDOWNLOAD_URL=`eval echo $(echo ${DL_PATH} | sed -e 's/{{/${/g' -e 's/}}/}/g')`\r\nelse\r\n\tVER_EXISTS=`curl -s https://api.papermc.io/v2/projects/${PROJECT} | jq -r --arg VERSION $MINECRAFT_VERSION '.versions[] | contains($VERSION)' | grep -m1 true`\r\n\tLATEST_VERSION=`curl -s https://api.papermc.io/v2/projects/${PROJECT} | jq -r '.versions' | jq -r '.[-1]'`\r\n\r\n\tif [ \"${VER_EXISTS}\" == \"true\" ]; then\r\n\t\techo -e \"Version is valid. Using version ${MINECRAFT_VERSION}\"\r\n\telse\r\n\t\techo -e \"Specified version not found. Defaulting to the latest ${PROJECT} version\"\r\n\t\tMINECRAFT_VERSION=${LATEST_VERSION}\r\n\tfi\r\n\r\n\tBUILD_EXISTS=`curl -s https://api.papermc.io/v2/projects/${PROJECT}/versions/${MINECRAFT_VERSION} | jq -r --arg BUILD ${BUILD_NUMBER} '.builds[] | tostring | contains($BUILD)' | grep -m1 true`\r\n\tLATEST_BUILD=`curl -s https://api.papermc.io/v2/projects/${PROJECT}/versions/${MINECRAFT_VERSION} | jq -r '.builds' | jq -r '.[-1]'`\r\n\r\n\tif [ \"${BUILD_EXISTS}\" == \"true\" ]; then\r\n\t\techo -e \"Build is valid for version ${MINECRAFT_VERSION}. Using build ${BUILD_NUMBER}\"\r\n\telse\r\n\t\techo -e \"Using the latest ${PROJECT} build for version ${MINECRAFT_VERSION}\"\r\n\t\tBUILD_NUMBER=${LATEST_BUILD}\r\n\tfi\r\n\r\n\tJAR_NAME=${PROJECT}-${MINECRAFT_VERSION}-${BUILD_NUMBER}.jar\r\n\r\n\techo \"Version being downloaded\"\r\n\techo -e \"MC Version: ${MINECRAFT_VERSION}\"\r\n\techo -e \"Build: ${BUILD_NUMBER}\"\r\n\techo -e \"JAR Name of Build: ${JAR_NAME}\"\r\n\tDOWNLOAD_URL=https://api.papermc.io/v2/projects/${PROJECT}/versions/${MINECRAFT_VERSION}/builds/${BUILD_NUMBER}/downloads/${JAR_NAME}\r\nfi\r\n\r\ncd /mnt/server\r\n\r\necho -e \"Running curl -o ${SERVER_JARFILE} ${DOWNLOAD_URL}\"\r\n\r\nif [ -f ${SERVER_JARFILE} ]; then\r\n\tmv ${SERVER_JARFILE} ${SERVER_JARFILE}.old\r\nfi\r\n\r\ncurl -o ${SERVER_JARFILE} ${DOWNLOAD_URL}\r\n\r\nif [ ! -f server.properties ]; then\r\n    echo -e \"Downloading MC server.properties\"\r\n    curl -o server.properties https://raw.githubusercontent.com/parkervcp/eggs/master/minecraft/java/server.properties\r\nfi",
+            "script": "#!/bin/ash\nset -eu\nset -o pipefail\n\nfail() { echo \"Paper: $*\" >&2; exit 1; }\nfetch() {\n    curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 --globoff \\\n        -A 'Crabodactyl/1.0 (https://github.com/CrabCraftMC/Pyrodactyl)' \"$@\"\n}\n\ncd /mnt/server\njar=\"./${SERVER_JARFILE:-server.jar}\"\ntmp=$(mktemp -d .paper.XXXXXX)\ntrap 'rm -rf \"$tmp\"' EXIT\n\nif [ -n \"${DL_PATH:-}\" ]; then\n    echo 'Using the configured download override. Fill checksum unavailable.'\n    export PROJECT=paper\n    # Expand legacy URL placeholders without evaluating shell commands.\n    url=$(jq -nr --arg url \"$DL_PATH\" '\n        $url | gsub(\"\\\\{\\\\{(?<key>\\\\w+)\\\\}\\\\}|\\\\$\\\\{(?<braced>\\\\w+)\\\\}|\\\\$(?<bare>[A-Za-z_]\\\\w*)\";\n            env[.key // .braced // .bare] // \"\")\n    ')\n    fetch --proto '=http,https' -o \"$tmp/server.jar\" -- \"$url\"\nelse\n    api=https://fill.papermc.io/v3/projects/paper\n    version=${MINECRAFT_VERSION:-latest}\n    build=${BUILD_NUMBER:-latest}\n    channel=${PAPER_CHANNEL:-stable}\n    case \"$channel\" in\n        stable) channels='[\"STABLE\"]' ;;\n        experimental) channels='[\"ALPHA\",\"BETA\"]' ;;\n        *) fail \"Unknown channel: $channel\" ;;\n    esac\n\n    # Fill lists versions newest first. Only a floating version may skip releases.\n    versions=$(fetch \"$api/versions\" | jq -er --arg v \"$version\" '\n        .versions[].version.id | select($v == \"latest\" or . == $v)\n    ') || fail \"Cannot resolve Minecraft version $version\"\n    for mc in $versions; do\n        fetch -o \"$tmp/builds\" \"$api/versions/$mc/builds\"\n        jq -sc --argjson channels \"$channels\" '\n            if length != 1 or (.[0] | type) != \"array\" then error(\"Invalid Fill response\") end |\n            .[0][] | select(.channel as $c | $channels | index($c)) | {id, channel, jar: .downloads[\"server:default\"]}\n        ' \"$tmp/builds\" > \"$tmp/matches\"\n        [ -s \"$tmp/matches\" ] && break\n    done\n    [ -s \"$tmp/matches\" ] || fail \"No $channel builds for Minecraft $version\"\n    jq -se --arg b \"$build\" '\n        first(.[] | select($b == \"latest\" or (.id | tostring) == $b))\n    ' \"$tmp/matches\" > \"$tmp/selected\" || fail \"No $channel build $build for Minecraft $mc\"\n\n    jq -r --arg mc \"$mc\" '\"Installing Paper \\($mc) build \\(.id) (\\(.channel))\"' \"$tmp/selected\"\n    url=$(jq -er '.jar.url | strings | select(startswith(\"https://\"))' \"$tmp/selected\") || fail 'Missing HTTPS download URL'\n    hash=$(jq -er '.jar.checksums.sha256 | strings | select(test(\"^[a-f0-9]{64}$\"))' \"$tmp/selected\") || fail 'Invalid SHA-256 metadata'\n    fetch --proto '=https' -o \"$tmp/server.jar\" -- \"$url\"\n    printf '%s  %s\\n' \"$hash\" \"$tmp/server.jar\" | sha256sum -c - || fail 'SHA-256 mismatch'\nfi\n\n[ -s \"$tmp/server.jar\" ] || fail 'Empty download'\nif [ ! -e server.properties ] && [ ! -L server.properties ]; then\n    printf 'server-ip=0.0.0.0\\nserver-port=%s\\nquery.port=%s\\n' \"${SERVER_PORT:-25565}\" \"${SERVER_PORT:-25565}\" > server.properties\nfi\nif [ -f \"$jar\" ]; then\n    cp -p \"$jar\" \"$tmp/previous.jar\"\n    mv -fT \"$tmp/previous.jar\" \"$jar.old\"\nfi\nmv -fT \"$tmp/server.jar\" \"$jar\"\n",
             "container": "ghcr.io/pterodactyl/installers:alpine",
             "entrypoint": "ash"
         }
@@ -41,12 +41,32 @@
     "variables": [
         {
             "name": "Minecraft Version",
-            "description": "The version of minecraft to download. \r\n\r\nLeave at latest to always get the latest version. Invalid versions will default to latest.",
+            "description": "Use latest for the newest version in the selected channel or pin an exact version. Use Java 25 for 26.1 onwards and Java 21 for 1.20–1.21. Changes apply on install or reinstall.",
             "env_variable": "MINECRAFT_VERSION",
             "default_value": "latest",
             "user_viewable": true,
             "user_editable": true,
             "rules": "nullable|string|max:20",
+            "field_type": "text"
+        },
+        {
+            "name": "Paper Channel",
+            "description": "Stable is recommended. Experimental includes only alpha and beta builds, which may cause data loss.",
+            "env_variable": "PAPER_CHANNEL",
+            "default_value": "stable",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|in:stable,experimental",
+            "field_type": "text"
+        },
+        {
+            "name": "Build Number",
+            "description": "Use latest for the newest build in the selected channel or pin an exact build number for this version. Unavailable builds fail installation.",
+            "env_variable": "BUILD_NUMBER",
+            "default_value": "latest",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:20",
             "field_type": "text"
         },
         {
@@ -61,22 +81,12 @@
         },
         {
             "name": "Download Path",
-            "description": "A URL to use to download a server.jar rather than the ones in the install script. This is not user viewable.",
+            "description": "Optional administrator download URL. Bypasses PaperMC selection and checksum verification. Supports {{MINECRAFT_VERSION}} and {{BUILD_NUMBER}}.",
             "env_variable": "DL_PATH",
             "default_value": "",
             "user_viewable": false,
             "user_editable": false,
             "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Build Number",
-            "description": "The build number for the paper release.\r\n\r\nLeave at latest to always get the latest version. Invalid versions will default to latest.",
-            "env_variable": "BUILD_NUMBER",
-            "default_value": "latest",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "required|string|max:20",
             "field_type": "text"
         }
     ]

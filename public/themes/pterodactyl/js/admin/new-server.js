@@ -144,6 +144,7 @@ $('#pEggId').on('change', function(event) {
     // If you receive a warning on this line, it should be fine to ignore. this function is
     // defined in "resources/views/admin/servers/new.blade.php" near the bottom of the file.
     serviceVariablesUpdated($('#pEggId').val(), variableIds);
+    setupPaperSelectors(objectChain, $('#pDefaultContainer'));
 });
 
 $('#pAllocation').on('change', function() {
