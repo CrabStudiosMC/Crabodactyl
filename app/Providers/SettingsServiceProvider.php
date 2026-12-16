@@ -76,7 +76,10 @@ class SettingsServiceProvider extends ServiceProvider
     }
 
     try {
-      $values = $settings->all()->mapWithKeys(function ($setting) {
+      // Keep database-backed 2FA requirements in force even if the cache is down.
+      $isOverview = $this->app->bound('request') && $this->app->make('request')->is('admin');
+      $rows = $isOverview ? \Pterodactyl\Models\Setting::all() : $settings->all();
+      $values = $rows->mapWithKeys(function ($setting) {
         return [$setting->key => $setting->value];
       })->toArray();
     } catch (QueryException $exception) {

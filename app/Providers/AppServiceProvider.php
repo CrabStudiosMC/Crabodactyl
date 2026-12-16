@@ -28,7 +28,7 @@ class AppServiceProvider extends ServiceProvider
     // Version data is only rendered in the admin layout. Deferring the lookup
     // avoids a cache round-trip for every API and client request.
     View::composer('layouts.admin', function ($view) {
-      $version = $this->versionData();
+      $version = request()->routeIs('admin.index') ? ['version' => config('app.version')] : $this->versionData();
 
       $view->with('appVersion', $version['version'] ?? 'undefined');
       $view->with('appIsGit', $version['is_git'] ?? false);
@@ -67,9 +67,29 @@ class AppServiceProvider extends ServiceProvider
   {
     $this->app->bind(NoPrivateNetworkHttpClient::class, fn () => new NoPrivateNetworkHttpClient(HttpClient::create()));
 
+    // Bound health requests before the settings provider opens any connections.
+    $request = $this->app->bound('request') ? request() : null;
+    if ($request?->is('health', 'admin')) {
+      $database = config('database.default');
+      config([
+        "database.connections.$database.options." . \PDO::ATTR_TIMEOUT => $database === 'pgsql' ? 2 : 1,
+        'database.connections.pgsql.server_options.statement_timeout' => 2000,
+      ]);
+      ini_set('mysqlnd.net_read_timeout', '1');
+      foreach (['default', 'sessions'] as $connection) {
+        config([
+          "database.redis.$connection.timeout" => 1,
+          "database.redis.$connection.read_timeout" => 1,
+          "database.redis.$connection.read_write_timeout" => 1,
+          "database.redis.$connection.max_retries" => 0,
+        ]);
+      }
+    }
+
     // Only load the settings service provider if the environment
     // is configured to allow it.
-    if (!config('pterodactyl.load_environment_only', false) && $this->app->environment() !== 'testing') {
+    if (!config('pterodactyl.load_environment_only', false) && $this->app->environment() !== 'testing'
+      && !$request?->is('health')) {
       $this->app->register(SettingsServiceProvider::class);
     }
 

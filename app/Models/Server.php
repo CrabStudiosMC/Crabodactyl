@@ -3,9 +3,11 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Query\JoinClause;
 use Znck\Eloquent\Traits\BelongsToThrough;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +47,7 @@ use Pterodactyl\Exceptions\Http\Server\ServerStateConflictException;
  * @property int|null $database_limit
  * @property int|null $backup_limit
  * @property int|null $backup_storage_limit
+ * @property CarbonImmutable|null $backup_integrity_checked_at
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
  * @property \Illuminate\Support\Carbon|null $installed_at
@@ -206,12 +209,20 @@ class Server extends Model
         'allocation_limit' => 'integer',
         'backup_limit' => 'integer',
         'backup_storage_limit' => 'integer',
-        'backup_integrity_checked_at' => 'datetime',
         self::CREATED_AT => 'datetime',
         self::UPDATED_AT => 'datetime',
         'deleted_at' => 'datetime',
         'installed_at' => 'datetime',
     ];
+
+    // Integrity callbacks store UTC timestamps even when the panel uses local time.
+    protected function backupIntegrityCheckedAt(): Attribute
+    {
+        return Attribute::make(
+            get: static fn ($value) => $value === null ? null : CarbonImmutable::parse($value, 'UTC')->setTimezone(config('app.timezone')),
+            set: fn ($value) => $value === null ? null : $this->fromDateTime(CarbonImmutable::parse($value, 'UTC')->utc()),
+        );
+    }
 
     /**
      * Returns the format for server allocations when communicating with the Daemon.

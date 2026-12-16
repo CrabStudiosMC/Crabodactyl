@@ -6,7 +6,7 @@
 @endsection
 
 @section('content-header')
-  <h1>Administrative Overview<small>A quick glance at your system.</small></h1>
+  <h1>Administrative Overview<small>Checked {{ now()->format('d M Y, H:i:s T') }}</small></h1>
   <ol class="breadcrumb">
     <li><a href="{{ route('admin.index') }}">Admin</a></li>
     <li class="active">Index</li>
@@ -68,6 +68,8 @@
 
     </div>
   </div>
+  @include('admin.health')
+
   <div class="row">
     <div class="col-xs-6 col-sm-3 text-center">
     <a href="https://discord.gg/UhuYKKK2uM"><button class="btn btn-warning" style="width:100%;"><i
@@ -83,7 +85,7 @@
         class="fa fa-fw fa-support"></i> Github</button></a>
     </div>
     <div class="col-xs-6 col-sm-3 text-center">
-    <a href="{{ $version->getDonations() }}"><button class="btn btn-success" style="width:100%;"><i
+    <a href="{{ $donations }}"><button class="btn btn-success" style="width:100%;"><i
         class="fa fa-fw fa-money"></i> Support the Project</button></a>
     </div>
   </div>

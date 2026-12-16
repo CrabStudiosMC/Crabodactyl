@@ -34,6 +34,8 @@ class BackupIntegrityStatusService
             throw new \InvalidArgumentException('Invalid backup integrity mode.');
         }
 
+        // Existing results are stored as UTC. Query bindings omit the offset.
+        $checkedAt = $checkedAt->utc();
         $query = Server::query()
             ->whereKey($server->id)
             ->where(function ($query) use ($checkedAt): void {
@@ -68,7 +70,7 @@ class BackupIntegrityStatusService
         $recorded = $query->update([
             'backup_integrity_status' => $status,
             'backup_integrity_mode' => $mode,
-            'backup_integrity_checked_at' => $checkedAt->utc(),
+            'backup_integrity_checked_at' => $checkedAt,
             'backup_integrity_error' => $status === 'error' ? $error : null,
         ]) === 1;
 

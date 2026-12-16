@@ -7,6 +7,32 @@ use Pterodactyl\Tests\Integration\IntegrationTestCase;
 
 class BackupIntegrityStatusControllerTest extends IntegrationTestCase
 {
+    public function testNewerFailureReplacesAnExistingUtcResultInAWesternTimeZone(): void
+    {
+        config(['app.timezone' => 'America/New_York']);
+        [, $server] = $this->generateTestAccount();
+        $previous = CarbonImmutable::now('UTC')->subDays(random_int(2, 30))->startOfSecond();
+        $server->newQuery()->whereKey($server->id)->update([
+            'backup_integrity_status' => 'ok',
+            'backup_integrity_mode' => 'index',
+            'backup_integrity_checked_at' => $previous->toDateTimeString(),
+        ]);
+
+        $failure = $previous->addHour()->setTimezone(config('app.timezone'));
+        $this->asNode($server)
+            ->postJson("/api/remote/servers/{$server->uuid}/backup-integrity", [
+                'status' => 'error',
+                'mode' => 'index',
+                'checked_at' => $failure->toIso8601String(),
+                'error' => (string) \Illuminate\Support\Str::uuid(),
+            ])->assertNoContent();
+
+        $server->refresh();
+        $this->assertSame('error', $server->backup_integrity_status);
+        $this->assertSame($failure->utc()->toDateTimeString(), $server->getRawOriginal('backup_integrity_checked_at'));
+        $this->assertSame($failure->toIso8601String(), $server->backup_integrity_checked_at->toIso8601String());
+    }
+
     public function testDedicatedCallbackPreservesStrongerFailuresUntilAnEquivalentCheckPasses(): void
     {
         [, $server] = $this->generateTestAccount();

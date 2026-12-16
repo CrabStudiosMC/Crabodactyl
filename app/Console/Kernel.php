@@ -4,6 +4,8 @@
 namespace Pterodactyl\Console;
 
 use Pterodactyl\Models\ActivityLog;
+use Pterodactyl\Jobs\WorkerHeartbeat;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Console\PruneCommand;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
@@ -30,6 +32,14 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
+        $schedule->call(function () {
+            $sentAt = now()->timestamp;
+            Cache::put('health:scheduler', $sentAt, now()->addDay());
+            if (config('queue.connections.' . config('queue.default') . '.driver') !== 'sync') {
+                dispatch(new WorkerHeartbeat($sentAt));
+            }
+        })->name('Panel heartbeat')->everyMinute();
+
         // https://laravel.com/docs/10.x/upgrade#redis-cache-tags
         $schedule->command('cache:prune-stale-tags')->hourly();
         $schedule->call([ServerNotifications::class, 'retryPending'])->name('Retry notification submissions')->everyMinute();
