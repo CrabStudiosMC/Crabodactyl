@@ -39,8 +39,8 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/crabstudiosmc/pyrodactyl:canary
-            ghcr.io/crabstudiosmc/pyrodactyl:canary-${{ github.sha }}
+            ghcr.io/crabstudiosmc/crabodactyl:canary
+            ghcr.io/crabstudiosmc/crabodactyl:canary-${{ github.sha }}
           platforms: linux/amd64
           cache-from: type=gha
           cache-to: type=gha,mode=max

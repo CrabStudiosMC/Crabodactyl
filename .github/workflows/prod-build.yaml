@@ -36,7 +36,7 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: |
-            ghcr.io/crabstudiosmc/pyrodactyl:${{ github.ref_name }}
-            ghcr.io/crabstudiosmc/pyrodactyl:latest
+            ghcr.io/crabstudiosmc/crabodactyl:${{ github.ref_name }}
+            ghcr.io/crabstudiosmc/crabodactyl:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

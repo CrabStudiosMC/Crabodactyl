@@ -48,7 +48,7 @@ services:
         restart: always
     panel:
         # This fork publishes main as canary. Pin a canary-<commit> tag for reproducible deployments.
-        image: ghcr.io/crabstudiosmc/pyrodactyl:canary
+        image: ghcr.io/crabstudiosmc/crabodactyl:canary
         restart: always
         ports:
             - '80:80'
