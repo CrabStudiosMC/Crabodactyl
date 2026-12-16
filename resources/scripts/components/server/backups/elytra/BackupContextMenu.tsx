@@ -311,7 +311,7 @@ const BackupContextMenu = ({ backup }: Props) => {
                             <input
                                 id='restore-password'
                                 type='password'
-                                className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
+                                className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700'
                                 placeholder='Enter your password'
                                 value={restorePassword}
                                 onChange={(e) => setRestorePassword(e.target.value)}
@@ -327,7 +327,7 @@ const BackupContextMenu = ({ backup }: Props) => {
                                 <input
                                     id='restore-totp'
                                     type='text'
-                                    className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand'
+                                    className='w-full px-4 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700'
                                     placeholder='6-digit code'
                                     maxLength={6}
                                     value={restoreTotpCode}
@@ -402,7 +402,7 @@ const BackupContextMenu = ({ backup }: Props) => {
                             autoComplete='off'
                             spellCheck={false}
                             autoFocus
-                            className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand font-mono'
+                            className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 font-mono'
                             value={deleteConfirm}
                             onChange={(e) => setDeleteConfirm(e.target.value)}
                             disabled={loading}

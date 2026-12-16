@@ -103,7 +103,7 @@ const VersionPickerModal = ({ mod, onClose, onPick }: Props) => {
                         placeholder='Filter by version, loader, or MC version…'
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        className='flex-1 px-3 py-2 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
+                        className='flex-1 px-3 py-2 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden transition-colors'
                     />
                     <label className='inline-flex items-center gap-1.5 text-xs text-zinc-400 select-none cursor-pointer'>
                         <input

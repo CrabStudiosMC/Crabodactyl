@@ -78,7 +78,7 @@ const RenameServerBox = () => {
                         type='text'
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        className='px-3 py-2 rounded-lg bg-[#ffffff0a] border border-[#ffffff14] text-sm text-zinc-100 focus:border-brand focus:outline-none'
+                        className='px-3 py-2 rounded-lg bg-[#ffffff0a] border border-[#ffffff14] text-sm text-zinc-100 focus:outline-none'
                     />
                 </div>
                 <div className='flex flex-col gap-1.5'>
@@ -94,7 +94,7 @@ const RenameServerBox = () => {
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                         placeholder='Optional'
-                        className='px-3 py-2 rounded-lg bg-[#ffffff0a] border border-[#ffffff14] text-sm text-zinc-100 placeholder-zinc-500 focus:border-brand focus:outline-none'
+                        className='px-3 py-2 rounded-lg bg-[#ffffff0a] border border-[#ffffff14] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none'
                     />
                 </div>
             </div>

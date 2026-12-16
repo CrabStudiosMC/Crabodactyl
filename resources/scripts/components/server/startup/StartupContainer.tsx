@@ -457,7 +457,7 @@ const StartupContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                     )}
                                 </div>
                                 <textarea
-                                    className='w-full flex-1 font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors min-h-[2.75rem] disabled:opacity-60 disabled:cursor-not-allowed'
+                                    className='w-full flex-1 font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-colors min-h-[2.75rem] disabled:opacity-60 disabled:cursor-not-allowed'
                                     value={commandValue}
                                     onChange={(e) => handleCommandChange(e.target.value)}
                                     placeholder='java -Xms128M -jar {{SERVER_JARFILE}}'

@@ -118,7 +118,7 @@ const ImportScheduleModal = ({ visible, onDismissed, uuid }: Props) => {
                         rows={10}
                         spellCheck={false}
                         placeholder='{ "version": 1, "schedule": { ... }, "tasks": [ ... ] }'
-                        className='w-full px-3 py-2 rounded-lg bg-[#ffffff0a] border border-[#ffffff14] text-zinc-100 placeholder-zinc-500 font-mono text-xs focus:border-brand focus:outline-none resize-y'
+                        className='w-full px-3 py-2 rounded-lg bg-[#ffffff0a] border border-[#ffffff14] text-zinc-100 placeholder-zinc-500 font-mono text-xs focus:outline-none resize-y'
                     />
                 </div>
 

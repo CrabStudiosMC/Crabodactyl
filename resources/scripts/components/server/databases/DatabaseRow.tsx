@@ -119,7 +119,7 @@ const DatabaseRow = ({ database }: Props) => {
                             autoComplete='off'
                             spellCheck={false}
                             autoFocus
-                            className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 focus:border-brand font-mono'
+                            className='w-full px-3 py-2 rounded-lg outline-hidden bg-[#ffffff17] text-sm border border-zinc-700 font-mono'
                             value={deleteConfirm}
                             onChange={(e) => setDeleteConfirm(e.target.value)}
                             disabled={deleting}

@@ -215,7 +215,7 @@ const BrowseView = () => {
                         value={searchTerm}
                         onChange={handleSearchChange}
                         disabled={isLoading}
-                        className='w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
+                        className='w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden transition-colors'
                     />
                 </div>
 
@@ -362,7 +362,7 @@ const FilterDropdown = ({
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         autoFocus
-                        className='w-full px-2 py-1.5 rounded-md bg-[#ffffff0d] border border-[#ffffff12] text-xs text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand'
+                        className='w-full px-2 py-1.5 rounded-md bg-[#ffffff0d] border border-[#ffffff12] text-xs text-zinc-100 placeholder-zinc-500 focus:outline-hidden'
                     />
                 </div>
                 <div className='overflow-y-auto py-1'>

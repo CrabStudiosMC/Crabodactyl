@@ -218,7 +218,7 @@ const ServerActivityLogContainer = () => {
                                 placeholder='Search event, IP, user…'
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className='w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:border-brand transition-colors'
+                                className='w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#ffffff0d] border border-[#ffffff15] text-sm text-zinc-100 placeholder-zinc-500 focus:outline-hidden transition-colors'
                             />
                         </div>
                         <DropdownMenu>

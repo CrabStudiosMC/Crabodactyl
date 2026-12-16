@@ -26,43 +26,27 @@ export default createGlobalStyle`
         margin: 0;
     }
 
-    textarea, select, input, button {
+    textarea, select, input, button, a[href], [role='button'], [tabindex='0']:not([contenteditable]) {
         outline: none;
     }
 
-    /* Keep keyboard focus inside the control, including in clipped menus and toolbars. */
-    :is(button, a[href], [role='button'], input):focus-visible,
-    [tabindex='0']:not([contenteditable]):focus-visible {
-        outline: 2px solid var(--control-focus, var(--color-brand));
-        outline-offset: -2px;
-    }
+    html[data-keyboard-nav] {
+        :is(button, a[href], [role='button'], input, textarea, select):focus-visible,
+        [tabindex='0']:not([contenteditable]):focus-visible,
+        [data-focus-field]:has(> :is(input, button[aria-haspopup='menu']):focus-visible) {
+            outline: 1px solid var(--control-focus, rgb(255 255 255 / 60%));
+            outline-offset: -1px;
+        }
 
-    :is(.bg-brand, [role='checkbox'][data-state='checked'], [role='switch'][data-state='checked']):focus-visible {
-        --control-focus: white;
-    }
+        /* Composite fields use one edge. Menu items already highlight the active row. */
+        [data-focus-field] > :is(input, button[aria-haspopup='menu']):focus-visible,
+        [role^='menuitem'][data-highlighted]:focus-visible {
+            outline: none;
+        }
 
-    /* Radix moves focus on hover, when the row background already shows the selection. */
-    [role^='menuitem'][data-highlighted]:focus-visible {
-        outline: 1px solid transparent;
-        outline-offset: -1px;
-    }
-
-    [role^='menuitem'][data-highlighted]:focus-visible:not(:hover) {
-        outline-color: rgb(255 255 255 / 45%);
-    }
-
-    /* The inset edge covers a field's existing border without changing its size.
-       Only the main input or select trigger lends focus to its containing field.
-       Auxiliary buttons (e.g. next match) keep their own keyboard indicator. */
-    :is(textarea, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])):focus-visible,
-    [data-focus-field]:has(> :is(input, button[aria-haspopup='menu']):focus-visible),
-    [data-focus-field]:has(> button[aria-haspopup='menu'][aria-expanded='true']) {
-        outline: 1px solid var(--control-focus, var(--color-brand));
-        outline-offset: -1px;
-    }
-
-    [data-focus-field] > :is(input, button[aria-haspopup='menu']):focus-visible {
-        outline: none;
+        :is(.bg-brand, [role='checkbox'][data-state='checked'], [role='switch'][data-state='checked']) {
+            --control-focus: white;
+        }
     }
 
     input[type=number]::-webkit-outer-spin-button,

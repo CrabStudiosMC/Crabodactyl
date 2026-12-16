@@ -49,7 +49,7 @@ const ServerOrderItem = ({ server, listRef, reducedMotion, onDragStart, onDragEn
                 aria-label={`Reorder ${server.name}`}
                 aria-describedby='server-order-instructions'
                 title='Drag to reorder · ↑ ↓ to move'
-                className='absolute left-2 top-1/2 flex h-10 w-8 -translate-y-1/2 touch-none select-none items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-[#ffffff08] hover:text-zinc-200 focus-visible:text-zinc-200 focus-visible:outline-2 focus-visible:outline-brand cursor-grab active:cursor-grabbing'
+                className='absolute left-2 top-1/2 flex h-10 w-8 -translate-y-1/2 touch-none select-none items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-[#ffffff08] hover:text-zinc-200 focus-visible:text-zinc-200 cursor-grab active:cursor-grabbing'
                 onPointerDown={(event) => controls.start(event)}
                 onKeyDown={(event) => {
                     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;

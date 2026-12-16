@@ -33,7 +33,7 @@ interface Props {
 const selectionLimit = 100;
 const pageSize = selectionLimit;
 const iconButton =
-    'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-default disabled:opacity-40';
+    'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-default disabled:opacity-40';
 
 export default function BackupFilesDialog({ server, backup, onClose }: Props) {
     const [directory, setDirectory] = useState('');

@@ -84,7 +84,7 @@ const DashboardContainer = () => {
                                 aria-label={reordering ? 'Back to servers' : 'Reorder servers'}
                                 title={reordering ? 'Back to servers' : 'Reorder servers'}
                                 disabled={orderBusy}
-                                className='flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#ffffff12] bg-[#ffffff05] text-zinc-400 transition-colors hover:bg-[#ffffff0d] hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-wait'
+                                className='flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#ffffff12] bg-[#ffffff05] text-zinc-400 transition-colors hover:bg-[#ffffff0d] hover:text-zinc-100 disabled:opacity-50 disabled:cursor-wait'
                                 onClick={() => {
                                     if (reordering) {
                                         void mutate(

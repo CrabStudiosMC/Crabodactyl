@@ -872,7 +872,7 @@ const SoftwareContainer = ({ embedded = false, onSaveStateChange }: Props) => {
                                     onChange={(e) => setCustomStartup(e.target.value)}
                                     placeholder='Enter custom startup command...'
                                     rows={1}
-                                    className='w-full font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand transition-colors resize-y min-h-[2.75rem]'
+                                    className='w-full font-mono text-sm bg-[#181818] border border-[#ffffff14] rounded-lg px-4 py-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-colors resize-y min-h-[2.75rem]'
                                     style={{
                                         wordBreak: 'break-all',
                                         overflowWrap: 'break-word',
