@@ -13,3 +13,10 @@ database with the MariaDB 10.5 client. Start MariaDB 12.3 with a fresh volume,
 restore the dump and verify that the panel and queue worker can use the
 restored database. Keep the original volume until the restored panel and
 its data have been verified.
+
+## Development daemon setup
+
+For `docker-compose.develop.yml`, use your own Elytra configuration in
+`../Elytra/config.dev.yml`. When bootstrapping a new daemon, supply
+`ELYTRA_TOKEN_ID` and `ELYTRA_TOKEN` through your local environment.
+Keep those values out of source control.

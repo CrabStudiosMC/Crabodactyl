@@ -2,7 +2,7 @@
     "_comment": "Modified by Crabodactyl.",
     "name": "pyrodactyl-oss/pyrodactyl",
     "description": "Pyrodactyl is the Pterodactyl-based game server panel that's faster, smaller, safer, and more accessible.",
-    "license": "Apache-2.0",
+    "license": "GPL-3.0-only",
     "authors": [
         {
             "name": "Pyrodactyl-Oss",

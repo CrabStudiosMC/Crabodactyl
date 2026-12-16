@@ -9,50 +9,39 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License">
+  <img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="GPL-3.0-only">
   <img src="https://img.shields.io/badge/PHP-8.4.1%2B-777BB4.svg" alt="PHP 8.4.1 or later">
   <img src="https://img.shields.io/badge/Laravel-13-FF2D20.svg" alt="Laravel 13">
   <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19">
 </p>
 
 
-Crabodactyl is a fork of [Pyrodactyl](https://github.com/pyrodactyl-oss/pyrodactyl) — itself a performance- and UX-focused fork of [Pterodactyl](https://github.com/pterodactyl/panel) — extended with additional security hardening, a restored test suite, and quality-of-life improvements. It is powered by the **Elytra** daemon.
+Crabodactyl is a modified version of [Pyrodactyl](https://github.com/pyrodactyl-oss/pyrodactyl) — itself a performance- and UX-focused fork of [Pterodactyl](https://github.com/pterodactyl/panel) — extended with additional security hardening, a restored test suite, and quality-of-life improvements. It is powered by the **Elytra** daemon.
 
 ## Highlights
 
-### Elytra daemon & deduplicated backups
-- Runs on the **Elytra** daemon, which replaces Pterodactyl Wings (Wings support has been removed).
-- **Deduplicated, encrypted backups** powered by [rustic](https://rustic.cli.rs/), with fast incremental snapshots. Two drivers are available: `rustic_local` and `rustic_s3` (with optional hot/cold storage tiering).
-
-### Performance (inherited from Pyrodactyl)
-- Built with **Vite**, producing significantly **smaller bundles** than vanilla Pterodactyl and other forks.
-- Smarter code splitting and chunking means each page loads only the resources it needs, on demand.
-
-### Security hardening
-- Patched npm and Composer/PHP security advisories, plus ongoing dependency updates via Dependabot.
-- **Subresource Integrity (SRI) / integrity checks** for production builds (`vite-plugin-manifest-sri`).
-- Hardened request validation — bounded server resource limits and file modes, element-wise validation of mount/transfer/allocation arrays, and gated server-operations endpoints.
-- **XSS fixes** for Modrinth loader icons (rendered safely / sanitized inline).
-- Applicable bug fixes backported from Pterodactyl Panel **1.13.0** and **1.14.0**.
-- A **restored PHPUnit test suite** with a **GitHub Actions CI** workflow (`.github/workflows/tests.yaml`) that runs the suite against MariaDB on every push and pull request.
-
-### User experience
-- An **accessible, fully keyboard-navigable** interface — including context menus — designed with modern web accessibility guidelines in mind.
-- **File manager** with **Ctrl+V paste-to-upload**, refreshed **drag-and-drop** uploads, and inline image/video/audio previews.
-- **Advanced file search** across a server or the current folder and its subfolders, by name or literal text contents.
-- **Console search** — search console output with Ctrl+F and an in-console search bar.
-- **Modrinth integration** for browsing and installing mods.
-- **Schedules** with task reordering.
-
-See [`CHANGELOG.md`](./CHANGELOG.md) for upstream release notes.
-
-## File search
-
-The file manager's search box filters the open folder. Use the **Advanced search** button inside the search box (Ctrl/Cmd+Shift+F) to search file and folder names across the server, or within the current folder and its subfolders. Matches appear in the existing file list as a folder tree; clear the search to return to the open folder. Choose **File contents** to search supported UTF-8 text and configuration files; this requires both `file.read` and `file.read-content`. Content results show the first matching line per file and link to the editor.
-
-Advanced search requires the matching Elytra daemon update. It scans on the node and returns matches rather than downloading file contents through the panel. Each server permits one active scan. Searches stop after 8 seconds, 100,000 entries or 200 results; content scans also limit files to 1 MiB and total reads to 64 MiB. Symbolic links, denied/unreadable paths and unsupported files are skipped, and traversal is limited to 128 folder levels. Results show skipped entries and any limit reached; narrow the query or folder scope when a scan is incomplete. These limits bound work without maintaining an index or reading archives and binary world data.
-
-A local Linux ARM64 Docker benchmark with 4,000 world files and 500 plugin configurations (5,003 entries, 62.5 MiB of config text) averaged approximately **27 ms for name search** and **324 ms for content search** over three warm scans. Neither scan reached a limit. Production timings depend on storage and server load; these measurements establish local feasibility rather than a latency guarantee.
+- **Encrypted, deduplicated backups**
+  - Store only new or changed data across snapshots, locally or on S3.
+  - Browse a snapshot and download just the files you need, from a single config to an entire Minecraft world.
+  - Restore a full snapshot directly from the panel.
+- **Modrinth integration**
+  - Filter mods and plugins by Minecraft version and loader, then install them directly from the panel.
+  - See which installed mods and plugins have updates available.
+- **File manager with desktop shortcuts**
+  - Paste files with `Ctrl+V`, drag in whole folders and use `Shift`-click to select a range.
+  - Press `Ctrl+Shift+F` to search file names or contents across the server or within a folder.
+  - Preview the first matching line in each file before opening it in the editor.
+- **Searchable live console**
+  - Search console output with `Ctrl+F` while the server is running.
+  - Upload recent logs to [mclo.gs](https://mclo.gs) in one click and get a shareable link.
+  - Track disk reads and writes alongside CPU, memory and network usage in real time.
+- **Passkeys and signed-in devices**
+  - Sign in with a fingerprint, face recognition or a password manager.
+  - Review active sessions and sign out other devices remotely.
+- **Infrastructure health and administration**
+  - Spot unreachable nodes, check Elytra versions and see failed jobs on the admin overview.
+  - Configure event webhooks across the panel.
+  - Compare egg updates with your installed version and roll back to a previous revision.
 
 ## Tech stack
 
@@ -69,18 +58,9 @@ Crabodactyl builds on these projects.
 
 Thank you to their maintainers and contributors.
 
-## Installation
-
-> [!NOTE]
-> Windows is currently only supported for development purposes.
-
-Crabodactyl shares its core architecture with Pterodactyl and Pyrodactyl. The general installation process is similar to those projects, but **the Crabodactyl-specific pieces (the Elytra daemon and rustic backups) differ from upstream**, so do not assume upstream documentation applies verbatim.
-For fork-specific configuration details, follow this repository's documentation and migration notes closely.
-
-For production Rustic/S3 configuration, upgrades, monitoring, pruning, reset, and rollback requirements, read [Production backup operations](./docs/backups-production.md) before enabling backups.
-
-
 ## Development
+
+See [Local testing](./docs/local-testing.md) for daemon configuration and local service setup.
 
 Crabodactyl uses [Bun](https://bun.sh) for the frontend toolchain and [Composer](https://getcomposer.org) for the backend.
 
@@ -105,10 +85,12 @@ Run the backend test suite with:
 php artisan test
 ```
 
-## License
+## Licence
 
 Pterodactyl® Copyright © 2015 - 2022 Dane Everitt and contributors.
 
 Pyrodactyl™ Copyright © 2023 - Present Pyrodactyl-oss and Pyro, Inc., and contributors.
 
-Crabodactyl is released under the **Apache License 2.0**, inherited from Pyrodactyl. See [Apache 2.0](./LICENSE.md) and retain the [MIT notice for Pterodactyl](./LICENSE_MIT).
+Crabodactyl is licensed under the [GNU General Public License v3.0 only](./LICENSE.md) (`GPL-3.0-only`).
+
+See [Pyrodactyl’s Apache 2.0 licence](./LICENSE_APACHE), [Pterodactyl’s MIT licence](./LICENSE_MIT) and [NOTICE](./NOTICE) for upstream credits and the Dither Kit terms.
