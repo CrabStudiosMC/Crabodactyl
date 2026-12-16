@@ -4,6 +4,7 @@
 namespace Pterodactyl\Providers;
 
 use Pterodactyl\Models;
+use Laravel\Passkeys\Passkeys;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Pagination\Paginator;
@@ -66,6 +67,10 @@ class AppServiceProvider extends ServiceProvider
   public function register(): void
   {
     $this->app->bind(NoPrivateNetworkHttpClient::class, fn () => new NoPrivateNetworkHttpClient(HttpClient::create()));
+
+    // The panel must complete its own two-factor checkpoint before signing in.
+    Passkeys::ignoreRoutes();
+    Passkeys::useUserModel(Models\User::class);
 
     // Bound health requests before the settings provider opens any connections.
     $request = $this->app->bound('request') ? request() : null;

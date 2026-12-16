@@ -14,7 +14,8 @@ import Logo from '@/components/elements/PyroLogo';
 
 import CaptchaManager from '@/lib/captcha';
 
-import login from '@/api/auth/login';
+import login, { type LoginResponse } from '@/api/auth/login';
+import { loginWithPasskey, passkeyError, passkeyUnavailable } from '@/api/passkeys';
 
 import useFlash from '@/plugins/useFlash';
 
@@ -45,35 +46,53 @@ function LoginContainer() {
         clearFlashes();
     }, []);
 
-    const onSubmit = (values: Values, { setSubmitting }: FormikHelpers<Values>) => {
+    const [usingPasskey, setUsingPasskey] = useState(false);
+
+    const captchaFields = (): Record<string, string> | null => {
         clearFlashes();
+        if (!CaptchaManager.isEnabled()) return {};
 
-        // Get captcha response if enabled
-        let loginData: any = values;
-        if (CaptchaManager.isEnabled()) {
-            const captchaResponse = getCaptchaResponse();
-            const fieldName = CaptchaManager.getProviderInstance().getResponseFieldName();
+        const field = CaptchaManager.getProviderInstance().getResponseFieldName();
+        if (!field) return {};
 
-            if (fieldName) {
-                if (captchaResponse) {
-                    loginData = { ...values, [fieldName]: captchaResponse };
-                } else {
-                    // Captcha is enabled but no response - show error
-                    clearAndAddHttpError({ error: new Error('Please complete the captcha verification.') });
-                    setSubmitting(false);
-                    return;
-                }
-            }
+        const response = getCaptchaResponse();
+        if (response) return { [field]: response };
+
+        clearAndAddHttpError({ error: new Error('Please complete the captcha verification.') });
+        return null;
+    };
+
+    const continueLogin = (response: LoginResponse) => {
+        if (response.complete) {
+            window.location.href = safeIntendedPath(response.intended);
+            return;
+        }
+        navigate('/auth/login/checkpoint', { state: { token: response.confirmationToken } });
+    };
+
+    const onPasskey = async () => {
+        const captcha = captchaFields();
+        if (!captcha) return;
+
+        setUsingPasskey(true);
+        try {
+            continueLogin(await loginWithPasskey(captcha));
+        } catch (error) {
+            clearAndAddHttpError({ error: new Error(passkeyError(error)) });
+        } finally {
+            setUsingPasskey(false);
+        }
+    };
+
+    const onSubmit = (values: Values, { setSubmitting }: FormikHelpers<Values>) => {
+        const captcha = captchaFields();
+        if (!captcha) {
+            setSubmitting(false);
+            return;
         }
 
-        login(loginData)
-            .then((response) => {
-                if (response.complete) {
-                    window.location.href = safeIntendedPath(response.intended);
-                    return;
-                }
-                navigate('/auth/login/checkpoint', { state: { token: response.confirmationToken } });
-            })
+        login({ ...values, ...captcha })
+            .then(continueLogin)
             .catch((error: any) => {
                 setSubmitting(false);
 
@@ -104,7 +123,13 @@ function LoginContainer() {
                     <div aria-hidden className='my-8 bg-[#ffffff33] min-h-[1px]'></div>
                     <h2 className='text-xl font-extrabold mb-2'>Login</h2>
 
-                    <Field id='user' type={'text'} label={'Username or Email'} name={'user'} disabled={isSubmitting} />
+                    <Field
+                        id='user'
+                        type={'text'}
+                        label={'Username or Email'}
+                        name={'user'}
+                        disabled={isSubmitting || usingPasskey}
+                    />
 
                     <div className={`relative mt-6`}>
                         <Field
@@ -112,7 +137,7 @@ function LoginContainer() {
                             type={'password'}
                             label={'Password'}
                             name={'password'}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || usingPasskey}
                         />
                         <Link
                             to={'/auth/password'}
@@ -137,11 +162,23 @@ function LoginContainer() {
                             type={'submit'}
                             size={'xlarge'}
                             isLoading={isSubmitting}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || usingPasskey}
                         >
                             Login
                         </Button>
                     </div>
+                    {passkeyUnavailable ? (
+                        <p className='mt-4 text-sm text-zinc-400'>{passkeyUnavailable}</p>
+                    ) : (
+                        <button
+                            type='button'
+                            className='mt-3 w-full rounded-full border border-white/20 py-2.5 text-sm font-semibold hover:bg-white/10 disabled:opacity-50'
+                            onClick={onPasskey}
+                            disabled={isSubmitting || usingPasskey}
+                        >
+                            {usingPasskey ? 'Waiting for passkey…' : 'Sign in with a passkey'}
+                        </button>
+                    )}
                 </LoginFormContainer>
             )}
         </Formik>

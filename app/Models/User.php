@@ -10,6 +10,8 @@ use Illuminate\Validation\Rules\In;
 use Illuminate\Auth\Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Builder;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\PasskeyAuthenticatable;
 use Pterodactyl\Models\Traits\HasAccessTokens;
 use Illuminate\Auth\Passwords\CanResetPassword;
 use Pterodactyl\Traits\Helpers\AvailableLanguages;
@@ -84,7 +86,8 @@ use Pterodactyl\Notifications\SendPasswordReset as ResetPasswordNotification;
 class User extends Model implements
     AuthenticatableContract,
     AuthorizableContract,
-    CanResetPasswordContract
+    CanResetPasswordContract,
+    PasskeyUser
 {
     use Authenticatable;
     use Authorizable;
@@ -92,6 +95,7 @@ class User extends Model implements
     use CanResetPassword;
     use HasAccessTokens;
     use Notifiable;
+    use PasskeyAuthenticatable;
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory;
 

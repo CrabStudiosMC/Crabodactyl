@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Auth;
 
 use Carbon\CarbonImmutable;
@@ -9,8 +10,13 @@ use Pterodactyl\Models\User;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Illuminate\Contracts\View\View;
+use Laravel\Passkeys\Support\WebAuthn;
+use Laravel\Passkeys\Actions\VerifyPasskey;
+use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Laravel\Passkeys\Actions\GenerateVerificationOptions;
+use Laravel\Passkeys\Http\Requests\PasskeyVerificationRequest;
 
 class LoginController extends AbstractLoginController
 {
@@ -40,10 +46,7 @@ class LoginController extends AbstractLoginController
    */
   public function login(Request $request): JsonResponse
   {
-    if ($this->hasTooManyLoginAttempts($request)) {
-      $this->fireLockoutEvent($request);
-      $this->sendLockoutResponse($request);
-    }
+    $this->checkLoginAttempts($request);
 
     try {
       $username = $request->input('user');
@@ -64,6 +67,51 @@ class LoginController extends AbstractLoginController
       $this->sendFailedLoginResponse($request, $user);
     }
 
+    return $this->completeOrChallenge($user, $request);
+  }
+
+  public function passkeyOptions(Request $request, GenerateVerificationOptions $generate): JsonResponse
+  {
+    $options = $generate();
+    $request->session()->put([
+      'passkey.verification_options' => WebAuthn::toJson($options),
+      'passkey.verification_expires' => now()->addMinutes(2)->timestamp,
+    ]);
+
+    return response()->json(WebAuthn::toBrowserArray($options));
+  }
+
+  public function passkey(PasskeyVerificationRequest $request, VerifyPasskey $verify): JsonResponse
+  {
+    $this->checkLoginAttempts($request);
+
+    $options = $request->verificationOptions();
+    if ($request->session()->pull('passkey.verification_expires') <= now()->timestamp) {
+      throw InvalidPasskeyException::make('Passkey sign-in expired. Please try again.');
+    }
+
+    try {
+      $passkey = $verify($request->credential(), $options);
+    } catch (InvalidPasskeyException $exception) {
+      $this->incrementLoginAttempts($request);
+      $this->fireFailedLoginEvent(null);
+
+      throw $exception;
+    }
+
+    return $this->completeOrChallenge($passkey->user, $request);
+  }
+
+  private function checkLoginAttempts(Request $request): void
+  {
+    if ($this->hasTooManyLoginAttempts($request)) {
+      $this->fireLockoutEvent($request);
+      $this->sendLockoutResponse($request);
+    }
+  }
+
+  private function completeOrChallenge(User $user, Request $request): JsonResponse
+  {
     if (!$user->use_totp) {
       return $this->sendLoginResponse($user, $request);
     }

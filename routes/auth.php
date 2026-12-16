@@ -27,6 +27,8 @@ Route::middleware(['throttle:authentication'])->group(function () {
   Route::post('/login', [Auth\LoginController::class, 'login'])
     ->middleware('captcha')
     ->name('auth.post.login');
+  Route::post('/login/passkey/options', [Auth\LoginController::class, 'passkeyOptions'])->name('auth.passkey.options');
+  Route::post('/login/passkey', [Auth\LoginController::class, 'passkey'])->middleware('captcha')->block()->name('auth.passkey');
   Route::post('/login/checkpoint', Auth\LoginCheckpointController::class)->name('auth.login-checkpoint');
 
   // Forgot password route. A post to this endpoint will trigger an

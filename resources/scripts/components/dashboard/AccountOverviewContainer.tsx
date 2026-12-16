@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import MessageBox from '@/components/MessageBox';
 import ConfigureTwoFactorForm from '@/components/dashboard/forms/ConfigureTwoFactorForm';
+import PasskeysForm from '@/components/dashboard/forms/PasskeysForm';
 import UpdateEmailAddressForm from '@/components/dashboard/forms/UpdateEmailAddressForm';
 import UpdatePasswordForm from '@/components/dashboard/forms/UpdatePasswordForm';
 import Code from '@/components/elements/Code';
@@ -48,6 +49,10 @@ const AccountOverviewContainer = () => {
 
                 <SettingsCard title='Multi-factor authentication'>
                     <ConfigureTwoFactorForm />
+                </SettingsCard>
+
+                <SettingsCard title='Passkeys'>
+                    <PasskeysForm />
                 </SettingsCard>
 
                 <SettingsCard title='Panel version'>
