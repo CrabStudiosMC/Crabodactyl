@@ -1,6 +1,6 @@
 import { ArrowRightFromSquare, ShieldCheck } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
-import { NavLink } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import UserAvatar from '@/components/elements/UserAvatar';
 
@@ -35,13 +35,12 @@ const SidebarUserSection = ({ serverInternalId, onProfileClick }: SidebarUserSec
                 </a>
             )}
             <div className='pyro-sidebar-user flex items-center gap-3 py-2 pr-1 pl-3'>
-                <NavLink
+                <Link
                     to='/account'
-                    end
                     onClick={onProfileClick}
                     aria-label='Profile'
                     title='Profile'
-                    className='flex min-w-0 flex-1 items-center gap-3 text-zinc-100 transition-colors hover:text-brand aria-[current=page]:text-brand'
+                    className='flex min-w-0 flex-1 items-center gap-3 text-zinc-100 transition-colors hover:text-brand'
                 >
                     <UserAvatar username={username} size={40} className='shrink-0 rounded-lg' />
                     <span className='pyro-sidebar-collapse-hide flex min-w-0 flex-1 flex-col'>
@@ -50,7 +49,7 @@ const SidebarUserSection = ({ serverInternalId, onProfileClick }: SidebarUserSec
                             {rootAdmin ? 'Administrator' : 'User'}
                         </span>
                     </span>
-                </NavLink>
+                </Link>
                 <button
                     type='button'
                     aria-label='Sign out'

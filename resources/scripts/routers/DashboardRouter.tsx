@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { ChevronLeft, ChevronRight, House, Key, Lock } from '@gravity-ui/icons';
+import { ChevronLeft, ChevronRight, Gear, House, Key, Lock } from '@gravity-ui/icons';
 import { motion } from 'motion/react';
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
@@ -51,12 +51,14 @@ const DashboardRouter = () => {
     const NavigationHome = useRef(null);
     const NavigationApi = useRef(null);
     const NavigationSSH = useRef(null);
+    const NavigationSettings = useRef<HTMLAnchorElement>(null);
 
     const calculateTop = (pathname: string) => {
         // Get currents of navigation refs.
         const ButtonHome = NavigationHome.current;
         const ButtonApi = NavigationApi.current;
         const ButtonSSH = NavigationSSH.current;
+        const ButtonSettings = NavigationSettings.current;
 
         // Perfectly center the page highlighter with simple math.
         // Height of navigation links (36) minus highlight height (28) equals 8. 8 divided by 2 is 4.
@@ -65,6 +67,8 @@ const DashboardRouter = () => {
         if (pathname.endsWith(`/`) && ButtonHome != null) return (ButtonHome as any).offsetTop + HighlightOffset;
         if (pathname.endsWith('/api') && ButtonApi != null) return (ButtonApi as any).offsetTop + HighlightOffset;
         if (pathname.endsWith('/ssh') && ButtonSSH != null) return (ButtonSSH as any).offsetTop + HighlightOffset;
+        if ((pathname === '/account' || pathname === '/account/devices') && ButtonSettings)
+            return ButtonSettings.offsetTop + HighlightOffset;
         return '0';
     };
 
@@ -173,6 +177,17 @@ const DashboardRouter = () => {
                         >
                             <Key width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>SSH Keys</p>
+                        </NavLink>
+                        <NavLink
+                            to='/account'
+                            end
+                            aria-label='Account Settings'
+                            title='Account Settings'
+                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
+                            ref={NavigationSettings}
+                        >
+                            <Gear width={22} height={22} fill='currentColor' />
+                            <p className='pyro-sidebar-collapse-hide'>Account Settings</p>
                         </NavLink>
                     </ul>
                     <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>

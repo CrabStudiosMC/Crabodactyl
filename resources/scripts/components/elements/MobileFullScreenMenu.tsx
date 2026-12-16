@@ -1,5 +1,5 @@
 // Modified by Crabodactyl.
-import { House, Key, Lock, Xmark } from '@gravity-ui/icons';
+import { Gear, House, Key, Lock, Xmark } from '@gravity-ui/icons';
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
 import React, { Fragment, useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
@@ -128,6 +128,9 @@ export const DashboardMobileMenu = ({ isVisible, onClose }: DashboardMobileMenuP
             </NavigationItem>
             <NavigationItem to='/account/ssh' icon={Key} end onClick={onClose}>
                 SSH Keys
+            </NavigationItem>
+            <NavigationItem to='/account' icon={Gear} end onClick={onClose}>
+                Account Settings
             </NavigationItem>
         </MobileFullScreenMenu>
     );
