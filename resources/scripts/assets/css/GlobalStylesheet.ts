@@ -130,11 +130,7 @@ export default createGlobalStyle`
         100% { opacity: 1; transform: none; }
     }
 
-    @keyframes pyro-mobile-menu-in {
-        0% { opacity: 0; transform: translateY(-12px); }
-        100% { opacity: 1; transform: none; }
-    }
-
+    .pyro-sidebar-anim-toggle,
     [data-pyro-subnav-routes-wrapper] > a,
     [data-pyro-subnav-routes-wrapper] > li {
         animation: pyro-sidebar-in 220ms both cubic-bezier(0.16, 1, 0.3, 1);
@@ -143,6 +139,7 @@ export default createGlobalStyle`
     [data-pyro-subnav-routes-wrapper] > *:nth-child(2) { animation-delay: 20ms; }
     [data-pyro-subnav-routes-wrapper] > *:nth-child(3) { animation-delay: 40ms; }
     [data-pyro-subnav-routes-wrapper] > *:nth-child(4) { animation-delay: 60ms; }
+    .pyro-sidebar-anim-toggle,
     [data-pyro-subnav-routes-wrapper] > *:nth-child(5) { animation-delay: 80ms; }
     [data-pyro-subnav-routes-wrapper] > *:nth-child(6) { animation-delay: 100ms; }
     [data-pyro-subnav-routes-wrapper] > *:nth-child(7) { animation-delay: 120ms; }
@@ -156,18 +153,14 @@ export default createGlobalStyle`
         animation: pyro-sidebar-in 220ms 160ms both cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .pyro-mobile-menu-anim {
-        animation: pyro-mobile-menu-in 180ms both ease-out;
-    }
-
     @media (prefers-reduced-motion: reduce) {
         .skeleton-anim-2,
         [data-pyro-subnav-routes-wrapper] > a,
         [data-pyro-subnav-routes-wrapper] > li,
         .pyro-sidebar-anim-logo,
+        .pyro-sidebar-anim-toggle,
         .pyro-sidebar-anim-footer,
-        .pyro-mobile-menu-anim,
-        [data-cmdk-overlay],
+        [cmdk-overlay],
         [cmdk-dialog],
         [cmdk-root] {
             animation: none !important;
@@ -207,181 +200,130 @@ export default createGlobalStyle`
         to { opacity: 0; transform: translateY(-4px) scale(0.97); }
     }
 
-    /* Radix sets data-state on the Dialog elements which cmdk wraps; use it
-       for open/close transitions. The overlay div the library renders gets
-       a cmdk-overlay data-attribute that we backdrop-blur on. */
-    [data-cmdk-overlay] {
+    .pyro-mobile-nav, [cmdk-root] {
+        --control-focus: rgb(255 255 255 / 60%);
+    }
+
+    [cmdk-root] input[cmdk-input]:focus-visible {
+        outline: none;
+    }
+
+    [cmdk-overlay] {
         position: fixed;
         inset: 0;
         z-index: 9998;
-        background: rgba(0, 0, 0, 0.72);
-        animation: cmdk-overlay-in 180ms ease-out;
+        background: rgb(0 0 0 / 30%);
+        animation: cmdk-overlay-in 160ms ease-out;
 
         &[data-state='closed'] {
-            animation: cmdk-overlay-out 140ms ease-in forwards;
+            animation: cmdk-overlay-out 120ms ease-in forwards;
         }
     }
 
     [cmdk-dialog] {
         position: fixed;
-        inset: 0;
+        top: min(14dvh, 144px);
+        inset-inline: 0;
+        margin-inline: auto;
+        width: min(768px, 100% - 24px);
         z-index: 9999;
-        display: flex;
-        align-items: flex-start;
-        justify-content: center;
-        padding: 12vh 16px 16px;
-        background: transparent;
-        animation: cmdk-overlay-in 180ms ease-out;
+        outline: none;
+        transform-origin: center top;
+        animation: cmdk-content-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 
         &[data-state='closed'] {
-            animation: cmdk-overlay-out 140ms ease-in forwards;
+            animation: cmdk-content-out 120ms ease-in forwards;
         }
     }
 
     [cmdk-root] {
-        width: 100%;
-        max-width: 640px;
-        max-height: min(620px, 76vh);
-        border-radius: 14px;
-        overflow: hidden;
-        outline: none;
-        background: #111111;
-        border: 1px solid #2a2a2a;
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
         display: flex;
         flex-direction: column;
-        will-change: transform, opacity;
-        transform-origin: center top;
-        animation: cmdk-content-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
-
-        &[data-state='closed'] {
-            animation: cmdk-content-out 150ms ease-in forwards;
-        }
-    }
-
-    .cmdk-search {
-        border-radius: 13px 13px 0 0;
-        min-height: 58px;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 0 16px;
-        border-bottom: 1px solid #252525;
-
-        > svg {
-            width: 19px;
-            height: 19px;
-            flex-shrink: 0;
-            color: #a1a1aa;
-        }
-
-        > kbd {
-            flex-shrink: 0;
-        }
+        height: min(504px, 80dvh);
+        overflow: hidden;
+        border-radius: 16px;
+        border: 1px solid rgb(255 255 255 / 10%);
+        background: rgb(0 0 0 / 52%);
+        backdrop-filter: blur(28px) saturate(140%);
+        box-shadow: 0 18px 70px rgb(0 0 0 / 55%);
+        font-family: Inter, system-ui, sans-serif;
+        font-size: 14px;
+        font-weight: 400;
+        color: rgb(255 255 255 / 72%);
     }
 
     [cmdk-input] {
         width: 100%;
-        font-size: 15px;
-        font-weight: 500;
-        padding: 0;
+        height: 50px;
+        flex-shrink: 0;
+        padding: 0 16px;
+        font-size: 16px;
         background: transparent;
         border: 0;
+        border-bottom: 1px solid rgb(255 255 255 / 8%);
         color: #fafafa;
-        outline: none;
-        caret-color: var(--color-brand);
 
         &::placeholder {
-            color: #71717a;
-            font-weight: 400;
+            color: rgb(255 255 255 / 46%) !important;
         }
     }
 
     [cmdk-list] {
+        flex: 1;
         min-height: 0;
-        height: min(430px, calc(var(--cmdk-list-height) + 14px));
-        max-height: min(430px, calc(76vh - 104px));
-        overflow: auto;
+        overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 7px 0;
-        scroll-padding-block-start: 8px;
-        scroll-padding-block-end: 8px;
-        transition: height 120ms ease;
+        scroll-padding-block: 4px;
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 15%) transparent;
+        padding-bottom: 4px;
     }
 
     [cmdk-group-heading] {
+        padding: 8px 15px 5px;
+        color: rgb(255 255 255 / 49%);
+        font-size: 13px;
+        line-height: 18px;
         user-select: none;
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: #71717a;
-        padding: 12px 20px 5px;
-        display: flex;
-        align-items: center;
     }
 
     [cmdk-item] {
-        content-visibility: auto;
-        cursor: pointer;
-        min-height: 42px;
-        font-size: 14px;
-        font-weight: 500;
         display: flex;
         align-items: center;
-        gap: 11px;
-        padding: 0 12px;
-        border-radius: 7px;
-        margin: 2px 8px;
+        gap: 8px;
+        min-height: 35px;
+        padding: 0 10px;
+        margin-inline: 4px;
+        border-radius: 10px;
+        cursor: pointer;
         user-select: none;
-        color: #d4d4d8;
-        transition: background 120ms ease, color 120ms ease;
-        position: relative;
 
         &[data-selected='true'] {
-            background: #242424;
-            color: #ffffff;
-
-            svg {
-                color: #ffffff;
-            }
+            background: rgb(255 255 255 / 7%);
+            color: #f5f5f5;
         }
 
         &[data-disabled='true'] {
-            color: #52525b;
+            color: rgb(255 255 255 / 35%);
             cursor: not-allowed;
-
-            svg {
-                color: #52525b;
-            }
-        }
-
-        &:active {
-            background: rgba(255, 255, 255, 0.08);
         }
 
         svg {
-            width: 17px;
-            height: 17px;
+            width: 15px;
+            height: 15px;
             flex-shrink: 0;
-            color: #a1a1aa;
-            transition: color 120ms ease;
         }
 
         .cmdk-item-trailing {
-            width: 14px;
-            height: 14px;
             margin-left: auto;
-            color: #71717a;
+            opacity: 0.65;
         }
 
         .cmdk-server-copy {
             min-width: 0;
             display: flex;
-            flex: 1;
-            flex-direction: column;
-            gap: 1px;
+            align-items: baseline;
+            gap: 8px;
 
             > span,
             > small {
@@ -391,64 +333,50 @@ export default createGlobalStyle`
             }
 
             > small {
-                color: #71717a;
-                font-size: 11px;
-                font-weight: 400;
+                flex: 1 2 auto;
+                color: rgb(255 255 255 / 42%);
+                font-size: 13px;
             }
         }
     }
 
-    [cmdk-separator] {
-        height: 1px;
-        margin: 7px 12px;
-        background: #252525;
-    }
-
     [cmdk-empty] {
-        font-size: 13px;
         display: flex;
         align-items: center;
         justify-content: center;
         gap: 10px;
-        height: 80px;
-        white-space: pre-wrap;
-        color: #71717a;
+        height: 90px;
+        color: #a1a1aa;
     }
 
     .cmdk-footer {
-        min-height: 38px;
         flex-shrink: 0;
         display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 16px;
-        padding: 0 14px;
-        border-top: 1px solid #252525;
-        color: #71717a;
-        font-size: 11px;
+        gap: 2px;
+        margin-inline: 4px;
+        padding-block: 4px;
+        border-top: 1px solid rgb(255 255 255 / 8%);
+        overflow-x: auto;
+        scrollbar-width: none;
 
-        > span {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
+        button {
+            cursor: pointer;
+            height: 32px;
+            padding-inline: clamp(8px, 2.5vw, 12px);
+            border-radius: 10px;
+            color: rgb(255 255 255 / 50%);
+
+            &:hover, &[aria-pressed='true'] {
+                color: #ededed;
+                background: rgb(255 255 255 / 7%);
+            }
         }
     }
 
-    [cmdk-root] kbd {
-        min-width: 24px;
-        height: 22px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0 5px;
-        border: 1px solid #343434;
-        border-radius: 5px;
-        background: #1b1b1b;
-        color: #a1a1aa;
-        font-family: inherit;
-        font-size: 10px;
-        font-weight: 600;
-        line-height: 1;
+    @media (pointer: coarse) {
+        [cmdk-item], .cmdk-footer button {
+            min-height: 44px;
+        }
     }
 
     input::placeholder {

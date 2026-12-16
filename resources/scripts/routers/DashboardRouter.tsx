@@ -1,6 +1,5 @@
 // Modified by Crabodactyl.
-import { ChevronLeft, ChevronRight, Ellipsis, Gear, House, Key, Lock } from '@gravity-ui/icons';
-import { useStoreState } from 'easy-peasy';
+import { ChevronLeft, ChevronRight, House, Key, Lock } from '@gravity-ui/icons';
 import { motion } from 'motion/react';
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
@@ -8,13 +7,6 @@ import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import accountRoutes from '@/routers/accountRoutes';
 
 import DashboardContainer from '@/components/dashboard/DashboardContainer';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/elements/DropdownMenu';
 import MainSidebar from '@/components/elements/MainSidebar';
 import MainWrapper from '@/components/elements/MainWrapper';
 import { DashboardMobileMenu } from '@/components/elements/MobileFullScreenMenu';
@@ -25,11 +17,8 @@ import Spinner from '@/components/elements/Spinner';
 import CommandMenu from '@/components/elements/commandk/CmdK';
 import SidebarUserSection from '@/components/server/SidebarUserSection';
 
-import http from '@/api/http';
-
 const DashboardRouter = () => {
     const location = useLocation();
-    const rootAdmin = useStoreState((state) => state.user.data!.rootAdmin);
 
     // Mobile menu state
     const [isMobileMenuVisible, setMobileMenuVisible] = useState(false);
@@ -58,27 +47,14 @@ const DashboardRouter = () => {
         setMobileMenuVisible(false);
     };
 
-    const onTriggerLogout = () => {
-        http.post('/auth/logout').finally(() => {
-            // @ts-expect-error this is valid
-            window.location = '/';
-        });
-    };
-
-    const onSelectAdminPanel = () => {
-        window.open(`/admin`);
-    };
-
     // Define refs for navigation buttons.
     const NavigationHome = useRef(null);
-    const NavigationSettings = useRef(null);
     const NavigationApi = useRef(null);
     const NavigationSSH = useRef(null);
 
     const calculateTop = (pathname: string) => {
         // Get currents of navigation refs.
         const ButtonHome = NavigationHome.current;
-        const ButtonSettings = NavigationSettings.current;
         const ButtonApi = NavigationApi.current;
         const ButtonSSH = NavigationSSH.current;
 
@@ -87,8 +63,6 @@ const DashboardRouter = () => {
         const HighlightOffset: number = 4;
 
         if (pathname.endsWith(`/`) && ButtonHome != null) return (ButtonHome as any).offsetTop + HighlightOffset;
-        if ((pathname.endsWith('/account') || pathname.endsWith('/account/devices')) && ButtonSettings != null)
-            return (ButtonSettings as any).offsetTop + HighlightOffset;
         if (pathname.endsWith('/api') && ButtonApi != null) return (ButtonApi as any).offsetTop + HighlightOffset;
         if (pathname.endsWith('/ssh') && ButtonSSH != null) return (ButtonSSH as any).offsetTop + HighlightOffset;
         return '0';
@@ -114,12 +88,7 @@ const DashboardRouter = () => {
     return (
         <Fragment key={'dashboard-router'}>
             {/* Mobile Top Bar */}
-            <MobileTopBar
-                onMenuToggle={toggleMobileMenu}
-                onTriggerLogout={onTriggerLogout}
-                onSelectAdminPanel={onSelectAdminPanel}
-                rootAdmin={rootAdmin}
-            />
+            <MobileTopBar onMenuToggle={toggleMobileMenu} />
 
             {/* Mobile Full Screen Menu */}
             <DashboardMobileMenu isVisible={isMobileMenuVisible} onClose={closeMobileMenu} />
@@ -136,13 +105,12 @@ const DashboardRouter = () => {
                         type='button'
                         onClick={() => setSidebarCollapsed((c) => !c)}
                         aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                        className='absolute top-1/2 -translate-y-1/2 z-10 w-4 h-9 flex items-center justify-center rounded-l-full border border-r-0 border-[rgba(255,255,255,0.08)] bg-transparent text-zinc-500 hover:text-zinc-100 cursor-pointer'
-                        style={{ right: 0 }}
+                        className='pyro-sidebar-anim-toggle absolute top-1/2 right-0 z-10 flex h-9 w-5 -translate-y-1/2 cursor-pointer items-center justify-center bg-transparent text-zinc-400 transition-colors duration-200 hover:text-brand'
                     >
                         {sidebarCollapsed ? (
-                            <ChevronRight width={12} height={12} fill='currentColor' />
+                            <ChevronRight width={16} height={16} stroke='currentColor' strokeWidth={0.5} />
                         ) : (
-                            <ChevronLeft width={12} height={12} fill='currentColor' />
+                            <ChevronLeft width={16} height={16} stroke='currentColor' strokeWidth={0.5} />
                         )}
                     </button>
                     <div
@@ -179,6 +147,8 @@ const DashboardRouter = () => {
                     >
                         <NavLink
                             to={'/'}
+                            aria-label='Servers'
+                            title='Servers'
                             end
                             className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
                             ref={NavigationHome}
@@ -204,18 +174,9 @@ const DashboardRouter = () => {
                             <Key width={22} height={22} fill='currentColor' />
                             <p className='pyro-sidebar-collapse-hide'>SSH Keys</p>
                         </NavLink>
-                        <NavLink
-                            to={'/account'}
-                            end
-                            className='flex flex-row items-center transition-colors duration-200 hover:text-brand'
-                            ref={NavigationSettings}
-                        >
-                            <Gear width={22} height={22} fill='currentColor' />
-                            <p className='pyro-sidebar-collapse-hide'>Settings</p>
-                        </NavLink>
                     </ul>
                     <div className='shrink-0 mt-4 -mx-4 pyro-sidebar-anim-footer'>
-                        <SidebarUserSection minimal />
+                        <SidebarUserSection />
                     </div>
                 </MainSidebar>
 

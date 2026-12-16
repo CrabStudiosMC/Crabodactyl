@@ -2,6 +2,7 @@
 import styled, { css } from 'styled-components';
 
 const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
+    --control-focus: rgb(255 255 255 / 60%);
     width: ${(p) => (p.$collapsed ? '76px' : '300px')};
     flex-direction: column;
     shrink: 0;
@@ -65,13 +66,13 @@ const MainSidebar = styled.nav<{ $collapsed?: boolean }>`
                   & > .pyro-subnav-routes-wrapper > a {
                       justify-content: center;
                   }
-                  & .pyro-sidebar-user-trigger {
+                  & .pyro-sidebar-admin {
                       justify-content: center;
-                      width: fit-content;
-                      margin-left: auto;
-                      margin-right: auto;
-                      padding-left: 6px;
-                      padding-right: 6px;
+                  }
+                  & .pyro-sidebar-user {
+                      flex-direction: column;
+                      gap: 4px;
+                      padding: 0;
                   }
               `
             : css`

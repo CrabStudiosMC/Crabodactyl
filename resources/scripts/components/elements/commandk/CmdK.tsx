@@ -15,7 +15,6 @@ import {
     House,
     Key,
     Lock,
-    Magnifier,
     Persons,
     Server as ServerIcon,
     Shield,
@@ -48,79 +47,68 @@ interface ItemProps {
 
 interface ServerSearchResultsProps extends ItemProps {
     query: string;
-    completedTerm: string;
-    setCompletedTerm: (term: string) => void;
+    setSearching: (pending: boolean) => void;
 }
 
-const ServerSearchResults = ({ query, close, completedTerm, setCompletedTerm }: ServerSearchResultsProps) => {
+const ServerSearchResults = ({ query, close, setSearching }: ServerSearchResultsProps) => {
     const navigate = useNavigate();
     const rootAdmin = useStoreState((state) => state.user.data!.rootAdmin);
     const [servers, setServers] = useState<Server[]>([]);
-    const [loading, setLoading] = useState(false);
     const term = query.trim();
-    const isSearching = loading || completedTerm !== term;
 
     useEffect(() => {
-        if (!term) {
-            setServers([]);
-            setLoading(false);
-            setCompletedTerm('');
-            return;
-        }
-
         let cancelled = false;
         setServers([]);
-        setLoading(true);
-        const timeout = window.setTimeout(() => {
-            getServers({ query: term, perPage: 8, view: 'summary', type: rootAdmin ? 'admin-all' : undefined })
-                .then((result) => {
-                    if (!cancelled) setServers(result.items);
+        setSearching(true);
+        const timeout = window.setTimeout(
+            () => {
+                getServers({
+                    query: term || undefined,
+                    perPage: 8,
+                    view: 'summary',
+                    type: rootAdmin ? 'admin-all' : undefined,
                 })
-                .catch(() => {
-                    if (!cancelled) setServers([]);
-                })
-                .finally(() => {
-                    if (!cancelled) {
-                        setCompletedTerm(term);
-                        setLoading(false);
-                    }
-                });
-        }, 180);
+                    .then((result) => {
+                        if (!cancelled) setServers(result.items);
+                    })
+                    .catch(() => {
+                        if (!cancelled) setServers([]);
+                    })
+                    .finally(() => {
+                        if (!cancelled) {
+                            setSearching(false);
+                        }
+                    });
+            },
+            term ? 180 : 0,
+        );
 
         return () => {
             cancelled = true;
             window.clearTimeout(timeout);
         };
-    }, [term, rootAdmin, setCompletedTerm]);
+    }, [term, rootAdmin, setSearching]);
 
-    if (!term) return null;
-    if (!isSearching && servers.length === 0) return null;
+    if (!servers.length) return null;
 
     return (
         <Command.Group heading='Servers'>
-            {isSearching ? (
-                <Command.Item disabled forceMount value={`${term} searching servers`}>
-                    <Spinner size='small' />
-                    <span>Searching servers…</span>
+            {servers.map((server) => (
+                <Command.Item
+                    key={server.uuid}
+                    value={`${server.name} ${server.id} ${server.uuid} ${server.description ?? ''}`}
+                    onSelect={() => {
+                        navigate(`/server/${server.id}`);
+                        close();
+                    }}
+                >
+                    <ServerIcon fill='currentColor' />
+                    <span className='cmdk-server-copy'>
+                        <span>{server.name}</span>
+                        <small>{server.description || server.id}</small>
+                    </span>
                 </Command.Item>
-            ) : servers.length > 0 ? (
-                servers.map((server) => (
-                    <Command.Item
-                        key={server.uuid}
-                        value={`${server.name} ${server.id} ${server.uuid} ${server.description ?? ''}`}
-                        onSelect={() => {
-                            navigate(`/server/${server.id}`);
-                            close();
-                        }}
-                    >
-                        <ServerIcon fill='currentColor' />
-                        <span className='cmdk-server-copy'>
-                            <span>{server.name}</span>
-                            <small>{server.description || server.id}</small>
-                        </span>
-                    </Command.Item>
-                ))
-            ) : null}
+            ))}
         </Command.Group>
     );
 };
@@ -185,19 +173,9 @@ const PanelItems = ({ close }: ItemProps) => {
     );
 };
 
-const ServerItems = ({ close }: ItemProps) => {
-    const id = ServerContext.useStoreState((state) => state.server.data?.id);
+const ServerActions = ({ close }: ItemProps) => {
     const status = ServerContext.useStoreState((state) => state.status.value);
     const instance = ServerContext.useStoreState((state) => state.socket.instance);
-    const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures || [], isEqual);
-    const navigate = useNavigate();
-    const hasMinecraftLoader = useMemo(() => getAvailableLoaders(eggFeatures).length > 0, [eggFeatures]);
-
-    const go = (path: string) => {
-        if (!id) return;
-        navigate(`/server/${id}${path}`);
-        close();
-    };
 
     const power = (action: 'start' | 'restart' | 'stop') => {
         if (!instance) return;
@@ -214,128 +192,147 @@ const ServerItems = ({ close }: ItemProps) => {
     };
 
     return (
-        <>
-            <Command.Group heading='Power controls'>
-                <Can action='control.start'>
-                    <Command.Item disabled={status !== 'offline'} onSelect={() => power('start')}>
-                        <CirclePlayFill fill='currentColor' />
-                        <span>Start server</span>
-                    </Command.Item>
-                </Can>
-                <Can action='control.restart'>
-                    <Command.Item disabled={!status} onSelect={() => power('restart')}>
-                        <ArrowsRotateRight fill='currentColor' />
-                        <span>Restart server</span>
-                    </Command.Item>
-                </Can>
-                <Can action='control.stop'>
-                    <Command.Item disabled={status === 'offline'} onSelect={() => power('stop')}>
-                        <CircleStopFill fill='currentColor' />
-                        <span>Stop server</span>
-                    </Command.Item>
-                </Can>
-            </Command.Group>
-
-            <Command.Separator />
-
-            <Command.Group heading='Current server'>
-                <Command.Item keywords={['console']} onSelect={() => go('')}>
-                    <House fill='currentColor' />
-                    <span>Home</span>
+        <Command.Group heading='Quick actions'>
+            <Can action='control.start'>
+                <Command.Item disabled={status !== 'offline'} onSelect={() => power('start')}>
+                    <CirclePlayFill fill='currentColor' />
+                    <span>Start server</span>
                 </Command.Item>
-                <Can action='file.*' matchAny>
-                    <Command.Item onSelect={() => go('/files')}>
-                        <FolderOpen fill='currentColor' />
-                        <span>Files</span>
+            </Can>
+            <Can action='control.restart'>
+                <Command.Item disabled={!status} onSelect={() => power('restart')}>
+                    <ArrowsRotateRight fill='currentColor' />
+                    <span>Restart server</span>
+                </Command.Item>
+            </Can>
+            <Can action='control.stop'>
+                <Command.Item disabled={status === 'offline'} onSelect={() => power('stop')}>
+                    <CircleStopFill fill='currentColor' />
+                    <span>Stop server</span>
+                </Command.Item>
+            </Can>
+        </Command.Group>
+    );
+};
+
+const ServerItems = ({ close }: ItemProps) => {
+    const id = ServerContext.useStoreState((state) => state.server.data?.id);
+    const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures || [], isEqual);
+    const navigate = useNavigate();
+    const hasMinecraftLoader = useMemo(() => getAvailableLoaders(eggFeatures).length > 0, [eggFeatures]);
+
+    const go = (path: string) => {
+        if (!id) return;
+        navigate(`/server/${id}${path}`);
+        close();
+    };
+
+    return (
+        <Command.Group heading='Current server'>
+            <Command.Item keywords={['console']} onSelect={() => go('')}>
+                <House fill='currentColor' />
+                <span>Home</span>
+            </Command.Item>
+            <Can action='file.*' matchAny>
+                <Command.Item onSelect={() => go('/files')}>
+                    <FolderOpen fill='currentColor' />
+                    <span>Files</span>
+                </Command.Item>
+            </Can>
+            <Can action='database.*' matchAny>
+                <Command.Item onSelect={() => go('/databases')}>
+                    <Database fill='currentColor' />
+                    <span>Databases</span>
+                </Command.Item>
+            </Can>
+            <Can action='backup.*' matchAny>
+                <Command.Item onSelect={() => go('/backups')}>
+                    <CloudArrowUpIn fill='currentColor' />
+                    <span>Backups</span>
+                </Command.Item>
+            </Can>
+            {hasMinecraftLoader && (
+                <Can action={['modrinth.download', 'settings.modrinth']} matchAny>
+                    <Command.Item keywords={['plugins', 'mods']} onSelect={() => go('/mods')}>
+                        <ModrinthLogo />
+                        <span>Plugins &amp; Mods</span>
                     </Command.Item>
                 </Can>
-                <Can action='database.*' matchAny>
-                    <Command.Item onSelect={() => go('/databases')}>
-                        <Database fill='currentColor' />
-                        <span>Databases</span>
-                    </Command.Item>
-                </Can>
-                <Can action='backup.*' matchAny>
-                    <Command.Item onSelect={() => go('/backups')}>
-                        <CloudArrowUpIn fill='currentColor' />
-                        <span>Backups</span>
-                    </Command.Item>
-                </Can>
-                {hasMinecraftLoader && (
-                    <Can action={['modrinth.download', 'settings.modrinth']} matchAny>
-                        <Command.Item keywords={['plugins', 'mods']} onSelect={() => go('/mods')}>
-                            <ModrinthLogo />
-                            <span>Plugins &amp; Mods</span>
-                        </Command.Item>
-                    </Can>
-                )}
-                <Can action='allocation.*' matchAny>
-                    <Command.Item keywords={['ports', 'allocations']} onSelect={() => go('/network')}>
-                        <BranchesDown fill='currentColor' />
-                        <span>Networking</span>
-                    </Command.Item>
-                </Can>
-                <Can action={['startup.read', 'startup.update', 'startup.docker-image']} matchAny>
-                    <Command.Item onSelect={() => go('/settings')}>
-                        <Terminal fill='currentColor' />
-                        <span>Startup</span>
-                    </Command.Item>
-                </Can>
-                <Can action='startup.software'>
-                    <Command.Item onSelect={() => go('/settings')}>
-                        <Box fill='currentColor' />
-                        <span>Software</span>
-                    </Command.Item>
-                </Can>
-                <Can action='schedule.*' matchAny>
-                    <Command.Item onSelect={() => go('/schedules')}>
-                        <ClockArrowRotateLeft fill='currentColor' />
-                        <span>Schedules</span>
-                    </Command.Item>
-                </Can>
-                <Can
-                    action={[
-                        'settings.*',
-                        'file.sftp',
-                        'startup.read',
-                        'startup.update',
-                        'startup.docker-image',
-                        'startup.software',
-                    ]}
-                    matchAny
-                >
-                    <Command.Item onSelect={() => go('/settings')}>
-                        <Gear fill='currentColor' />
-                        <span>Settings</span>
-                    </Command.Item>
-                </Can>
-                <Can action='user.*' matchAny>
-                    <Command.Item onSelect={() => go('/users')}>
-                        <Persons fill='currentColor' />
-                        <span>Users</span>
-                    </Command.Item>
-                </Can>
-                <Can action='activity.*' matchAny>
-                    <Command.Item keywords={['audit', 'history']} onSelect={() => go('/activity')}>
-                        <FileText fill='currentColor' />
-                        <span>Audit log</span>
-                    </Command.Item>
-                </Can>
-            </Command.Group>
-        </>
+            )}
+            <Can action='allocation.*' matchAny>
+                <Command.Item keywords={['ports', 'allocations']} onSelect={() => go('/network')}>
+                    <BranchesDown fill='currentColor' />
+                    <span>Networking</span>
+                </Command.Item>
+            </Can>
+            <Can action={['startup.read', 'startup.update', 'startup.docker-image']} matchAny>
+                <Command.Item onSelect={() => go('/settings')}>
+                    <Terminal fill='currentColor' />
+                    <span>Startup</span>
+                </Command.Item>
+            </Can>
+            <Can action='startup.software'>
+                <Command.Item onSelect={() => go('/settings')}>
+                    <Box fill='currentColor' />
+                    <span>Software</span>
+                </Command.Item>
+            </Can>
+            <Can action='schedule.*' matchAny>
+                <Command.Item onSelect={() => go('/schedules')}>
+                    <ClockArrowRotateLeft fill='currentColor' />
+                    <span>Schedules</span>
+                </Command.Item>
+            </Can>
+            <Can
+                action={[
+                    'settings.*',
+                    'file.sftp',
+                    'startup.read',
+                    'startup.update',
+                    'startup.docker-image',
+                    'startup.software',
+                ]}
+                matchAny
+            >
+                <Command.Item onSelect={() => go('/settings')}>
+                    <Gear fill='currentColor' />
+                    <span>Settings</span>
+                </Command.Item>
+            </Can>
+            <Can action='user.*' matchAny>
+                <Command.Item onSelect={() => go('/users')}>
+                    <Persons fill='currentColor' />
+                    <span>Users</span>
+                </Command.Item>
+            </Can>
+            <Can action='activity.*' matchAny>
+                <Command.Item keywords={['audit', 'history']} onSelect={() => go('/activity')}>
+                    <FileText fill='currentColor' />
+                    <span>Audit log</span>
+                </Command.Item>
+            </Can>
+        </Command.Group>
     );
 };
 
 const CommandMenu = ({ scope }: Props) => {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
-    const [completedServerSearchTerm, setCompletedServerSearchTerm] = useState('');
-    const term = query.trim();
-    const serverSearchPending = !!term && completedServerSearchTerm !== term;
+    const [filter, setFilter] = useState('All');
+    const [selected, setSelected] = useState('');
+    const [searching, setSearching] = useState(false);
+    const input = useRef<HTMLInputElement>(null);
+    const filters = scope === 'server' ? ['All', 'Actions', 'Pages', 'Servers'] : ['All', 'Pages', 'Servers'];
+    const showPages = filter === 'All' || filter === 'Pages';
+    const showServers = filter === 'Servers' || (filter === 'All' && (scope === 'dashboard' || !!query.trim()));
 
     const changeOpen = (next: boolean) => {
         setOpen(next);
-        if (!next) setQuery('');
+        if (!next) {
+            setQuery('');
+            setFilter('All');
+            setSelected('');
+        }
     };
 
     useEffect(() => {
@@ -351,52 +348,60 @@ const CommandMenu = ({ scope }: Props) => {
     }, [open]);
 
     return (
-        <Command.Dialog open={open} onOpenChange={changeOpen} label='Command menu'>
-            <div data-focus-field className='cmdk-search'>
-                <Magnifier aria-hidden fill='currentColor' />
-                <Command.Input
-                    value={query}
-                    onValueChange={setQuery}
-                    placeholder='Search pages, commands and servers…'
-                    autoFocus
-                />
-                <kbd>ESC</kbd>
-            </div>
+        <Command.Dialog
+            open={open}
+            onOpenChange={changeOpen}
+            label='Command menu'
+            value={selected}
+            onValueChange={setSelected}
+        >
+            <Command.Input
+                ref={input}
+                value={query}
+                onValueChange={setQuery}
+                placeholder='Search Crabodactyl'
+                autoFocus
+            />
 
-            <Command.List>
+            <Command.List key={filter}>
                 <Command.Empty>
-                    {serverSearchPending ? (
+                    {showServers && searching ? (
                         <>
                             <Spinner size='small' />
                             <span>Searching servers…</span>
                         </>
                     ) : (
-                        'No matching commands.'
+                        'No matching results.'
                     )}
                 </Command.Empty>
-                {scope === 'server' && <ServerItems close={() => changeOpen(false)} />}
-                {scope === 'server' && <Command.Separator />}
-                <ServerSearchResults
-                    query={query}
-                    close={() => changeOpen(false)}
-                    completedTerm={completedServerSearchTerm}
-                    setCompletedTerm={setCompletedServerSearchTerm}
-                />
-                {term && <Command.Separator />}
-                <PanelItems close={() => changeOpen(false)} />
+                {scope === 'server' && (filter === 'All' || filter === 'Actions') && (
+                    <ServerActions close={() => changeOpen(false)} />
+                )}
+                {scope === 'server' && showPages && <ServerItems close={() => changeOpen(false)} />}
+                {showServers && (
+                    <ServerSearchResults query={query} close={() => changeOpen(false)} setSearching={setSearching} />
+                )}
+                {showPages && <PanelItems close={() => changeOpen(false)} />}
             </Command.List>
 
-            <div className='cmdk-footer' aria-hidden>
-                <span>
-                    <kbd>↑</kbd>
-                    <kbd>↓</kbd> Navigate
-                </span>
-                <span>
-                    <kbd>↵</kbd> Select
-                </span>
-                <span>
-                    <kbd>ESC</kbd> Close
-                </span>
+            <div className='cmdk-footer' role='group' aria-label='Filter results'>
+                {filters.map((name) => (
+                    <button
+                        key={name}
+                        type='button'
+                        aria-pressed={filter === name}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') event.stopPropagation();
+                        }}
+                        onClick={() => {
+                            if (name !== filter) setSelected('');
+                            setFilter(name);
+                            input.current?.focus();
+                        }}
+                    >
+                        {name}
+                    </button>
+                ))}
             </div>
         </Command.Dialog>
     );

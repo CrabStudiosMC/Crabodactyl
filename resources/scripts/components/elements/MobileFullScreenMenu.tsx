@@ -1,12 +1,13 @@
 // Modified by Crabodactyl.
-import { AbbrApi, Gear, House, Key, Xmark } from '@gravity-ui/icons';
-import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import React, { Fragment, useEffect, useRef, useState } from 'react';
+import { House, Key, Lock, Xmark } from '@gravity-ui/icons';
+import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
+import React, { Fragment, useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 
 import type { FeatureLimitKey, ServerRouteDefinition } from '@/routers/routeTypes';
 
 import Can from '@/components/elements/Can';
+import Logo from '@/components/elements/PyroLogo';
 import SidebarUserSection from '@/components/server/SidebarUserSection';
 import { getAvailableLoaders } from '@/components/server/modrinth/eggfeatures';
 
@@ -15,14 +16,12 @@ import { ServerContext } from '@/state/server';
 interface MobileFullScreenMenuProps {
     isVisible: boolean;
     onClose: () => void;
-    /** When true, the user dropdown at the bottom only shows Sign out (homepage uses this). */
-    minimalUser?: boolean;
+    serverInternalId?: number | string;
     children: React.ReactNode;
 }
 
-const MobileFullScreenMenu = ({ isVisible, onClose, minimalUser, children }: MobileFullScreenMenuProps) => {
+const MobileFullScreenMenu = ({ isVisible, onClose, serverInternalId, children }: MobileFullScreenMenuProps) => {
     const closeButtonRef = useRef<HTMLButtonElement>(null);
-    const [menuContainer, setMenuContainer] = useState<HTMLElement | null>(null);
 
     useEffect(() => {
         if (!isVisible) return;
@@ -38,28 +37,38 @@ const MobileFullScreenMenu = ({ isVisible, onClose, minimalUser, children }: Mob
     }, [isVisible, onClose]);
 
     return (
-        <Dialog open={isVisible} onClose={onClose} initialFocus={closeButtonRef} className='relative z-9999 lg:hidden'>
+        <Dialog
+            open={isVisible}
+            onClose={onClose}
+            initialFocus={closeButtonRef}
+            className='pyro-mobile-nav relative z-9999 lg:hidden'
+        >
+            <DialogBackdrop
+                transition
+                className='fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-200 data-closed:opacity-0 motion-reduce:transition-none'
+            />
             <DialogPanel
-                ref={setMenuContainer}
-                className='pyro-mobile-menu-anim fixed inset-0 bg-[#0a0a0a]/98 backdrop-blur-md pt-16 flex flex-col'
+                transition
+                className='fixed inset-y-0 right-0 flex w-[calc(100%-2.5rem)] max-w-[360px] flex-col bg-[#0b0b0c] shadow-2xl transition-transform duration-200 ease-out data-closed:translate-x-full motion-reduce:transition-none'
             >
                 <DialogTitle className='sr-only'>Navigation menu</DialogTitle>
-                <button
-                    ref={closeButtonRef}
-                    type='button'
-                    onClick={onClose}
-                    className='absolute top-4 right-4 p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-md transition-colors'
-                    aria-label='Close menu'
-                >
-                    <Xmark width={22} height={22} fill='currentColor' />
-                </button>
-
-                <div className='flex-1 overflow-y-auto overscroll-contain px-5 pt-2 pb-4'>
-                    <nav className='space-y-1'>{children}</nav>
+                <div className='flex h-16 shrink-0 items-center justify-between pl-5 pr-3'>
+                    <NavLink to='/' onClick={onClose} className='h-12' aria-label='Crabodactyl home'>
+                        <Logo />
+                    </NavLink>
+                    <button
+                        ref={closeButtonRef}
+                        type='button'
+                        onClick={onClose}
+                        className='grid size-11 place-items-center text-zinc-300 active:text-brand'
+                        aria-label='Close menu'
+                    >
+                        <Xmark width={22} height={22} />
+                    </button>
                 </div>
-
-                <div className='shrink-0 px-3 pt-2 pb-5 border-t border-[#ffffff0d] bg-[#080808]/80'>
-                    <SidebarUserSection minimal={minimalUser} menuContainer={menuContainer} />
+                <nav className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1'>{children}</nav>
+                <div className='shrink-0 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>
+                    <SidebarUserSection serverInternalId={serverInternalId} onProfileClick={onClose} />
                 </div>
             </DialogPanel>
         </Dialog>
@@ -79,10 +88,8 @@ const NavigationItem = ({ to, icon: Icon, children, end = false, onClick }: Navi
         to={to}
         end={end}
         className={({ isActive }) =>
-            `relative flex items-center gap-3 px-4 py-3 rounded-md transition-colors duration-150 ${
-                isActive
-                    ? 'bg-[#ffffff08] text-brand'
-                    : 'text-zinc-200 hover:text-white hover:bg-[#ffffff08] active:bg-[#ffffff12]'
+            `relative flex h-11 items-center gap-3 px-3 rounded-lg transition-colors duration-150 ${
+                isActive ? 'bg-brand/10 text-brand' : 'text-zinc-200 active:bg-white/5'
             }`
         }
         onClick={onClick}
@@ -90,17 +97,19 @@ const NavigationItem = ({ to, icon: Icon, children, end = false, onClick }: Navi
         {({ isActive }) => (
             <>
                 {isActive && (
-                    <span aria-hidden className='absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-brand' />
+                    <span aria-hidden className='absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-brand' />
                 )}
                 <Icon width={20} height={20} fill='currentColor' className='flex-none' />
-                <span className='text-base font-semibold'>{children}</span>
+                <span className='truncate text-[15px] font-semibold'>{children}</span>
             </>
         )}
     </NavLink>
 );
 
 const CategoryHeading = ({ children }: { children: React.ReactNode }) => (
-    <p className='px-4 mt-5 mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500'>{children}</p>
+    <p className='px-3 mt-3 mb-1 text-[11px] leading-4 font-semibold uppercase tracking-wider text-zinc-400'>
+        {children}
+    </p>
 );
 
 interface DashboardMobileMenuProps {
@@ -110,18 +119,15 @@ interface DashboardMobileMenuProps {
 
 export const DashboardMobileMenu = ({ isVisible, onClose }: DashboardMobileMenuProps) => {
     return (
-        <MobileFullScreenMenu isVisible={isVisible} onClose={onClose} minimalUser>
+        <MobileFullScreenMenu isVisible={isVisible} onClose={onClose}>
             <NavigationItem to='/' icon={House} end onClick={onClose}>
                 Servers
             </NavigationItem>
-            <NavigationItem to='/account/api' icon={AbbrApi} end onClick={onClose}>
+            <NavigationItem to='/account/api' icon={Lock} end onClick={onClose}>
                 API Keys
             </NavigationItem>
             <NavigationItem to='/account/ssh' icon={Key} end onClick={onClose}>
                 SSH Keys
-            </NavigationItem>
-            <NavigationItem to='/account' icon={Gear} end onClick={onClose}>
-                Settings
             </NavigationItem>
         </MobileFullScreenMenu>
     );
@@ -136,6 +142,7 @@ interface ServerMobileNavItemProps {
 const ServerMobileNavItem = ({ route, serverId, onClose }: ServerMobileNavItemProps) => {
     const { icon: Icon, name, path, permission, featureLimit, requiresMinecraft, end } = route;
 
+    const serverName = ServerContext.useStoreState((state) => state.server.data?.name);
     const featureLimits = ServerContext.useStoreState((state) => state.server.data?.featureLimits);
     const eggFeatures = ServerContext.useStoreState((state) => state.server.data?.eggFeatures || []);
 
@@ -159,7 +166,7 @@ const ServerMobileNavItem = ({ route, serverId, onClose }: ServerMobileNavItemPr
 
     const NavContent = (
         <NavigationItem to={to} icon={Icon} end={end} onClick={onClose}>
-            {name}
+            {path ? name : serverName || name}
         </NavigationItem>
     );
 
@@ -178,13 +185,14 @@ interface ServerMobileMenuProps {
     isVisible: boolean;
     onClose: () => void;
     serverId?: string;
+    serverInternalId?: number | string;
     routes: ServerRouteDefinition[];
     databaseLimit?: number | null;
     backupLimit?: number | null;
     allocationLimit?: number | null;
 }
 
-export const ServerMobileMenu = ({ isVisible, onClose, serverId, routes }: ServerMobileMenuProps) => {
+export const ServerMobileMenu = ({ isVisible, onClose, serverId, serverInternalId, routes }: ServerMobileMenuProps) => {
     if (!serverId) return null;
 
     // Group routes by category — mirrors the desktop sidebar grouping.
@@ -201,7 +209,7 @@ export const ServerMobileMenu = ({ isVisible, onClose, serverId, routes }: Serve
     const groups = CATEGORY_ORDER.filter((c) => buckets.has(c)).map((c) => ({ category: c, routes: buckets.get(c)! }));
 
     return (
-        <MobileFullScreenMenu isVisible={isVisible} onClose={onClose}>
+        <MobileFullScreenMenu isVisible={isVisible} onClose={onClose} serverInternalId={serverInternalId}>
             {groups.map((group) => (
                 <Fragment key={group.category ?? '__home'}>
                     {group.category && <CategoryHeading>{group.category}</CategoryHeading>}

@@ -1,7 +1,7 @@
 // Modified by Crabodactyl.
 'use client';
 
-import { ChevronLeft, ChevronRight, Ellipsis } from '@gravity-ui/icons';
+import { ChevronLeft, ChevronRight } from '@gravity-ui/icons';
 import { useStoreState } from 'easy-peasy';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
@@ -23,13 +23,6 @@ import { NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom
 import type { ServerRouteDefinition } from '@/routers/routeTypes';
 import serverRoutes, { getServerNavRoutes } from '@/routers/serverRoutes';
 
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/elements/DropdownMenu';
 import ErrorBoundary from '@/components/elements/ErrorBoundary';
 import MainSidebar from '@/components/elements/MainSidebar';
 import MainWrapper from '@/components/elements/MainWrapper';
@@ -50,7 +43,6 @@ import WebsocketHandler from '@/components/server/WebsocketHandler';
 import FileManagerStatus from '@/components/server/files/FileManagerStatus';
 
 import { httpErrorToHuman } from '@/api/http';
-import http from '@/api/http';
 
 import { ServerContext } from '@/state/server';
 
@@ -140,17 +132,6 @@ const ServerRouter = () => {
 
     const closeMobileMenu = () => {
         setMobileMenuVisible(false);
-    };
-
-    const onTriggerLogout = () => {
-        http.post('/auth/logout').finally(() => {
-            // @ts-expect-error this is valid
-            window.location = '/';
-        });
-    };
-
-    const onSelectManageServer = () => {
-        window.open(`/admin/servers/view/${serverId}`);
     };
 
     useEffect(
@@ -309,18 +290,14 @@ const ServerRouter = () => {
             ) : (
                 <>
                     {/* Mobile Top Bar */}
-                    <MobileTopBar
-                        onMenuToggle={toggleMobileMenu}
-                        onTriggerLogout={onTriggerLogout}
-                        onSelectAdminPanel={onSelectManageServer}
-                        rootAdmin={rootAdmin}
-                    />
+                    <MobileTopBar onMenuToggle={toggleMobileMenu} />
 
                     {/* Mobile Full Screen Menu */}
                     <ServerMobileMenu
                         isVisible={isMobileMenuVisible}
                         onClose={closeMobileMenu}
                         serverId={id}
+                        serverInternalId={serverId}
                         routes={navRoutes}
                         databaseLimit={databaseLimit}
                         backupLimit={backupLimit}
@@ -337,13 +314,12 @@ const ServerRouter = () => {
                                 type='button'
                                 onClick={() => setSidebarCollapsed((c) => !c)}
                                 aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                                className='absolute top-1/2 -translate-y-1/2 z-10 w-4 h-9 flex items-center justify-center rounded-l-full border border-r-0 border-[rgba(255,255,255,0.08)] bg-transparent text-zinc-500 hover:text-zinc-100 cursor-pointer'
-                                style={{ right: 0 }}
+                                className='pyro-sidebar-anim-toggle absolute top-1/2 right-0 z-10 flex h-9 w-5 -translate-y-1/2 cursor-pointer items-center justify-center bg-transparent text-zinc-400 transition-colors duration-200 hover:text-brand'
                             >
                                 {sidebarCollapsed ? (
-                                    <ChevronRight width={12} height={12} fill='currentColor' />
+                                    <ChevronRight width={16} height={16} stroke='currentColor' strokeWidth={0.5} />
                                 ) : (
-                                    <ChevronLeft width={12} height={12} fill='currentColor' />
+                                    <ChevronLeft width={16} height={16} stroke='currentColor' strokeWidth={0.5} />
                                 )}
                             </button>
                             <div className='flex flex-row items-center h-14 pyro-sidebar-anim-logo'>
