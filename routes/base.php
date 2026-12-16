@@ -18,6 +18,12 @@ Route::get('/account', [Base\IndexController::class, 'index'])
   ->withoutMiddleware(RequireTwoFactorAuthentication::class)
   ->name('account');
 
+// Device management requires a browser session and CSRF protection.
+Route::middleware('auth')->prefix('/account/devices/sessions')->group(function () {
+    Route::get('/', [Base\SignedInDeviceController::class, 'index']);
+    Route::delete('/{device?}', [Base\SignedInDeviceController::class, 'destroy'])->whereUuid('device');
+});
+
 Route::get('/locales/locale.json', Base\LocaleController::class)
   ->withoutMiddleware(['auth', RequireTwoFactorAuthentication::class])
   ->where('namespace', '.*');

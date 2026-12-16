@@ -1,5 +1,6 @@
 // Modified by Crabodactyl.
-import { useLocation } from 'react-router-dom';
+import { ChevronRight, Display } from '@gravity-ui/icons';
+import { Link, useLocation } from 'react-router-dom';
 
 import MessageBox from '@/components/MessageBox';
 import ConfigureTwoFactorForm from '@/components/dashboard/forms/ConfigureTwoFactorForm';
@@ -54,6 +55,18 @@ const AccountOverviewContainer = () => {
                 <SettingsCard title='Passkeys'>
                     <PasskeysForm />
                 </SettingsCard>
+
+                <Link
+                    to='/account/devices'
+                    className='flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.025] px-5 py-4 hover:bg-white/5'
+                >
+                    <Display className='shrink-0 text-zinc-400' width={22} height={22} />
+                    <div className='flex-1'>
+                        <h3 className='font-semibold text-zinc-100'>Signed-in devices</h3>
+                        <p className='text-sm text-zinc-400'>Review recent activity and sign out other devices.</p>
+                    </div>
+                    <ChevronRight className='shrink-0 text-zinc-400' />
+                </Link>
 
                 <SettingsCard title='Panel version'>
                     <p className='text-sm text-zinc-400 mb-4 leading-relaxed'>

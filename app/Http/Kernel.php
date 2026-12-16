@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http;
 
 use Illuminate\Auth\Middleware\Authorize;
@@ -12,6 +13,7 @@ use Pterodactyl\Http\Middleware\EncryptCookies;
 use Pterodactyl\Http\Middleware\Api\IsValidJson;
 use Pterodactyl\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Pterodactyl\Http\Middleware\CheckSignedInDevice;
 use Pterodactyl\Http\Middleware\LanguageMiddleware;
 use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -59,6 +61,7 @@ class Kernel extends HttpKernel
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
             StartSession::class,
+            CheckSignedInDevice::class,
             ShareErrorsFromSession::class,
             VerifyCsrfToken::class,
             SubstituteBindings::class,
@@ -67,6 +70,7 @@ class Kernel extends HttpKernel
         'api' => [
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
+            CheckSignedInDevice::class,
             /* StartSession::class, */
             /* EnsureStatefulRequests::class, */
             'auth:sanctum',

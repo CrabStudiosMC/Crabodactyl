@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Pterodactyl\Models\User;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
+use Illuminate\Support\Facades\Cookie;
+use Pterodactyl\Models\SignedInDevice;
 use Illuminate\Contracts\View\View;
 use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Actions\VerifyPasskey;
@@ -26,6 +28,20 @@ class LoginController extends AbstractLoginController
   public function __construct(private ViewFactory $view)
   {
     parent::__construct();
+  }
+
+  public function logout(Request $request)
+  {
+    SignedInDevice::where('user_id', $request->user()->id)
+      ->whereKey($request->session()->get(SignedInDevice::SESSION_KEY))->delete();
+
+    // Rotating the shared remember token would also sign out other browsers.
+    $this->guard()->logoutCurrentDevice();
+    Cookie::expire(SignedInDevice::SESSION_KEY);
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+
+    return $request->wantsJson() ? response()->noContent() : redirect('/');
   }
 
   /**

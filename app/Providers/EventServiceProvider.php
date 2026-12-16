@@ -4,6 +4,7 @@
 namespace Pterodactyl\Providers;
 
 use Pterodactyl\Models\User;
+use Illuminate\Auth\Events\Login;
 use Pterodactyl\Models\Subuser;
 use Pterodactyl\Models\ElytraJob;
 use Pterodactyl\Models\EggVariable;
@@ -13,6 +14,7 @@ use Pterodactyl\Observers\SubuserObserver;
 use Pterodactyl\Observers\EggVariableObserver;
 use Pterodactyl\Services\Servers\ServerNotifications;
 use Pterodactyl\Listeners\Auth\AuthenticationListener;
+use Pterodactyl\Listeners\Auth\RegisterSignedInDevice;
 use Pterodactyl\Events\Server\Installed as ServerInstalledEvent;
 use Pterodactyl\Notifications\ServerInstalled as ServerInstalledNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
@@ -23,6 +25,7 @@ class EventServiceProvider extends ServiceProvider
      * The event to listener mappings for the application.
      */
     protected $listen = [
+        Login::class => [RegisterSignedInDevice::class],
         ServerInstalledEvent::class => [ServerInstalledNotification::class],
     ];
 

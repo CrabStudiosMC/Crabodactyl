@@ -1,13 +1,22 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Observers;
 
 use Pterodactyl\Events;
 use Pterodactyl\Models\User;
+use Pterodactyl\Models\SignedInDevice;
 
 class UserObserver
 {
     protected string $uuid;
+
+    public function updated(User $user): void
+    {
+        if ($user->wasChanged('password')) {
+            SignedInDevice::where('user_id', $user->id)->delete();
+        }
+    }
 
     /**
      * Listen to the User creating event.

@@ -6,6 +6,7 @@ namespace Pterodactyl\Console;
 use Pterodactyl\Models\ActivityLog;
 use Pterodactyl\Jobs\WorkerHeartbeat;
 use Illuminate\Support\Facades\Cache;
+use Pterodactyl\Models\SignedInDevice;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Console\PruneCommand;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
@@ -54,6 +55,8 @@ class Kernel extends ConsoleKernel
         if (config('backups.prune_age')) {
             $schedule->command(PruneOrphanedBackupsCommand::class)->everyThirtyMinutes();
         }
+
+        $schedule->command(PruneCommand::class, ['--model' => [SignedInDevice::class]])->daily();
 
         if (config('activity.prune_days')) {
             $schedule->command(PruneCommand::class, ['--model' => [ActivityLog::class]])->daily();
