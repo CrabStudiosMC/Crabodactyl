@@ -58,9 +58,11 @@ class ServerTransferController extends Controller
             return redirect()->route('admin.servers.view.manage', $server->id);
         }
 
-        $server->validateTransferState();
-
         $this->connection->transaction(function () use ($server, $node_id, $allocation_id, $additional_allocations) {
+            // Serialise transfers and keep the receiver from reading an uncommitted reservation.
+            $server = Server::query()->lockForUpdate()->findOrFail($server->id);
+            $server->validateTransferState();
+
             // Create a new ServerTransfer entry.
             $transfer = new ServerTransfer();
 
