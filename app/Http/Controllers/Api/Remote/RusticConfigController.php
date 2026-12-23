@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
+use Pterodactyl\Models\Daemons\Elytra;
 use Pterodactyl\Services\Backups\S3BackupSettings;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
@@ -62,7 +63,9 @@ class RusticConfigController extends Controller
         $config = [
             'backup_type' => $type,
             'repository_password' => $this->getRepositoryPassword($server),
-            'repository_path' => $this->getRepositoryPath($server, $type, $s3),
+            'repository_path' => $this->getRepositoryPath(
+                $server, $type, $s3, $request->query('local_layout') === 'elytra'
+            ),
         ];
 
         if ($type === 's3') {
@@ -104,10 +107,15 @@ class RusticConfigController extends Controller
     /**
      * Get server-specific repository path.
      */
-    private function getRepositoryPath(Server $server, string $type, array $s3Config): string
+    private function getRepositoryPath(Server $server, string $type, array $s3Config, bool $elytraLayout = true): string
     {
         if ($type === 'local') {
-            $basePath = config('backups.disks.rustic_local.repository_base_path', '/var/lib/pterodactyl/rustic-repos');
+            $local = config('backups.disks.rustic_local');
+            $basePath = $local['repository_base_path'] ?? Elytra::REPOSITORY_ROOT;
+            // Older nodes cannot translate the new default. Preserve explicit operator overrides.
+            if (!$elytraLayout && empty($local['repository_base_explicit']) && $basePath === Elytra::REPOSITORY_ROOT) {
+                $basePath = Elytra::LEGACY_REPOSITORY_ROOT;
+            }
 
             return rtrim($basePath, '/') . '/' . $server->uuid;
         }

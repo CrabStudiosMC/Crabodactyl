@@ -4,7 +4,11 @@ Crabodactyl and Elytra store each server's backups in an encrypted Rustic reposi
 
 ## Choosing storage
 
-Local storage is the default. Persist Elytra’s `/var/lib/pterodactyl/rustic-repos` volume. The standard path needs no additional settings.
+Local storage is the default. Persist Elytra’s `/var/lib/elytra/rustic-repos` volume. The standard path needs no additional settings. The cache lives at `/var/lib/elytra/rustic-cache`.
+
+When upgrading, finish active jobs and update Elytra before changing mounts. Keep the existing host directories and change only the container destinations. Elytra recognises the old mount at `/var/lib/pterodactyl/rustic-repos`. If both locations contain data, local backup operations stop until only the intended repository is mounted and Elytra restarts. Custom paths still need to match on both sides.
+
+For existing local development Compose projects, set `ELYTRA_CONFIG_DIR=./srv/pterodactyl/config` to reuse the old node configuration directory.
 
 For S3, configure the panel once under **Admin → Settings → Backups**, then select **S3** in each node’s settings. The panel encrypts the saved configuration with `APP_KEY`. Each authorised node using S3 receives the same bucket credentials at runtime. Use a dedicated bucket and trust all nodes with access to it.
 

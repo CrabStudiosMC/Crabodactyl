@@ -21,8 +21,8 @@ class LocalComposePersistenceTest extends TestCase
         // generated daemon configuration file containing that token.
         $this->assertContains('database-data:/var/lib/mysql', $compose['services']['database']['volumes']);
         $this->assertArrayHasKey('database-data', $compose['volumes']);
-        $this->assertContains('./srv/pterodactyl/config:/etc/pterodactyl', $panel['volumes']);
-        $this->assertContains('./srv/pterodactyl/config/config.yml:/etc/elytra/config.yml', $elytra['volumes']);
+        $this->assertContains('${ELYTRA_CONFIG_DIR:-./srv/elytra/config}:/etc/elytra', $panel['volumes']);
+        $this->assertContains('${ELYTRA_CONFIG_DIR:-./srv/elytra/config}/config.yml:/etc/elytra/config.yml', $elytra['volumes']);
 
         // Keep existing local repositories and daemon state across image rebuilds/recreation.
         $this->assertContains('/var/lib/elytra:/var/lib/elytra', $elytra['volumes']);

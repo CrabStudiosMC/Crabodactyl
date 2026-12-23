@@ -2,6 +2,7 @@
 
 // Modified by Crabodactyl.
 use Pterodactyl\Models\Backup;
+use Pterodactyl\Models\Daemons\Elytra;
 
 return [
     // The backup driver to use for this Panel instance. All client-generated server backups
@@ -50,7 +51,8 @@ return [
 
             // Base path where rustic repositories will be stored (one per server). Treat this
             // value as persistent repository identity: changing it does not move old data.
-            'repository_base_path' => env('RUSTIC_REPOSITORY_BASE_PATH', '/var/lib/pterodactyl/rustic-repos'),
+            'repository_base_path' => env('RUSTIC_REPOSITORY_BASE_PATH', Elytra::REPOSITORY_ROOT),
+            'repository_base_explicit' => env('RUSTIC_REPOSITORY_BASE_PATH') !== null,
 
             // Maximum lifetime of a Rustic prune process in seconds. Large
             // remote repositories can legitimately take hours to compact.

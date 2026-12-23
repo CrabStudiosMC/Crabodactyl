@@ -302,7 +302,6 @@ else
 fi
 
 log Installing Elytra
-install -d -m 0755 /etc/pterodactyl
 install -d -m 0755 /etc/elytra
 if [ ! -f /usr/local/bin/elytra ]; then
   ARCH=$(uname -m); [[ $ARCH == x86_64 ]] && ARCH=amd64 || ARCH=arm64
@@ -328,13 +327,14 @@ else
   log "Rustic already installed, skipping download"
 fi
 
-if [ ! -f /etc/pterodactyl/config.yml ]; then
-  sudo -u vagrant -H bash -lc 'cd /home/vagrant/pyrodactyl && /usr/bin/php8.4 artisan p:node:configuration 1' >/etc/pterodactyl/config.yml || true
+if [ ! -f /etc/elytra/config.yml ] && [ -f /etc/pterodactyl/config.yml ]; then
+  install -m 0600 /etc/pterodactyl/config.yml /etc/elytra/config.yml
+fi
+if [ ! -f /etc/elytra/config.yml ]; then
+  sudo -u vagrant -H bash -lc 'cd /home/vagrant/pyrodactyl && /usr/bin/php8.4 artisan p:node:configuration 1' >/etc/elytra/config.yml || true
 else
   log "Elytra config already exists, skipping"
 fi
-
-cp /etc/pterodactyl/config.yml /etc/elytra/config.yml
 
 cat >/etc/systemd/system/elytra.service <<EOF
 [Unit]
