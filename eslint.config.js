@@ -62,10 +62,16 @@ export default defineConfig([
         },
     },
     {
+        files: ['mcp/src/index.ts'],
+        rules: {
+            'turbo/no-undeclared-env-vars': ['error', { allowList: ['MCP_READ_ONLY', 'MCP_ALLOWED_SERVERS'] }],
+        },
+    },
+    {
         files: ['**/*.{ts,tsx}'],
         languageOptions: {
             parserOptions: {
-                project: './tsconfig.json',
+                project: ['./tsconfig.json', './mcp/tsconfig.json'],
                 tsconfigRootDir: projectRoot,
             },
         },

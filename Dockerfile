@@ -1,6 +1,14 @@
 # Modified by Crabodactyl.
 # TODO: Refactor Docker with stricter permissions & modernized tooling
 
+FROM oven/bun:1.4.5-alpine AS mcp
+USER root
+WORKDIR /mcp
+COPY mcp/package.json mcp/bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts
+COPY mcp/ ./
+RUN bun run check && bun test && bun run build
+
 # Stage 0:
 # Build the frontend (only if not in dev mode)
 FROM --platform=$TARGETOS/$TARGETARCH oven/bun:1.4.5-alpine AS frontend
@@ -38,7 +46,7 @@ RUN apk add --no-cache --virtual .build-deps \
 
 # Runtime packages
 RUN apk add --no-cache \
-    ca-certificates curl git supervisor nginx dcron \
+    ca-certificates curl git supervisor nginx dcron libstdc++ \
     tar unzip certbot certbot-nginx mysql-client postgresql19-client \
     && ln -s /bin/ash /bin/bash
 
@@ -99,6 +107,9 @@ RUN rm /usr/local/etc/php-fpm.conf \
     && mkdir -p /var/run/php /var/run/nginx
 
 # Configs
+COPY --from=mcp /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=mcp /mcp/dist/crabodactyl-mcp.js /opt/mcp/server.js
+RUN sed -i '/include .*http.d\/.*conf;/i\    include /app/mcp/nginx-api.conf;' /etc/nginx/nginx.conf
 COPY --chown=nginx:nginx .github/docker/default.conf /etc/nginx/http.d/default.conf
 COPY --chown=nginx:nginx .github/docker/www.conf     /usr/local/etc/php-fpm.conf
 COPY --chown=nginx:nginx .github/docker/supervisord.conf /etc/supervisord.conf

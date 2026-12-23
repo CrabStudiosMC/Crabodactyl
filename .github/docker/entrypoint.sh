@@ -61,7 +61,16 @@ if [ -z "$APP_KEY" ] || [ -z "$HASHIDS_LENGTH" ] || [ -z "$HASHIDS_SALT" ]; then
   )
 fi
 
-if [ -f /etc/nginx/http.d/panel.conf ]; then
+# Upgrade only the stock configuration on existing nginx volumes.
+panel_conf=/etc/nginx/http.d/panel.conf
+if [ -f "$panel_conf" ]; then
+  for template in .github/docker/default.conf .github/docker/default_ssl.conf; do
+    domain=$(printf '%s' "$APP_URL" | sed 's~^http[s]*://~~;s~/$~~')
+    if sed -e '/include .*nginx-location.conf;/d' -e "s|<domain>|$domain|g" "$template" | cmp -s - "$panel_conf"; then
+      sed -i '/^    location \/ {/i\    include /app/mcp/nginx-location.conf;' "$panel_conf"
+      break
+    fi
+  done
   nginx -t
   if [[ $? -ne 0 ]]; then
     echo "nginx config test failed, regenerating"

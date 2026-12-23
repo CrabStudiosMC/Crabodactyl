@@ -20,3 +20,5 @@ vendor/
 public/build/
 public/hot
 storage/logs/*
+mcp/node_modules/
+mcp/dist/

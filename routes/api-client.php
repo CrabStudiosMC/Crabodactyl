@@ -1,6 +1,8 @@
 <?php
 
 // Modified by Crabodactyl.
+use Illuminate\Http\Request;
+use Pterodactyl\Models\ApiKey;
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Api\Client;
 use Pterodactyl\Http\Middleware\Activity\ServerSubject;
@@ -22,6 +24,13 @@ use Pterodactyl\Http\Middleware\Api\Client\Server\AuthenticateServerAccess;
 Route::get('/', [Client\ClientController::class, 'index'])->name('api:client.index');
 Route::put('/servers/order', [Client\ClientController::class, 'updateOrder'])->name('api:client.servers.order');
 Route::get('/permissions', [Client\ClientController::class, 'permissions']);
+Route::get('/mcp/context', function (Request $request) {
+    abort_unless($request->server->get('MCP_INTERNAL') === '1', 404);
+    $key = $request->user()->currentAccessToken();
+    abort_unless($key instanceof ApiKey && (int) $key->key_type === ApiKey::TYPE_ACCOUNT, 403);
+
+    return response()->json(['url' => config('app.url')]);
+});
 Route::get('/version', function () {
     return response()->json(['version' => config('app.version')]);
 });

@@ -170,11 +170,14 @@ class Node extends Model
     }
 
     /**
-     * Get the browser connection address for WebSocket connections.
-     * This always uses the public fqdn field.
+     * Only the internal MCP listener consumes client links on the panel itself.
      */
-    public function getBrowserConnectionAddress(): string
+    public function getClientConnectionAddress(): string
     {
+        if (request()->server->get('MCP_INTERNAL') === '1') {
+            return $this->getConnectionAddress();
+        }
+
         return sprintf('%s://%s:%s', $this->scheme, $this->fqdn, $this->daemonListen);
     }
 
