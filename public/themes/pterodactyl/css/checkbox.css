@@ -1,4 +1,5 @@
 /**
+ * Modified by Crabodactyl.
  * Bootsnip - "Bootstrap Checkboxes/Radios"
  * Bootstrap 3.2.0 Snippet by i-heart-php <http://bootsnipp.com/i-heart-php>
  *
@@ -85,8 +86,8 @@
     margin-top: 0;
 }
 .checkbox-primary input[type="checkbox"]:checked + label::before {
-    background-color: #428bca;
-    border-color: #428bca;
+    background-color: var(--color-brand);
+    border-color: var(--color-brand);
 }
 .checkbox-primary input[type="checkbox"]:checked + label::after {
     color: #fff;
@@ -186,13 +187,13 @@
     margin-top: 0;
 }
 .radio-primary input[type="radio"] + label::after {
-    background-color: #428bca;
+    background-color: var(--color-brand);
 }
 .radio-primary input[type="radio"]:checked + label::before {
-    border-color: #428bca;
+    border-color: var(--color-brand);
 }
 .radio-primary input[type="radio"]:checked + label::after {
-    background-color: #428bca;
+    background-color: var(--color-brand);
 }
 .radio-danger input[type="radio"] + label::after {
     background-color: #d9534f;

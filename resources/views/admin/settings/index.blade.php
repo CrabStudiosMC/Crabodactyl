@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 @include('partials/admin.settings.nav', ['activeTab' => 'basic'])
 
@@ -6,7 +7,7 @@
 @endsection
 
 @section('content-header')
-  <h1>Panel Settings<small>Configure Pterodactyl to your liking.</small></h1>
+  <h1>Panel Settings<small>Configure Crabodactyl to your liking.</small></h1>
   <ol class="breadcrumb">
     <li><a href="{{ route('admin.index') }}">Admin</a></li>
     <li class="active">Settings</li>
