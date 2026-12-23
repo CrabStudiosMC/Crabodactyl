@@ -3,6 +3,7 @@
 namespace Pterodactyl\Tests\Integration\Services\Elytra;
 
 use Mockery as m;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
@@ -423,7 +424,11 @@ class BackupAdmissionTest extends IntegrationTestCase
         );
 
         $this->assertTrue($sameJob->is($job));
-        $this->assertSame($capturedTargets, $sameJob->job_data['backups']);
+        // MySQL reorders JSON object keys. Preserve the order of the target list.
+        $this->assertSame(
+            array_map(Arr::sortRecursive(...), $capturedTargets),
+            array_map(Arr::sortRecursive(...), $sameJob->job_data['backups']),
+        );
         $this->assertSame(1, ElytraJob::query()->where('server_id', $server->id)->count());
 
         $this->expectException(BackupOperationConflictException::class);
@@ -460,7 +465,7 @@ class BackupAdmissionTest extends IntegrationTestCase
         $replay = $service->queueJob($server->fresh(), 'backup_create', $this->createPayload(), $user, $requestId);
 
         $this->assertTrue($replay->is($first));
-        $this->assertSame($first->job_data, $replay->job_data);
+        $this->assertSame(Arr::sortRecursive($first->job_data), Arr::sortRecursive($replay->job_data));
         $this->assertSame(1, ElytraJob::query()->where('server_id', $server->id)->count());
 
         $this->expectException(TooManyBackupsException::class);

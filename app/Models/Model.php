@@ -12,6 +12,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\ValidationException;
 use Pterodactyl\Exceptions\Model\DataValidationException;
 use Illuminate\Database\Eloquent\Model as IlluminateModel;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 
 abstract class Model extends IlluminateModel
@@ -66,6 +67,17 @@ abstract class Model extends IlluminateModel
     public function getRouteKeyName(): string
     {
         return 'uuid';
+    }
+
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        // PostgreSQL rejects non-numeric IDs before Laravel can return a missing model.
+        if (($field ?? $this->getRouteKeyName()) === $this->getKeyName()
+            && $this->getKeyType() === 'int' && !ctype_digit((string) $value)) {
+            throw (new ModelNotFoundException())->setModel(static::class, [$value]);
+        }
+
+        return parent::resolveRouteBindingQuery($query, $value, $field);
     }
 
     /**

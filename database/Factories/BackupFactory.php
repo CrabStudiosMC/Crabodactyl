@@ -26,6 +26,7 @@ class BackupFactory extends Factory
       'uuid' => Uuid::uuid4()->toString(),
       'name' => $this->faker->sentence,
       'disk' => Backup::ADAPTER_RUSTIC_LOCAL,
+      'ignored_files' => [],
       'is_successful' => true,
       'created_at' => CarbonImmutable::now(),
       'completed_at' => CarbonImmutable::now(),

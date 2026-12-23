@@ -8,6 +8,8 @@ vendor/
 nix/
 flake.nix
 flake.lock
+# Run the PHP migrations so MySQL setup does not depend on the bundled MariaDB client.
+database/schema/mysql-schema.sql
 var/
 srv/
 .env
