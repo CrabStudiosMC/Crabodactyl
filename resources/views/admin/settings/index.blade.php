@@ -67,6 +67,24 @@
                 </div>
               </div>
             </div>
+            @unless(config('pterodactyl.load_environment_only'))
+              <div class="row">
+                <div class="form-group col-md-6">
+                  <label class="control-label" for="panelUrl">Panel URL</label>
+                  <input type="url" class="form-control" name="app:url" id="panelUrl" required
+                    value="{{ old('app:url', config('app.url')) }}" />
+                  <p class="text-muted"><small>The public address used by nodes and email links. Configure DNS and TLS separately.</small></p>
+                </div>
+                <div class="form-group col-md-6">
+                  <label class="control-label" for="panelTimezone">Time zone</label>
+                  <select name="app:timezone" id="panelTimezone" class="form-control">
+                    @foreach(timezone_identifiers_list() as $timezone)
+                      <option @selected(old('app:timezone', config('app.timezone')) === $timezone)>{{ $timezone }}</option>
+                    @endforeach
+                  </select>
+                </div>
+              </div>
+            @endunless
           </div>
           <div class="box-footer">
             {!! csrf_field() !!}

@@ -35,6 +35,10 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
+        if (config('database.default') === 'setup') {
+            return;
+        }
+
         $schedule->call(function () {
             $sentAt = now()->timestamp;
             Cache::put('health:scheduler', $sentAt, now()->addDay());

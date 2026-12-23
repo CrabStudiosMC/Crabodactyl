@@ -3,7 +3,7 @@
       <div class="box">
         <div class="box-header with-border">
           <h3 class="box-title">Panel
-            <span class="label label-{{ $healthy ? 'success' : 'danger' }}">{{ $healthy ? 'Healthy' : 'Degraded' }}</span>
+            <span class="label label-{{ $healthy ? 'success' : ($starting ? 'info' : 'danger') }}">{{ $healthy ? 'Healthy' : ($starting ? 'Starting' : 'Degraded') }}</span>
           </h3>
           <a class="btn btn-default btn-xs pull-right" href="{{ request()->fullUrl() }}"><i class="bi bi-arrow-clockwise"></i> Refresh</a>
         </div>
@@ -13,7 +13,7 @@
               <tr>
                 <th>{{ $name }}</th>
                 <td>{{ isset($check['age']) ? $check['age'] . 's ago' : '' }}</td>
-                <td class="text-right"><span class="label label-{{ in_array($check['status'], ['Healthy', 'Synchronous']) ? 'success' : 'danger' }}">{{ $check['status'] }}</span></td>
+                <td class="text-right"><span class="label label-{{ match ($check['status']) { 'Healthy', 'Synchronous' => 'success', 'Waiting for first check' => 'info', default => 'danger' } }}">{{ $check['status'] }}</span></td>
               </tr>
             @endforeach
           </table>

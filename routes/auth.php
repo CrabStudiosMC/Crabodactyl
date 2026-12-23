@@ -3,6 +3,7 @@
 // Modified by Crabodactyl.
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Auth;
+use Pterodactyl\Http\Middleware\RedirectToSetup;
 
 /*
 |--------------------------------------------------------------------------
@@ -15,7 +16,7 @@ use Pterodactyl\Http\Controllers\Auth;
 
 // These routes are defined so that we can continue to reference them programmatically.
 // They all route to the same controller function which passes off to React.
-Route::get('/login', [Auth\LoginController::class, 'index'])->name('auth.login');
+Route::get('/login', [Auth\LoginController::class, 'index'])->middleware(RedirectToSetup::class)->name('auth.login');
 Route::get('/password', [Auth\LoginController::class, 'index'])->name('auth.forgot-password');
 Route::get('/password/reset/{token}', [Auth\LoginController::class, 'index'])->name('auth.reset');
 

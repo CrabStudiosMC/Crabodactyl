@@ -11,6 +11,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Pterodactyl\Http\Middleware\TrimStrings;
 use Pterodactyl\Http\Controllers\HealthController;
+use Pterodactyl\Http\Controllers\SetupController;
 use Pterodactyl\Http\Middleware\AdminAuthenticate;
 use Pterodactyl\Http\Middleware\RequireTwoFactorAuthentication;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
@@ -42,6 +43,16 @@ class RouteServiceProvider extends ServiceProvider
             Route::get('/health', HealthController::class)->name('health');
 
             Route::middleware('web')->group(function () {
+                Route::prefix('setup')->controller(SetupController::class)->group(function () {
+                    Route::get('/', 'index')->name('setup');
+                    Route::post('/verify', 'verify')->middleware('throttle:10,1,setup-key');
+                    Route::post('/database/test', 'database')->middleware('throttle:10,1,setup-db')->name('setup.database.test');
+                    Route::post('/database', 'database')->middleware('throttle:10,1,setup-db');
+                    Route::get('/catalogue', 'catalogue');
+                    Route::post('/advanced/test', 'advanced')->middleware('throttle:10,1,setup-services');
+                    Route::post('/install', 'install')->middleware('throttle:10,1,setup-admin');
+                });
+
                 Route::middleware(['auth.session', RequireTwoFactorAuthentication::class])
                     ->group(base_path('routes/base.php'));
 

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 return [
     /*
     |--------------------------------------------------------------------------
@@ -12,7 +13,7 @@ return [
     |
     */
 
-    'default' => env('QUEUE_CONNECTION', env('QUEUE_DRIVER', 'redis')),
+    'default' => env('QUEUE_CONNECTION', env('QUEUE_DRIVER', env('DB_CONNECTION') === 'setup' ? 'database' : 'redis')),
 
     /*
     |--------------------------------------------------------------------------

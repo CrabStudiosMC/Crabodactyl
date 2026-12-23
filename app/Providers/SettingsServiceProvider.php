@@ -19,6 +19,8 @@ class SettingsServiceProvider extends ServiceProvider
    */
   protected array $keys = [
     'app:name',
+    'app:url',
+    'app:timezone',
     'app:locale',
     // existing mail keys, etc...
     'pterodactyl:guzzle:timeout',
@@ -91,6 +93,14 @@ class SettingsServiceProvider extends ServiceProvider
     foreach ($this->keys as $key) {
       $configKey = str_replace(':', '.', $key);
       $value = array_get($values, 'settings::' . $key, $config->get($configKey));
+
+      if (in_array($key, ['app:name', 'app:url', 'app:timezone'], true)) {
+        $config->set($configKey, $value);
+        if ($key === 'app:timezone') {
+          date_default_timezone_set($value);
+        }
+        continue;
+      }
 
       // Persisted settings are strings, while Guzzle requires numeric timeouts.
       if ($key === 'pterodactyl:guzzle:timeout' || $key === 'pterodactyl:guzzle:connect_timeout') {
