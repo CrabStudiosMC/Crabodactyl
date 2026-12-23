@@ -44,7 +44,7 @@ $(document).on('click', function(event) {
     lastActiveBox.addClass('box-primary');
 });
 $('#pNodeId').on('change', function() {
-    currentNode = $(this).val();
+    const currentNode = $(this).val();
 
     $.each(Pyrodactyl.nodeData, function(i, v) {
         if (v.id == currentNode) {
@@ -56,8 +56,6 @@ $('#pNodeId').on('change', function() {
                 allowClear: true,
             });
             $('#pAllocation').val('').trigger('change');
-
-            updateAdditionalAllocations();
         }
     });
 });
@@ -67,27 +65,15 @@ $('#pAllocation').on('change', function() {
 });
 
 function updateAdditionalAllocations() {
-    let currentAllocation = $('#pAllocation').val();
-    let currentNode = $('#pNodeId').val();
+    const node = Pyrodactyl.nodeData.find(node => node.id == $('#pNodeId').val());
+    const additional = $('#pAllocationAdditional');
+    const selected = additional.val() || [];
+    const primary = $('#pAllocation').val();
 
-    $.each(Pyrodactyl.nodeData, function(i, v) {
-        if (v.id == currentNode) {
-            let allocations = [];
-
-            for (let i = 0; i < v.allocations.length; i++) {
-                const allocation = v.allocations[i];
-
-                if (allocation.id != currentAllocation) {
-                    allocations.push(allocation);
-                }
-            }
-
-            $('#pAllocationAdditional').html('').select2({
-                data: allocations,
-                placeholder: 'Select Additional Allocations',
-            });
-        }
-    });
+    additional.empty().select2({
+        data: node.allocations.filter(allocation => allocation.id != primary),
+        placeholder: 'Select Additional Allocations',
+    }).val(selected).trigger('change');
 }
 
 function initUserIdSelect(data) {

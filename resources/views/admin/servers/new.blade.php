@@ -86,6 +86,9 @@
                     </div>
 
                     <div class="form-group col-sm-4">
+                        <button type="button" id="createAllocation" class="btn btn-default btn-xs pull-right" data-toggle="modal" data-target="#createAllocationModal">
+                            Create allocation
+                        </button>
                         <label for="pAllocation">Default Allocation</label>
                         <select id="pAllocation" name="allocation_id" class="form-control"></select>
                         <p class="small text-muted no-margin">Optional. Leave blank if the server doesn't need a port.</p>
@@ -342,12 +345,14 @@
         </div>
     </div>
 </form>
+@include('admin.servers.allocation-modal')
 @endsection
 
 @section('footer-scripts')
     @parent
-    {!! Theme::js('js/admin/new-server.js?v=egg-presets') !!}
+    {!! Theme::js('js/admin/new-server.js?v=crab') !!}
     @include('admin.servers.partials.egg-fields')
+    @include('admin.servers.allocation-scripts')
 
     <script type="application/javascript">
         $(document).ready(function() {

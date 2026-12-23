@@ -38,7 +38,7 @@ class AssignmentService
      * @throws PortOutOfRangeException
      * @throws TooManyPortsInRangeException
      */
-    public function handle(Node $node, array $data): void
+    public function handle(Node $node, array $data, bool $returnCreated = false): array
     {
         $explode = explode('/', $data['allocation_ip']);
         if (count($explode) !== 1) {
@@ -65,65 +65,64 @@ class AssignmentService
             throw new DisplayException("Could not parse provided allocation IP address ({$underlying}): {$exception->getMessage()}", $exception);
         }
 
-        $this->connection->transaction(function () use ($node, $data, $parsed) {
-            foreach ($parsed as $ip) {
-                foreach ($data['allocation_ports'] as $port) {
-                    if (!is_digit($port) && !preg_match(self::PORT_RANGE_REGEX, $port)) {
-                        throw new InvalidPortMappingException($port);
-                    }
+        $ports = [];
+        foreach ($data['allocation_ports'] as $port) {
+            if (preg_match(self::PORT_RANGE_REGEX, $port, $matches)) {
+                $start = (int) $matches[1];
+                $end = (int) $matches[2];
+            } elseif (is_digit($port)) {
+                $start = $end = (int) $port;
+            } else {
+                throw new InvalidPortMappingException($port);
+            }
 
-                    $insertData = [];
-                    if (preg_match(self::PORT_RANGE_REGEX, $port, $matches)) {
-                        $block = range($matches[1], $matches[2]);
+            if ($start > $end || $start <= self::PORT_FLOOR || $end > self::PORT_CEIL) {
+                throw new PortOutOfRangeException();
+            }
+            if ($end - $start + 1 > self::PORT_RANGE_LIMIT) {
+                throw new TooManyPortsInRangeException();
+            }
 
-                        if (count($block) > self::PORT_RANGE_LIMIT) {
-                            throw new TooManyPortsInRangeException();
-                        }
-
-                        if ((int) $matches[1] <= self::PORT_FLOOR || (int) $matches[2] > self::PORT_CEIL) {
-                            throw new PortOutOfRangeException();
-                        }
-
-                        foreach ($block as $unit) {
-                            $ipString = $ip->__toString();
-
-                            // Validate the IP string before insertion
-                            if (!filter_var($ipString, FILTER_VALIDATE_IP)) {
-                                throw new DisplayException("Invalid IP address generated: {$ipString}");
-                            }
-
-                            $insertData[] = [
-                                'node_id' => $node->id,
-                                'ip' => $ipString,
-                                'port' => (int) $unit,
-                                'ip_alias' => array_get($data, 'allocation_alias'),
-                                'server_id' => null,
-                            ];
-                        }
-                    } else {
-                        if ((int) $port <= self::PORT_FLOOR || (int) $port > self::PORT_CEIL) {
-                            throw new PortOutOfRangeException();
-                        }
-
-                        $ipString = $ip->__toString();
-
-                        // Validate the IP string before insertion
-                        if (!filter_var($ipString, FILTER_VALIDATE_IP)) {
-                            throw new DisplayException("Invalid IP address generated: {$ipString}");
-                        }
-
-                        $insertData[] = [
-                            'node_id' => $node->id,
-                            'ip' => $ipString,
-                            'port' => (int) $port,
-                            'ip_alias' => array_get($data, 'allocation_alias'),
-                            'server_id' => null,
-                        ];
-                    }
-
-                    $this->repository->insertIgnore($insertData);
+            for ($i = $start; $i <= $end; ++$i) {
+                $ports[$i] = $i;
+                if ($returnCreated && count($ports) > 1000) {
+                    throw new TooManyPortsInRangeException();
                 }
             }
+        }
+
+        return $this->connection->transaction(function () use ($node, $data, $parsed, $ports, $returnCreated) {
+            $created = [];
+            foreach ($parsed as $ip) {
+                $address = (string) $ip;
+                if (!filter_var($address, FILTER_VALIDATE_IP)) {
+                    throw new DisplayException("Invalid IP address generated: {$address}");
+                }
+
+                foreach (array_chunk($ports, 1000) as $chunk) {
+                    $rows = array_map(fn (int $port) => [
+                        'node_id' => $node->id,
+                        'ip' => $address,
+                        'port' => $port,
+                        'ip_alias' => $data['allocation_alias'] ?? null,
+                        'server_id' => null,
+                    ], $chunk);
+
+                    // The server form must never select an existing allocation after a conflict.
+                    if (!$returnCreated) {
+                        $this->repository->insertIgnore($rows);
+                        continue;
+                    }
+
+                    $this->repository->insert($rows);
+                    $ids = $node->allocations()->where('ip', $address)->whereIn('port', $chunk)->pluck('id', 'port');
+                    foreach ($chunk as $port) {
+                        $created[] = ['id' => $ids[$port], 'text' => "{$address}:{$port}"];
+                    }
+                }
+            }
+
+            return $created;
         });
     }
 }
