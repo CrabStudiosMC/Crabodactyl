@@ -20,6 +20,11 @@ class RequireClientApiKey
             throw new AccessDeniedHttpException('You are attempting to use an application API key on an endpoint that requires a client API key.');
         }
 
+        if ($token instanceof ApiKey && str_starts_with($token->identifier, 'mcp_')
+            && $request->is('api/client/account/*') && (!$request->isMethod('GET') || $request->is('api/client/account/two-factor'))) {
+            throw new AccessDeniedHttpException('OAuth connections cannot change account security or create credentials.');
+        }
+
         return $next($request);
     }
 }

@@ -40,6 +40,8 @@ class RouteServiceProvider extends ServiceProvider
         Route::model('database', Database::class);
 
         $this->routes(function () {
+            require base_path('routes/mcp.php');
+
             Route::get('/health', HealthController::class)->name('health');
 
             Route::middleware('web')->group(function () {

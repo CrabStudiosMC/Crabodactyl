@@ -41,17 +41,29 @@ export function withQuery(url: URL, query: Query = {}) {
 
 export class Panel {
     publicUrl = '';
+    oauth = false;
 
     constructor(readonly config: Settings) {}
+
+    async challenge() {
+        // Use the panel's configured issuer, never a caller-supplied Host.
+        const response = await this.fetchClient('mcp/challenge');
+        await response.body?.cancel();
+        return new Response(null, {
+            status: 401,
+            headers: { 'WWW-Authenticate': response.headers.get('www-authenticate') ?? 'Bearer' },
+        });
+    }
 
     async authenticate() {
         const response = await this.fetchClient('mcp/context');
         if (!response.ok) {
             await response.body?.cancel();
-            const status = [401, 403, 429].includes(response.status) ? response.status : 502;
-            return new Response(null, { status, headers: status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {} });
+            if (response.status === 401) return this.challenge();
+            return new Response(null, { status: [403, 429].includes(response.status) ? response.status : 502 });
         }
-        const { url } = (await response.json()) as { url: string };
+        const { url, oauth } = (await response.json()) as { url: string; oauth: boolean };
+        this.oauth = oauth;
         this.publicUrl = z
             .url({ protocol: /^https?$/ })
             .parse(url)
@@ -73,7 +85,7 @@ export class Panel {
             headers: {
                 'X-MCP-Peer': this.config.peer,
                 ...(this.config.forwarded && { 'X-Forwarded-For': this.config.forwarded }),
-                Authorization: 'Bearer ' + this.config.PANEL_API_KEY,
+                ...(path !== 'mcp/challenge' && { Authorization: 'Bearer ' + this.config.PANEL_API_KEY }),
                 Accept: path.endsWith('/files/contents') ? 'text/plain' : 'application/json',
                 ...(body !== undefined && { 'Content-Type': raw ? 'text/plain' : 'application/json' }),
             },

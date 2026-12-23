@@ -29,7 +29,7 @@ Route::get('/mcp/context', function (Request $request) {
     $key = $request->user()->currentAccessToken();
     abort_unless($key instanceof ApiKey && (int) $key->key_type === ApiKey::TYPE_ACCOUNT, 403);
 
-    return response()->json(['url' => config('app.url')]);
+    return response()->json(['url' => config('app.url'), 'oauth' => str_starts_with($key->identifier, 'mcp_')]);
 });
 Route::get('/version', function () {
     return response()->json(['version' => config('app.version')]);

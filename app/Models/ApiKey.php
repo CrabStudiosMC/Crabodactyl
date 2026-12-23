@@ -4,6 +4,8 @@
 namespace Pterodactyl\Models;
 
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
+use Pterodactyl\Services\McpOAuth;
 use Webmozart\Assert\Assert;
 use Pterodactyl\Services\Acl\Api\AdminAcl;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -186,6 +188,20 @@ class ApiKey extends Model
     $identifier = substr($token, 0, self::IDENTIFIER_LENGTH);
 
     $model = static::where('identifier', $identifier)->first();
+    if ($model && str_starts_with($model->identifier, 'mcp_')) {
+      // Only the private MCP listener sets this FastCGI parameter. OAuth tokens
+      // cannot be presented directly to the public client or application API.
+      if (request()->server->get('MCP_INTERNAL') !== '1' || $model->identifier !== $identifier
+        || !hash_equals($model->token, hash('sha256', substr($token, self::IDENTIFIER_LENGTH)))) {
+        return null;
+      }
+
+      $grant = DB::table('mcp_oauth_grants')->where('api_key_id', $model->id)
+        ->where('user_id', $model->user_id)->where('expires_at', '>', now())->first();
+
+      return $grant && $grant->resource === McpOAuth::resource() ? $model : null;
+    }
+
     if (!is_null($model) && hash_equals(decrypt($model->token), substr($token, strlen($identifier)))) {
       return $model;
     }
