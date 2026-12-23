@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Migrations\Migration;
 
@@ -12,6 +13,7 @@ class RemoveUserInteraction extends Migration
   {
     // Remove User Interaction from startup config
     switch (DB::getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+      case 'sqlite':
       case 'mysql':
         DB::table('eggs')->update([
           'config_startup' => DB::raw('JSON_REMOVE(config_startup, \'$.userInteraction\')'),
@@ -32,6 +34,7 @@ class RemoveUserInteraction extends Migration
   {
     // Add blank User Interaction array back to startup config
     switch (DB::getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+      case 'sqlite':
       case 'mysql':
         DB::table('eggs')->update([
           'config_startup' => DB::raw('JSON_SET(config_startup, \'$.userInteraction\', JSON_ARRAY())'),

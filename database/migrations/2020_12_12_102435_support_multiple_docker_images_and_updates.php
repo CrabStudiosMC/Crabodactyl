@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
@@ -18,6 +19,7 @@ class SupportMultipleDockerImagesAndUpdates extends Migration
     });
 
     switch (DB::getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+      case 'sqlite':
       case 'mysql':
         DB::table('eggs')->update(['docker_images' => DB::raw('JSON_ARRAY(docker_image)')]);
         break;
@@ -40,15 +42,11 @@ class SupportMultipleDockerImagesAndUpdates extends Migration
       $table->text('docker_image')->after('docker_images');
     });
 
-    switch (DB::getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
-      case 'mysql':
-        DB::table('eggs')->update(['docker_images' => DB::raw('JSON_UNQUOTE(JSON_EXTRACT(docker_images, "$[0]")')]);
-        break;
-      case 'pgsql':
-        DB::table('eggs')->update(['docker_images' => DB::raw('JSON_UNQUOTE(JSON_EXTRACT(docker_images, "$[0]")')]);
-        DB::table('eggs')->update(['docker_images' => DB::raw('docker_images->>0')]);
-        break;
-    }
+    DB::table('eggs')->update(['docker_image' => DB::raw(match (DB::getDriverName()) {
+      'sqlite' => "json_extract(docker_images, '$[0]')",
+      'pgsql' => 'docker_images->>0',
+      default => "JSON_UNQUOTE(JSON_EXTRACT(docker_images, '$[0]'))",
+    })]);
 
     Schema::table('eggs', function (Blueprint $table) {
       $table->dropColumn('docker_images');
