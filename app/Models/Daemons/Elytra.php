@@ -11,6 +11,9 @@ use Illuminate\Contracts\Encryption\Encrypter;
 
 class Elytra implements Daemon
 {
+    public const REPOSITORY_ROOT = '/var/lib/elytra/rustic-repos';
+    public const LEGACY_REPOSITORY_ROOT = '/var/lib/pterodactyl/rustic-repos';
+
     public function getConfiguration(Node $node): array
     {
         return [
@@ -59,7 +62,7 @@ class Elytra implements Daemon
 
         // Elytra checks destructive operations against its local mount root.
         $path = $localConfig['repository_base_path'] ?? null;
-        if ($path && $path !== '/var/lib/pterodactyl/rustic-repos') {
+        if ($path && ($path !== self::REPOSITORY_ROOT || !empty($localConfig['repository_base_explicit']))) {
             $runtime['local'] = ['repository_path' => $path];
         }
 

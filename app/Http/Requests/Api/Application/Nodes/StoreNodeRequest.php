@@ -65,7 +65,7 @@ class StoreNodeRequest extends ApplicationApiRequest
         $response = parent::validated();
         $response['daemonListen'] = $response['daemon_listen'];
         $response['daemonSFTP'] = $response['daemon_sftp'];
-        $response['daemonBase'] = $response['daemon_base'] ?? (new Node())->getAttribute('daemonBase');
+        $response['daemonBase'] = $response['daemon_base'] ?? $this->route('node')?->daemonBase ?? (new Node())->getAttribute('daemonBase');
         $response['backupDisk'] = $response['backup_disk'] ?? $this->route('node')?->backupDisk ?? (new Node())->backupDisk;
 
         unset($response['daemon_base'], $response['daemon_listen'], $response['daemon_sftp'], $response['backup_disk']);

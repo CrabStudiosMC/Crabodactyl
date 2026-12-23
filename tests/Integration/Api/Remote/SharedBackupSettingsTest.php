@@ -9,6 +9,21 @@ use Pterodactyl\Tests\Integration\IntegrationTestCase;
 
 class SharedBackupSettingsTest extends IntegrationTestCase
 {
+    public function testLocalMountNegotiationPreservesOlderNodesAndCustomPaths(): void
+    {
+        [, $server] = $this->generateTestAccount();
+        $node = $server->node;
+        $this->withHeader('Authorization', 'Bearer ' . $node->daemon_token_id . '.' . decrypt($node->daemon_token));
+        $path = "/api/remote/servers/{$server->uuid}/rustic-config?type=local";
+        $this->getJson($path)->assertOk()->assertJsonPath('repository_path', "/var/lib/pterodactyl/rustic-repos/{$server->uuid}");
+        $this->getJson($path . '&local_layout=elytra')->assertOk()
+            ->assertJsonPath('repository_path', "/var/lib/elytra/rustic-repos/{$server->uuid}");
+
+        $custom = '/mnt/' . Str::random(12);
+        config(['backups.disks.rustic_local.repository_base_path' => $custom]);
+        $this->getJson($path)->assertOk()->assertJsonPath('repository_path', "{$custom}/{$server->uuid}");
+    }
+
     public function testSharedCredentialsAreProtectedAndNeverMixedWithEnvironmentSettings(): void
     {
         [$admin, $server] = $this->generateTestAccount();

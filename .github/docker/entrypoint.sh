@@ -190,7 +190,7 @@ fi
     fi
 
     # Configure node
-    export ELYTRA_CONFIG=/etc/pterodactyl/config.yml
+    export ELYTRA_CONFIG=/etc/elytra/config.yml
     mkdir -p $(dirname $ELYTRA_CONFIG)
     echo "Fetching and modifying Elytra configuration file..."
     CONFIG=$(php artisan p:node:configuration 1)

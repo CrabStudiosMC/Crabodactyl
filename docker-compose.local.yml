@@ -142,7 +142,7 @@ services:
             - ./srv/nginx:/etc/nginx/http.d
             - ./srv/certs:/etc/letsencrypt
             - ./srv/logs:/app/storage/logs
-            - ./srv/pterodactyl/config:/etc/pterodactyl
+            - ${ELYTRA_CONFIG_DIR:-./srv/elytra/config}:/etc/elytra
 
     elytra:
         build:
@@ -166,7 +166,7 @@ services:
             - /run/elytra:/run/elytra
             - /tmp/elytra:/tmp/elytra
             - ../Elytra/logs:/var/log/elytra
-            - ./srv/pterodactyl/config/config.yml:/etc/elytra/config.yml
+            - ${ELYTRA_CONFIG_DIR:-./srv/elytra/config}/config.yml:/etc/elytra/config.yml
 
 networks:
     default:
