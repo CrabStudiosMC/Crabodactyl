@@ -18,19 +18,18 @@ class SoftwareVersionService
     /** @return array{status: string, latest: ?string, checked: string} */
     public function panelUpdate(bool $refresh = false): array
     {
-        $current = (string) config('app.version');
+        return $this->check('Crabodactyl', (string) config('app.version'), $refresh);
+    }
+
+    public function elytraUpdate(string $current): array
+    {
+        return $this->check('Elytra', $current);
+    }
+
+    private function check(string $repository, string $current, bool $refresh = false): array
+    {
         $includeBeta = $current === 'canary' || (preg_match(self::VERSION, $current, $version) && isset($version[2]));
-
-        return $this->compare($current, $this->latestRelease('Crabodactyl', $refresh, $includeBeta));
-    }
-
-    public function elytraRelease(): array
-    {
-        return $this->latestRelease('Elytra');
-    }
-
-    public function compare(string $current, array $release): array
-    {
+        $release = $this->latestRelease($repository, $refresh, $includeBeta);
         $latest = $release['tag'];
 
         $status = match (true) {
@@ -48,14 +47,7 @@ class SoftwareVersionService
         ];
     }
 
-    public function getDaemon(): ?string
-    {
-        $tag = $this->elytraRelease()['tag'];
-
-        return $tag ? ltrim($tag, 'v') : null;
-    }
-
-    private function newestPanelTag(array $releases): ?string
+    private function newestTag(array $releases): ?string
     {
         $latest = null;
         $newest = null;
@@ -94,7 +86,7 @@ class SoftwareVersionService
             $data = $response->ok() ? $response->json() : null;
             if (is_array($data)) {
                 if ($includeBeta && array_is_list($data)) {
-                    $tag = $this->newestPanelTag($data);
+                    $tag = $this->newestTag($data);
                     $missing = $data === [];
                 } elseif (!$includeBeta) {
                     $candidate = $data['tag_name'] ?? null;

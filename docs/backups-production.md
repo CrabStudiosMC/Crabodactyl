@@ -2,6 +2,14 @@
 
 Crabodactyl and Elytra store each server's backups in an encrypted Rustic repository. The Panel owns metadata, permissions, scheduling, job reconciliation, and repository credentials; Elytra owns repository I/O. A backup is usable only while both sides agree on its server UUID, adapter, snapshot ID, repository location, and password.
 
+## Choosing storage
+
+Local storage is the default. Persist Elytra’s `/var/lib/pterodactyl/rustic-repos` volume. The standard path needs no additional settings.
+
+For S3, configure the panel once under **Admin → Settings → Backups**, then select **S3** in each node’s settings. The panel encrypts the saved configuration with `APP_KEY`. Each authorised node using S3 receives the same bucket credentials at runtime. Use a dedicated bucket and trust all nodes with access to it.
+
+Alternatively, set `RUSTIC_S3_BUCKET`, `RUSTIC_S3_ACCESS_KEY_ID` and `RUSTIC_S3_SECRET_ACCESS_KEY` on the panel. Set the region, endpoint and prefix there too if required. Environment settings take precedence as a group, including legacy AWS credential fallbacks. Partial configuration disables the form and cannot use saved keys. Keep the destination identical when changing configuration sources. Elytra ignores old YAML storage switches.
+
 ## Non-negotiable repository identity
 
 Back up the Panel database and `.env` before changing backup configuration. The following values are part of repository identity and must remain stable for the lifetime of existing backups:
@@ -11,7 +19,7 @@ Back up the Panel database and `.env` before changing backup configuration. The 
 - `RUSTIC_REPOSITORY_BASE_PATH` for local repositories.
 - `RUSTIC_S3_BUCKET` and `RUSTIC_S3_PREFIX` for S3 repositories.
 
-Changing `APP_BACKUP_DRIVER` affects new backups; it does not migrate old snapshots. Keep the old adapter and credentials available until its last snapshot has been removed and both prune passes have completed.
+Changing a node’s backup storage affects new backups; it does not migrate old snapshots. Keep the old adapter and credentials available until its last snapshot has been removed and both prune passes have completed.
 
 The repository-state migration backfills adapter identity from both live and soft-deleted Rustic backup rows. New create jobs persist that identity before contacting Elytra, so a failed first snapshot or later adapter switch cannot make a possible repository undiscoverable. A repository whose Panel rows were hard-deleted before this migration cannot be inferred from the database: inventory historical server prefixes before rollout and do not claim **Delete all** is authoritative for that server until the former adapter has been registered or its exact prefix has been independently verified empty.
 

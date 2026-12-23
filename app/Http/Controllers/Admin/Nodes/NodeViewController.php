@@ -13,10 +13,9 @@ use Illuminate\Contracts\View\Factory as ViewFactory;
 use Pterodactyl\Repositories\Eloquent\NodeRepository;
 use Pterodactyl\Repositories\Eloquent\ServerRepository;
 use Pterodactyl\Traits\Controllers\JavascriptInjection;
-use Pterodactyl\Services\Helpers\SoftwareVersionService;
 use Pterodactyl\Repositories\Eloquent\LocationRepository;
 use Pterodactyl\Repositories\Eloquent\AllocationRepository;
-use Pterodactyl\Enums\Daemon\Adapters;
+use Pterodactyl\Services\Backups\S3BackupSettings;
 
 class NodeViewController extends Controller
 {
@@ -30,7 +29,6 @@ class NodeViewController extends Controller
         private LocationRepository $locationRepository,
         private NodeRepository $repository,
         private ServerRepository $serverRepository,
-        private SoftwareVersionService $versionService,
         private ViewFactory $view,
     ) {}
 
@@ -45,7 +43,6 @@ class NodeViewController extends Controller
         return $this->view->make('admin.nodes.view.index', [
             'node' => $node,
             'stats' => $stats,
-            'version' => $this->versionService,
         ]);
     }
 
@@ -57,7 +54,7 @@ class NodeViewController extends Controller
         return $this->view->make('admin.nodes.view.settings', [
             'node' => $node,
             'locations' => $this->locationRepository->all(),
-            'backupDisks' => Adapters::all_elytra(),
+            's3Ready' => app(S3BackupSettings::class)->ready(),
         ]);
     }
 

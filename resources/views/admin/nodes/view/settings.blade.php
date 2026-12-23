@@ -269,16 +269,11 @@
     <div class="col-sm-6">
       <div class="box">
       <div class="box-header with-border">
-        <h3 class="box-title">Backup Config</h3>
+        <h3 class="box-title">Backups</h3>
       </div>
       <div class="box-body row">
         <div class="form-group col-xs-12">
-        <label for="pBackupDisk" class="form-label">Backup Disk</label>
-        <div>
-        <select name="backupDisk" id="pBackupDisk" class="form-control">
-            <!-- Populated via Script-->
-        </select>
-        </div>
+        @include('admin.nodes.backup-disk')
         </div>
       </div>
       </div>
@@ -315,17 +310,6 @@
     @parent
     <script>
         $(document).ready(function() {
-            const backupDiskSelect = document.getElementById('pBackupDisk');
-            const disks = {!! json_encode($backupDisks ?? []) !!};
-            const selected = '{{ old("backupDisk", $node->backupDisk) }}';
-            disks.forEach(disk => {
-                const option = document.createElement('option');
-                option.value = disk;
-                option.textContent = disk;
-                if (disk === selected) option.selected = true;
-                backupDiskSelect.appendChild(option);
-            });
-
             $('[data-toggle="popover"]').popover({
                 placement: 'auto'
             });

@@ -34,6 +34,23 @@ class SoftwareVersionServiceTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function testMixedNodeVersionsShareOneLookupPerReleaseChannel(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/Elytra/releases?*' => Http::response([
+                ['tag_name' => 'v7.3.0-beta.2', 'draft' => false, 'prerelease' => true],
+            ]),
+            '*/Elytra/releases/latest' => Http::response(['tag_name' => 'v7.2.4']),
+        ]);
+
+        $versions = app(SoftwareVersionService::class);
+        $this->assertSame('available', $versions->elytraUpdate('7.3.0-beta.1')['status']);
+        $this->assertSame('current', $versions->elytraUpdate('v7.3.0-beta.2')['status']);
+        $this->assertSame('current', $versions->elytraUpdate('7.2.4')['status']);
+        Http::assertSentCount(2);
+    }
+
     public function testStableReleaseSupersedesItsBetas(): void
     {
         Http::fake(['*' => Http::response([

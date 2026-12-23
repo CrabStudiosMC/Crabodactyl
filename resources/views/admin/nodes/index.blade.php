@@ -104,7 +104,7 @@
             available: ['arrow-circle-up text-yellow', 'Update available'],
             current: ['check-circle text-green', 'Up to date'],
             development: ['code text-muted', 'Development build'],
-            unpublished: ['minus-circle text-muted', 'No stable releases yet'],
+            unpublished: ['minus-circle text-muted', 'No releases on this channel yet'],
             unavailable: ['question-circle text-muted', 'Update check unavailable'],
         };
 
@@ -155,7 +155,7 @@
                 url: @json(route('admin.nodes.status', [], false)),
                 data: { nodes },
                 dataType: 'json',
-                timeout: 8000,
+                timeout: 12000,
             }).done(render).fail(() => render({})).always(() => {
                 pending = false;
                 if (!document.hidden) timer = setTimeout(pingNodes, 10000);

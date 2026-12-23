@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Pterodactyl\Models\Allocation;
 use Illuminate\Http\RedirectResponse;
 use Prologue\Alerts\AlertsMessageBag;
-use Pterodactyl\Enums\Daemon\Adapters;
+use Pterodactyl\Services\Backups\S3BackupSettings;
 use Illuminate\View\Factory as ViewFactory;
 use Pterodactyl\Http\Controllers\Controller;
 use Illuminate\Validation\ValidationException;
@@ -64,7 +64,7 @@ class NodesController extends Controller
             return redirect()->route('admin.locations');
         }
 
-        return $this->view->make('admin.nodes.new', ['locations' => $locations, 'backupDisks' => Adapters::all_elytra()]);
+        return $this->view->make('admin.nodes.new', ['locations' => $locations, 's3Ready' => app(S3BackupSettings::class)->ready()]);
     }
 
     /**

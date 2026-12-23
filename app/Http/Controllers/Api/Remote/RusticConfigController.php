@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Pterodactyl\Models\Backup;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
+use Pterodactyl\Services\Backups\S3BackupSettings;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Exceptions\Http\HttpForbiddenException;
 
@@ -14,7 +15,7 @@ class RusticConfigController extends Controller
 {
     /**
      * Get rustic configuration for a server.
-     * This endpoint is called by Wings to get the rustic backup configuration.
+     * This endpoint is called by Elytra to get the rustic backup configuration.
      */
     public function show(Request $request, string $uuid): JsonResponse
     {
@@ -53,18 +54,19 @@ class RusticConfigController extends Controller
             ]);
         }
 
+        $s3 = $type === 's3' ? app(S3BackupSettings::class)->configuration() : [];
+        if ($type === 's3' && !S3BackupSettings::configured($s3)) {
+            return response()->json(['error' => 'Configure shared S3 storage in Admin Settings → Backups first.'], 400);
+        }
+
         $config = [
             'backup_type' => $type,
             'repository_password' => $this->getRepositoryPassword($server),
-            'repository_path' => $this->getRepositoryPath($server, $type),
+            'repository_path' => $this->getRepositoryPath($server, $type, $s3),
         ];
 
         if ($type === 's3') {
-            $s3Credentials = $this->getS3Credentials($server);
-            if (!$s3Credentials) {
-                return response()->json(['error' => 'S3 credentials not configured for this server'], 400);
-            }
-            $config['s3_credentials'] = $s3Credentials;
+            $config['s3_credentials'] = $this->getS3Credentials($s3);
         }
 
         return response()->json($config);
@@ -102,7 +104,7 @@ class RusticConfigController extends Controller
     /**
      * Get server-specific repository path.
      */
-    private function getRepositoryPath(Server $server, string $type): string
+    private function getRepositoryPath(Server $server, string $type, array $s3Config): string
     {
         if ($type === 'local') {
             $basePath = config('backups.disks.rustic_local.repository_base_path', '/var/lib/pterodactyl/rustic-repos');
@@ -111,29 +113,14 @@ class RusticConfigController extends Controller
         }
 
         // For S3, return the actual S3 path that rustic will use
-        $s3Config = config('backups.disks.rustic_s3');
         $bucket = $s3Config['bucket'] ?? '';
         $prefix = rtrim($s3Config['prefix'] ?? 'rustic-repos/', '/');
 
-        if (empty($bucket)) {
-            throw new \InvalidArgumentException('S3 bucket not configured for rustic backups');
-        }
-
-        // Return the full S3 path for this server's repository
-        return sprintf('%s/%s/%s', $bucket, $prefix, $server->uuid);
+        return $bucket . '/' . ($prefix !== '' ? $prefix . '/' : '') . $server->uuid;
     }
 
-    /**
-     * Get S3 credentials for rustic S3 backups from global configuration.
-     */
-    private function getS3Credentials(Server $server): ?array
+    private function getS3Credentials(array $config): array
     {
-        $config = config('backups.disks.rustic_s3');
-
-        if (empty($config['bucket'])) {
-            return null;
-        }
-
         return [
             'access_key_id' => $config['key'] ?? '',
             'secret_access_key' => $config['secret'] ?? '',
