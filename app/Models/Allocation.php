@@ -1,6 +1,9 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Models;
+
+use Illuminate\Database\Eloquent\Builder;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -77,6 +80,16 @@ class Allocation extends Model
         'server_id' => 'nullable|exists:servers,id',
         'notes' => 'nullable|string|max:256',
     ];
+
+    public function scopeOrderByIp(Builder $query): Builder
+    {
+        $connection = $query->getConnection();
+        if ($connection->getDriverName() === 'sqlite') {
+            $connection->getPdo()->createFunction('INET_ATON', 'ip2long', 1);
+        }
+
+        return $query->orderByRaw($connection->getDriverName() === 'pgsql' ? 'ip::inet' : 'INET_ATON(ip)');
+    }
 
     public function getRouteKeyName(): string
     {

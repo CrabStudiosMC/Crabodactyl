@@ -26,7 +26,7 @@ class ProcessRunnableCommand extends Command
             ->whereRelation('server.node', 'maintenance_mode', false)
             ->doesntHave('server.transfer')
             ->where('is_active', true)
-            ->whereRaw('next_run_at <= NOW()')
+            ->where('next_run_at', '<=', now())
             ->get();
 
         if ($schedules->count() < 1) {

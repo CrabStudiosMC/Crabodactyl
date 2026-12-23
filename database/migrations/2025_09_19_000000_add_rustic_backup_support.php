@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -13,6 +14,7 @@ return new class extends Migration
     public function up(): void
     {
         switch (DB::connection()->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            case 'sqlite':
             case 'mysql':
                 Schema::table('backups', function (Blueprint $table) {
                     // Modify the disk column to support rustic adapters
@@ -56,6 +58,7 @@ return new class extends Migration
     public function down(): void
     {
         switch (DB::connection()->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            case 'sqlite':
             case 'mysql':
                 Schema::table('backups', function (Blueprint $table) {
                     // Revert disk column to original enum values

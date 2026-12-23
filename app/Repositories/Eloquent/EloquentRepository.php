@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Repositories\Eloquent;
 
 use Illuminate\Http\Request;
@@ -277,7 +278,7 @@ abstract class EloquentRepository extends Repository implements RepositoryInterf
 
     if ($driver === 'mysql' || $driver === 'mariadb') {
       $statement = "INSERT IGNORE INTO $table ($columns) VALUES $parameters";
-    } elseif ($driver === 'pgsql') {
+    } elseif ($driver === 'pgsql' || $driver === 'sqlite') {
       $statement = "INSERT INTO $table ($columns) VALUES $parameters ON CONFLICT DO NOTHING";
     } else {
       throw new \RuntimeException("Unsupported database driver: $driver");

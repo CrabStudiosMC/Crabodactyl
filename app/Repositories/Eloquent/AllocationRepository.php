@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Repositories\Eloquent;
 
 use Pterodactyl\Models\Allocation;
@@ -27,29 +28,6 @@ class AllocationRepository extends EloquentRepository implements AllocationRepos
             ->where('node_id', $node)
             ->get()
             ->pluck('id')
-            ->toArray();
-    }
-
-    /**
-     * Return a concatenated result set of node ips that already have at least one
-     * server assigned to that IP. This allows for filtering out sets for
-     * dedicated allocation IPs.
-     *
-     * If an array of nodes is passed the results will be limited to allocations
-     * in those nodes.
-     */
-    protected function getDiscardableDedicatedAllocations(array $nodes = []): array
-    {
-        $query = Allocation::query()->selectRaw('CONCAT_WS("-", node_id, ip) as result');
-
-        if (!empty($nodes)) {
-            $query->whereIn('node_id', $nodes);
-        }
-
-        return $query->whereNotNull('server_id')
-            ->groupByRaw('CONCAT(node_id, ip)')
-            ->get()
-            ->pluck('result')
             ->toArray();
     }
 
@@ -82,17 +60,12 @@ class AllocationRepository extends EloquentRepository implements AllocationRepos
             });
         }
 
-        // If this allocation should not be shared with any other servers get
-        // the data and modify the query as necessary,
         if ($dedicated) {
-            $discard = $this->getDiscardableDedicatedAllocations($nodes);
-
-            if (!empty($discard)) {
-                $query->whereNotIn(
-                    $this->getBuilder()->raw('CONCAT_WS("-", node_id, ip)'),
-                    $discard
-                );
-            }
+            $query->whereNotExists(fn ($used) => $used->selectRaw('1')
+                ->from('allocations as used')
+                ->whereColumn('used.node_id', 'allocations.node_id')
+                ->whereColumn('used.ip', 'allocations.ip')
+                ->whereNotNull('used.server_id'));
         }
 
         return $query->inRandomOrder()->first();

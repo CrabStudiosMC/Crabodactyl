@@ -6,7 +6,6 @@ namespace Pterodactyl\Repositories\Eloquent;
 use Pterodactyl\Models\Node;
 use Illuminate\Support\Collection;
 use Pterodactyl\Contracts\Repository\NodeRepositoryInterface;
-use Illuminate\Support\Facades\DB;
 
 
 class NodeRepository extends EloquentRepository implements NodeRepositoryInterface
@@ -109,30 +108,16 @@ class NodeRepository extends EloquentRepository implements NodeRepositoryInterfa
     public function loadNodeAllocations(Node $node, bool $refresh = false): Node
     {
 
-        switch (DB::getPdo()->getAttribute(DB::getPdo()::ATTR_DRIVER_NAME)) {
-            case 'mysql':
-                $node->setRelation(
-                    'allocations',
-                    $node->allocations()
-                        ->orderByRaw('server_id IS NOT NULL DESC, server_id IS NULL')
-                        ->orderByRaw('INET_ATON(ip) ASC')
-                        ->orderBy('port')
-                        ->with('server:id,name')
-                        ->paginate(50)
-                );
-                break;
-            case 'pgsql':
-                $node->setRelation(
-                    'allocations',
-                    $node->allocations()
-                        ->orderByRaw('server_id IS NOT NULL DESC, server_id IS NULL')
-                        ->orderByRaw('ip::inet ASC')
-                        ->orderBy('port')
-                        ->with('server:id,name')
-                        ->paginate(50)
-                );
-                break;
-        }
+        $node->setRelation(
+            'allocations',
+            $node->allocations()
+                ->orderByRaw('server_id IS NOT NULL DESC, server_id IS NULL')
+                ->orderByIp()
+                ->orderBy('port')
+                ->with('server:id,name')
+                ->paginate(50)
+        );
+
         return $node;
     }
 
