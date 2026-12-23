@@ -157,6 +157,7 @@ class NodeRepository extends EloquentRepository implements NodeRepositoryInterfa
                 'id' => $item->id,
                 'text' => $item->name,
                 'allocations' => $item->ports,
+                'allocation_ips' => $item->allocations->pluck('ip')->unique()->values(),
             ];
         })->values();
     }

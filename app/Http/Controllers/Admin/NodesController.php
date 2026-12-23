@@ -7,12 +7,14 @@ use Illuminate\View\View;
 use Illuminate\Http\Request;
 use Pterodactyl\Models\Node;
 use Illuminate\Http\Response;
+use Illuminate\Http\JsonResponse;
 use Pterodactyl\Models\Allocation;
 use Illuminate\Http\RedirectResponse;
 use Prologue\Alerts\AlertsMessageBag;
 use Pterodactyl\Enums\Daemon\Adapters;
 use Illuminate\View\Factory as ViewFactory;
 use Pterodactyl\Http\Controllers\Controller;
+use Illuminate\Validation\ValidationException;
 use Pterodactyl\Services\Nodes\NodeUpdateService;
 use Illuminate\Cache\Repository as CacheRepository;
 use Pterodactyl\Services\Nodes\NodeCreationService;
@@ -20,6 +22,7 @@ use Pterodactyl\Services\Nodes\NodeDeletionService;
 use Pterodactyl\Services\Allocations\AssignmentService;
 use Pterodactyl\Services\Helpers\SoftwareVersionService;
 use Pterodactyl\Http\Requests\Admin\Node\NodeFormRequest;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Pterodactyl\Contracts\Repository\NodeRepositoryInterface;
 use Pterodactyl\Contracts\Repository\ServerRepositoryInterface;
 use Pterodactyl\Http\Requests\Admin\Node\AllocationFormRequest;
@@ -166,9 +169,21 @@ class NodesController extends Controller
      * @throws \Pterodactyl\Exceptions\Service\Allocation\PortOutOfRangeException
      * @throws \Pterodactyl\Exceptions\Service\Allocation\TooManyPortsInRangeException
      */
-    public function createAllocation(AllocationFormRequest $request, Node $node): RedirectResponse
+    public function createAllocation(AllocationFormRequest $request, Node $node): RedirectResponse|JsonResponse
     {
-        $this->assignmentService->handle($node, $request->normalize());
+        if ($request->expectsJson()) {
+            try {
+                $created = $this->assignmentService->handle($node, $request->validated(), returnCreated: true);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'allocation_ports' => 'One or more ports already exist on this IP address. Choose unused ports or select an existing allocation.',
+                ]);
+            }
+
+            return response()->json(['allocations' => $created], 201);
+        }
+
+        $this->assignmentService->handle($node, $request->validated());
         $this->alert->success(trans('admin/node.notices.allocations_added'))->flash();
 
         return redirect()->route('admin.nodes.view.allocation', $node->id);
