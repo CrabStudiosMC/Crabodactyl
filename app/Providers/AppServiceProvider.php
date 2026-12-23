@@ -96,10 +96,9 @@ class AppServiceProvider extends ServiceProvider
       }
     }
 
-    // Only load the settings service provider if the environment
-    // is configured to allow it.
-    if (!PanelDatabase::pending() && !config('pterodactyl.load_environment_only', false) && $this->app->environment() !== 'testing'
-      && !$request?->is('health')) {
+    // Fresh installs must be able to run key:generate before loading encrypted settings.
+    if (config('app.key') && !PanelDatabase::pending() && !config('pterodactyl.load_environment_only', false)
+      && $this->app->environment() !== 'testing' && !$request?->is('health')) {
       $this->app->register(SettingsServiceProvider::class);
     }
 
