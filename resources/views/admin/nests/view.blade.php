@@ -56,7 +56,7 @@
                     <label class="control-label">Author</label>
                     <div>
                         <input type="text" readonly class="form-control" value="{{ $nest->author }}" />
-                        <p class="text-muted small">The author of this service option. Please direct questions and issues to them unless this is an official option authored by <code>support@pterodactyl.io</code>.</p>
+                        <p class="text-muted small">Contact the nest author with questions about this configuration.</p>
                     </div>
                 </div>
                 <div class="form-group">
@@ -75,6 +75,10 @@
         <div class="box box-primary">
             <div class="box-header with-border">
                 <h3 class="box-title">Nest Eggs</h3>
+                <div class="box-tools">
+                    <button type="button" class="btn btn-sm btn-success" data-toggle="modal" data-target="#eggImportModal" data-nest-id="{{ $nest->id }}"><i class="fa fa-upload" aria-hidden="true"></i> Import Egg</button>
+                    <a href="{{ route('admin.nests.egg.new', ['nest_id' => $nest->id]) }}" class="btn btn-primary btn-sm">New Egg</a>
+                </div>
             </div>
             <div class="box-body table-responsive no-padding">
                 <table class="table table-hover">
@@ -86,10 +90,22 @@
                         <th class="text-center">Servers</th>
                         <th class="text-center"></th>
                     </tr>
-                    @foreach($nest->eggs as $egg)
+                    @forelse ($nest->eggs as $egg)
                         <tr>
                             <td class="align-middle"><code>{{ $egg->id }}</code></td>
-                            <td class="align-middle"><a href="{{ route('admin.nests.egg.view', $egg->id) }}" data-toggle="tooltip" data-placement="right" title="{{ $egg->author }}">{{ $egg->name }}</a></td>
+                            <td class="align-middle">
+                                @if ($egg->icon && preg_match('~^data:image/(png|jpeg|webp|gif);base64,~', $egg->icon))
+                                    <img src="{{ $egg->icon }}" width="24" height="24" alt="" loading="lazy">
+                                @endif
+                                <a href="{{ route('admin.nests.egg.view', $egg->id) }}" data-toggle="tooltip" data-placement="right" title="{{ $egg->author }}">{{ $egg->name }}</a>
+                                @if ($egg->tags)
+                                    <div>
+                                        @foreach ($egg->tags as $tag)
+                                            <span class="label label-info">{{ $tag }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </td>
                             <td class="col-xs-6 align-middle">{{ $egg->description }}</td>
                             <td class="align-middle">
                                 <a href="{{ route('admin.nests.egg.updates', $egg->id) }}">
@@ -112,19 +128,20 @@
                                 <a href="{{ route('admin.nests.egg.export', ['egg' => $egg->id]) }}"><i class="fa fa-download"></i></a>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="6" class="text-center">Import an egg or create one to get started.</td></tr>
+                    @endforelse
                 </table>
-            </div>
-            <div class="box-footer">
-                <a href="{{ route('admin.nests.egg.new') }}"><button class="btn btn-success btn-sm pull-right">New Egg</button></a>
             </div>
         </div>
     </div>
 </div>
+@include('admin.eggs.import-modal')
 @endsection
 
 @section('footer-scripts')
     @parent
+    @include('admin.eggs.import-scripts')
     <script>
         $('#deleteButton').on('mouseenter', function (event) {
             $(this).find('i').html(' Delete Nest');

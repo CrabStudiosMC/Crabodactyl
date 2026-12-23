@@ -20,18 +20,6 @@
 // SOFTWARE.
 
 $(document).ready(function() {
-    $('#pNestId').select2({
-        placeholder: 'Select a Nest',
-    }).change();
-
-    $('#pEggId').select2({
-        placeholder: 'Select a Nest Egg',
-    });
-
-    $('#pPackId').select2({
-        placeholder: 'Select a Service Pack',
-    });
-
     $('#pNodeId').select2({
         placeholder: 'Select a Node',
     }).change();
@@ -72,79 +60,6 @@ $('#pNodeId').on('change', function() {
             updateAdditionalAllocations();
         }
     });
-});
-
-$('#pNestId').on('change', function(event) {
-    const nestId = $(this).val();
-    $('#pEggId').html('').select2({
-        data: $.map(_.get(Pyrodactyl.nests, $(this).val() + '.eggs', []), function(item) {
-            return {
-                id: item.id,
-                text: item.name,
-            };
-        }),
-    }).change();
-});
-
-$('#pEggId').on('change', function(event) {
-    let parentChain = _.get(Pyrodactyl.nests, $('#pNestId').val(), null);
-    let objectChain = _.get(parentChain, 'eggs.' + $(this).val(), null);
-
-    const images = _.get(objectChain, 'docker_images', {})
-    $('#pDefaultContainer').html('');
-    const keys = Object.keys(images);
-    for (let i = 0; i < keys.length; i++) {
-        let opt = document.createElement('option');
-        opt.value = images[keys[i]];
-        opt.innerText = keys[i] + " (" + images[keys[i]] + ")";
-        $('#pDefaultContainer').append(opt);
-    }
-
-    if (!_.get(objectChain, 'startup', false)) {
-        $('#pStartup').val(_.get(parentChain, 'startup', 'ERROR: Startup Not Defined!'));
-    } else {
-        $('#pStartup').val(_.get(objectChain, 'startup'));
-    }
-
-    $('#pPackId').html('').select2({
-        data: [{ id: 0, text: 'No Service Pack' }].concat(
-            $.map(_.get(objectChain, 'packs', []), function(item, i) {
-                return {
-                    id: item.id,
-                    text: item.name + ' (' + item.version + ')',
-                };
-            })
-        ),
-    });
-
-    function escapeHtml(str) {
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(str));
-        return div.innerHTML;
-    }
-
-    const variableIds = {};
-    $('#appendVariablesTo').html('');
-    $.each(_.get(objectChain, 'variables', []), function(i, item) {
-        variableIds[item.env_variable] = 'var_ref_' + item.id;
-
-        let isRequired = (item.required === 1) ? '<span class="label label-danger">Required</span> ' : '';
-        let dataAppend = ' \
-            <div class="form-group col-sm-6"> \
-                <label for="var_ref_' + escapeHtml(item.id) + '" class="control-label">' + isRequired + escapeHtml(item.name) + '</label> \
-                <input type="text" id="var_ref_' + escapeHtml(item.id) + '" autocomplete="off" name="environment[' + escapeHtml(item.env_variable) + ']" class="form-control" value="' + escapeHtml(item.default_value) + '" /> \
-                <p class="text-muted small">' + escapeHtml(item.description) + '<br /> \
-                <strong>Access in Startup:</strong> <code>{{' + escapeHtml(item.env_variable) + '}}</code><br /> \
-                <strong>Validation Rules:</strong> <code>' + escapeHtml(item.rules) + '</code></small></p> \
-            </div> \
-        ';
-        $('#appendVariablesTo').append(dataAppend);
-    });
-
-    // If you receive a warning on this line, it should be fine to ignore. this function is
-    // defined in "resources/views/admin/servers/new.blade.php" near the bottom of the file.
-    serviceVariablesUpdated($('#pEggId').val(), variableIds);
-    setupPaperSelectors(objectChain, $('#pDefaultContainer'));
 });
 
 $('#pAllocation').on('change', function() {

@@ -35,7 +35,7 @@
                 <input type="url" class="form-control" name="update_url" id="update_url" maxlength="2048" value="{{ old('update_url', $egg->update_url) }}">
                 <span class="input-group-btn"><button class="btn btn-primary">Save source</button></span>
             </div>
-            <p class="help-block">Use a direct JSON URL on a trusted host listed in <code>ALLOWED_EGG_HOSTS</code>. The scheduler checks daily. Clear and save to disable checks.</p>
+            <p class="help-block">Use a Pelican catalogue link or a direct JSON or YAML link on a host listed in <code>ALLOWED_EGG_HOSTS</code>. Daily checks only report differences. Clear and save to disable checks.</p>
         </form>
         @if($egg->update_url)
             <form action="{{ route('admin.nests.egg.updates.check', $egg->id) }}" method="POST">
@@ -105,7 +105,17 @@
                     @foreach(['Current' => data_get($local, $key), ($previous ? 'Previous' : 'Upstream') => $value] as $label => $content)
                         <div class="col-sm-6">
                             <small class="text-muted">{{ $label }}</small>
-                            <pre class="pre-scrollable">{{ is_string($content) && $content !== '' ? $content : json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre>
+                            @if($key === 'icon')
+                                <div>
+                                    @if($content)
+                                        <img src="{{ $content }}" alt="{{ $label }} egg icon" width="48" height="48">
+                                    @else
+                                        No icon
+                                    @endif
+                                </div>
+                            @else
+                                <pre class="pre-scrollable">{{ is_string($content) && $content !== '' ? $content : json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre>
+                            @endif
                         </div>
                     @endforeach
                 </div>

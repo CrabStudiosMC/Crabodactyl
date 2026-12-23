@@ -1,7 +1,7 @@
 {
-    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "_comment": "Modified by Crabodactyl. DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
     "meta": {
-        "version": "PTDL_v1",
+        "version": "PTDL_v2",
         "update_url": null
     },
     "exported_at": "2022-01-18T07:07:27-05:00",
@@ -11,9 +11,9 @@
     "features": [
         "steam_disk_space"
     ],
-    "images": [
-        "ghcr.io\/pterodactyl\/games:source"
-    ],
+    "docker_images": {
+        "ghcr.io\/pterodactyl\/games:source": "ghcr.io\/pterodactyl\/games:source"
+    },
     "file_denylist": [],
     "startup": ".\/srcds_run -game insurgency -console -port {{SERVER_PORT}} +map {{SRCDS_MAP}} +ip 0.0.0.0 -strictportbind -norestart",
     "config": {
@@ -37,7 +37,8 @@
             "default_value": "237410",
             "user_viewable": true,
             "user_editable": false,
-            "rules": "required|regex:\/^(237410)$\/"
+            "rules": "required|regex:\/^(237410)$\/",
+            "field_type": "text"
         },
         {
             "name": "Default Map",
@@ -46,7 +47,8 @@
             "default_value": "sinjar",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|regex:\/^(\\w{1,20})$\/"
+            "rules": "required|regex:\/^(\\w{1,20})$\/",
+            "field_type": "text"
         }
     ]
 }

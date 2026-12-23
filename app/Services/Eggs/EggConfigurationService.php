@@ -1,13 +1,12 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Eggs;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Pterodactyl\Models\Server;
-use Illuminate\Support\Facades\Log;
 use Pterodactyl\Services\Servers\ServerConfigurationStructureService;
-
 
 class EggConfigurationService
 {
@@ -63,7 +62,8 @@ class EggConfigurationService
             ];
         }
 
-        $signal = substr($stop, 1);
+        // Both ^C and ^^C denote an interrupt. Elytra expects just C.
+        $signal = strcasecmp($stop, '^^C') === 0 ? 'C' : substr($stop, 1);
 
         return [
             'type' => 'signal',
@@ -71,11 +71,24 @@ class EggConfigurationService
         ];
     }
 
-    protected function replacePlaceholders(Server $server, object $configs): array
+    protected function replacePlaceholders(Server $server, object|array $configs): array
     {
-        // Get the legacy configuration structure for the server so that we
-        // can property map the egg placeholders to values.
+        // Expose both Pterodactyl v2 and Pelican v3 paths without changing the stored egg.
         $structure = $this->configurationStructureService->handle($server, [], true);
+        $build = $structure['build'];
+        $structure['allocations']['default'] = $build['default'];
+        $structure['environment'] = $build['env'] + [
+            'SERVER_MEMORY' => $build['memory'],
+            'SERVER_IP' => $build['default']['ip'],
+            'SERVER_PORT' => $build['default']['port'],
+        ];
+        $structure['build']['env'] = $structure['environment'];
+        $structure['build'] += [
+            'memory_limit' => $build['memory'] + $build['overhead_memory'],
+            'cpu_limit' => $build['cpu'],
+            'io_weight' => $build['io'],
+            'disk_space' => $build['disk'],
+        ];
 
         $response = [];
         // Normalize the output of the configuration for the new Wings Daemon to more
@@ -119,87 +132,24 @@ class EggConfigurationService
         return $response;
     }
 
-    /**
-     * Replaces the legacy modifies from eggs with their new counterpart. The legacy Daemon would
-     * set SERVER_MEMORY, SERVER_IP, and SERVER_PORT with their respective values on the Daemon
-     * side. Ensure that anything referencing those properly replaces them with the matching config
-     * value.
-     */
-    protected function replaceLegacyModifiers(string $key, string $value): string
-    {
-        switch ($key) {
-            case 'config.docker.interface':
-                $replace = 'config.docker.network.interface';
-                break;
-            case 'server.build.env.SERVER_MEMORY':
-            case 'env.SERVER_MEMORY':
-                $replace = 'server.build.memory';
-                break;
-            case 'server.build.env.SERVER_IP':
-            case 'env.SERVER_IP':
-                $replace = 'server.build.default.ip';
-                break;
-            case 'server.build.env.SERVER_PORT':
-            case 'env.SERVER_PORT':
-                $replace = 'server.build.default.port';
-                break;
-            default:
-                // By default, we don't need to change anything, only if we ended up matching a specific legacy item.
-                $replace = $key;
-        }
-
-        return str_replace("{{{$key}}}", "{{{$replace}}}", $value);
-    }
-
     protected function matchAndReplaceKeys(mixed $value, array $structure): mixed
     {
-        preg_match_all('/{{(?<key>[\w.-]*)}}/', $value, $matches);
-
-        foreach ($matches['key'] as $key) {
-            // Matched something in {{server.X}} format, now replace that with the actual
-            // value from the server properties.
-            //
-            // The Daemon supports server.X, env.X, and config.X placeholders.
-            if (!Str::startsWith($key, ['server.', 'env.', 'config.'])) {
-                continue;
-            }
-
-            // Don't do a replacement on anything that is not a string, we don't want to unintentionally
-            // modify the resulting output.
-            if (!is_string($value)) {
-                continue;
-            }
-
-            $value = $this->replaceLegacyModifiers($key, $value);
-
-            // We don't want to do anything with config keys since the Daemon will need to handle
-            // that. For example, the Spigot egg uses "config.docker.interface" to identify the Docker
-            // interface to proxy through, but the Panel would be unaware of that.
-            if (Str::startsWith($key, 'config.')) {
-                continue;
-            }
-
-            // Replace anything starting with "server." with the value out of the server configuration
-            // array that used to be created for the old daemon.
-            if (Str::startsWith($key, 'server.')) {
-                $plucked = Arr::get($structure, preg_replace('/^server\./', '', $key), '');
-
-                $value = str_replace("{{{$key}}}", $plucked, $value);
-                continue;
-            }
-
-            // Finally, replace anything starting with env. with the expected environment
-            // variable from the server configuration.
-            $plucked = Arr::get(
-                $structure,
-                preg_replace('/^env\./', 'build.env.', $key),
-                ''
-            );
-
-            $value = str_replace("{{{$key}}}", $plucked, $value);
+        if (!is_string($value)) {
+            return $value;
         }
 
-        return $value;
+        // Substitute once so a variable value containing another placeholder stays literal.
+        return preg_replace_callback('/{{(server|env|config)\.([\w.-]+)}}/', function ($match) use ($structure) {
+            if ($match[1] === 'config') {
+                // Elytra resolves its own configuration at startup.
+                return $match[2] === 'docker.interface' ? '{{config.docker.network.interface}}' : $match[0];
+            }
+
+            $path = $match[1] === 'env' ? 'environment.' . $match[2] : $match[2];
+            $replacement = Arr::get($structure, $path);
+
+            return is_scalar($replacement) ? (string) $replacement : '';
+        }, $value);
     }
 
     /**

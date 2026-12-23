@@ -233,8 +233,9 @@ Route::group(['prefix' => 'nests'], function () {
     Route::post('/egg/{egg:id}/updates/apply', [Admin\Nests\EggUpstreamController::class, 'apply'])->name('admin.nests.egg.updates.apply');
 
     Route::post('/new', [Admin\Nests\NestController::class, 'store']);
-    Route::post('/import', [Admin\Nests\EggShareController::class, 'import'])->name('admin.nests.egg.import');
-    Route::post('/importFromUrl', [Admin\Nests\EggShareController::class, 'importFromUrl'])->name('admin.nests.egg.import_url');
+    Route::get('/catalogue', [Admin\Nests\EggImportController::class, 'catalogue'])->name('admin.nests.egg.catalogue');
+    Route::post('/import/preview', [Admin\Nests\EggImportController::class, 'preview'])->name('admin.nests.egg.preview');
+    Route::post('/import', [Admin\Nests\EggImportController::class, 'install'])->name('admin.nests.egg.install');
     Route::post('/egg/new', [Admin\Nests\EggController::class, 'store']);
     Route::post('/egg/{egg:id}/variables', [Admin\Nests\EggVariableController::class, 'store']);
 

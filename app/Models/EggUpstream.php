@@ -16,7 +16,7 @@ class EggUpstream extends Model
 {
     // Identity, inheritance, privileges and the source URL always stay local.
     public const FIELDS = [
-        'name', 'description', 'features', 'docker_images', 'file_denylist', 'startup',
+        'name', 'description', 'icon', 'tags', 'features', 'docker_images', 'file_denylist', 'startup_commands',
         'config_files', 'config_startup', 'config_logs', 'config_stop',
         'script_install', 'script_entry', 'script_container',
     ];
@@ -35,4 +35,18 @@ class EggUpstream extends Model
         'candidate' => 'array',
         'previous' => 'array',
     ];
+
+    public static function definition(Egg $egg): array
+    {
+        $fields = $egg->only(self::FIELDS);
+        $fields['startup_commands'] = self::encodeCommands($egg->startupCommandOptions());
+
+        return $fields;
+    }
+
+    public static function encodeCommands(array $commands): string
+    {
+        // The first command is the default. JSON columns can reorder nested object keys.
+        return json_encode($commands, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
 }

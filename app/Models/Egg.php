@@ -11,6 +11,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 /**
  * @property int $id
  * @property string $uuid
+ * @property string|null $source_uuid
+ * @property string|null $icon
+ * @property string[]|null $tags
+ * @property array<string, string>|null $startup_commands
  * @property int $nest_id
  * @property string $author
  * @property string $name
@@ -64,7 +68,7 @@ class Egg extends Model
     /**
      * Defines the current egg export version.
      */
-    public const EXPORT_VERSION = 'PTDL_v2';
+    public const EXPORT_VERSION = 'PLCN_v3';
 
     /**
      * Different features that can be enabled on any given egg. These are used internally
@@ -88,6 +92,9 @@ class Egg extends Model
     protected $fillable = [
         'name',
         'description',
+        'icon',
+        'tags',
+        'startup_commands',
         'features',
         'docker_images',
         'force_outgoing_ip',
@@ -115,6 +122,8 @@ class Egg extends Model
         'force_outgoing_ip' => 'boolean',
         'copy_script_from' => 'integer',
         'features' => 'array',
+        'tags' => 'array',
+        'startup_commands' => 'array',
         'docker_images' => 'array',
         'file_denylist' => 'array',
     ];
@@ -122,7 +131,13 @@ class Egg extends Model
     public static array $validationRules = [
         'nest_id' => 'required|bail|numeric|exists:nests,id',
         'uuid' => 'required|string|size:36',
+        'source_uuid' => 'nullable|uuid',
         'name' => 'required|string|max:191',
+        'icon' => ['nullable', 'string', 'max:1048576', 'regex:~^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$~D'],
+        'tags' => 'nullable|array|list|max:64',
+        'tags.*' => 'string|max:191',
+        'startup_commands' => 'nullable|array|max:64',
+        'startup_commands.*' => 'required|string',
         'description' => 'string|nullable',
         'features' => 'array|nullable',
         'author' => 'required|string|email',
@@ -149,6 +164,12 @@ class Egg extends Model
         'config_files' => null,
         'update_url' => null,
     ];
+
+    /** @return array<string, string> */
+    public function startupCommandOptions(): array
+    {
+        return $this->startup_commands ?: ['Default' => $this->startup];
+    }
 
     /**
      * Returns the install script for the egg; if egg is copying from another

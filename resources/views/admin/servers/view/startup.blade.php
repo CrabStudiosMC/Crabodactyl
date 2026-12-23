@@ -24,6 +24,10 @@
                 <div class="box-header with-border">
                     <h3 class="box-title">Startup Command Modification</h3>
                 </div>
+                <div class="box-body" hidden>
+                    <label for="pStartupPreset" class="form-label">Startup preset</label>
+                    <select id="pStartupPreset" class="form-control"></select>
+                </div>
                 <div class="box-body">
                     <label for="pStartup" class="form-label">Startup Command</label>
                     <input id="pStartup" name="startup" class="form-control" type="text" value="{{ old('startup', $server->startup) }}" />
@@ -60,11 +64,7 @@
                         <label for="pNestId">Nest</label>
                         <select name="nest_id" id="pNestId" class="form-control">
                             @foreach($nests as $nest)
-                                <option value="{{ $nest->id }}"
-                                    @if($nest->id === $server->nest_id)
-                                        selected
-                                    @endif
-                                >{{ $nest->name }}</option>
+                                <option value="{{ $nest->id }}" @selected($nest->id == old('nest_id', $server->nest_id))>{{ $nest->name }}</option>
                             @endforeach
                         </select>
                         <p class="small text-muted no-margin">Select the Nest that this server will be grouped into.</p>
@@ -106,90 +106,5 @@
 
 @section('footer-scripts')
     @parent
-    {!! Theme::js('vendor/lodash/lodash.js') !!}
-    {!! Theme::js('js/admin/server/paper.js') !!}
-    <script>
-    function escapeHtml(str) {
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(str));
-        return div.innerHTML;
-    }
-
-    $(document).ready(function () {
-        $('#pEggId').select2({placeholder: 'Select a Nest Egg'}).on('change', function () {
-            var selectedEgg = _.isNull($(this).val()) ? $(this).find('option').first().val() : $(this).val();
-            var parentChain = _.get(Pyrodactyl.nests, $("#pNestId").val());
-            var objectChain = _.get(parentChain, 'eggs.' + selectedEgg);
-
-            const images = _.get(objectChain, 'docker_images', [])
-            $('#pDockerImage').html('');
-            const keys = Object.keys(images);
-            for (let i = 0; i < keys.length; i++) {
-                let opt = document.createElement('option');
-                opt.value = images[keys[i]];
-                opt.innerText = keys[i] + " (" + images[keys[i]] + ")";
-                if (objectChain.id === parseInt(Pyrodactyl.server.egg_id) && Pyrodactyl.server.image == opt.value) {
-                    opt.selected = true
-                }
-                $('#pDockerImage').append(opt);
-            }
-            $('#pDockerImage').on('change', function () {
-                $('#pDockerImageCustom').val('');
-            })
-
-            if (objectChain.id === parseInt(Pyrodactyl.server.egg_id)) {
-                if ($('#pDockerImage').val() != Pyrodactyl.server.image) {
-                    $('#pDockerImageCustom').val(Pyrodactyl.server.image);
-                }
-            }
-
-            if (!_.get(objectChain, 'startup', false)) {
-                $('#pDefaultStartupCommand').val(_.get(parentChain, 'startup', 'ERROR: Startup Not Defined!'));
-            } else {
-                $('#pDefaultStartupCommand').val(_.get(objectChain, 'startup'));
-            }
-
-            $('#appendVariablesTo').html('');
-            $.each(_.get(objectChain, 'variables', []), function (i, item) {
-                var setValue = _.get(Pyrodactyl.server_variables, item.env_variable, item.default_value);
-                var isRequired = (item.required === 1) ? '<span class="label label-danger">Required</span> ' : '';
-                var dataAppend = ' \
-                    <div class="col-xs-12"> \
-                        <div class="box"> \
-                            <div class="box-header with-border"> \
-                                <h3 class="box-title">' + isRequired + escapeHtml(item.name) + '</h3> \
-                            </div> \
-                            <div class="box-body"> \
-                                <input name="environment[' + escapeHtml(item.env_variable) + ']" class="form-control" type="text" id="egg_variable_' + escapeHtml(item.env_variable) + '" /> \
-                                <p class="no-margin small text-muted">' + escapeHtml(item.description) + '</p> \
-                            </div> \
-                            <div class="box-footer"> \
-                                <p class="no-margin text-muted small"><strong>Startup Command Variable:</strong> <code>' + escapeHtml(item.env_variable) + '</code></p> \
-                                <p class="no-margin text-muted small"><strong>Input Rules:</strong> <code>' + escapeHtml(item.rules) + '</code></p> \
-                            </div> \
-                        </div> \
-                    </div>';
-                $('#appendVariablesTo').append(dataAppend).find('#egg_variable_' + item.env_variable).val(setValue);
-            });
-            setupPaperSelectors(objectChain, $('#pDockerImage'));
-        });
-
-        $('#pNestId').select2({placeholder: 'Select a Nest'}).on('change', function () {
-            $('#pEggId').html('').select2({
-                data: $.map(_.get(Pyrodactyl.nests, $(this).val() + '.eggs', []), function (item) {
-                    return {
-                        id: item.id,
-                        text: item.name,
-                    };
-                }),
-            });
-
-            if (_.isObject(_.get(Pyrodactyl.nests, $(this).val() + '.eggs.' + Pyrodactyl.server.egg_id))) {
-                $('#pEggId').val(Pyrodactyl.server.egg_id);
-            }
-
-            $('#pEggId').change();
-        }).change();
-    });
-    </script>
+    @include('admin.servers.partials.egg-fields')
 @endsection

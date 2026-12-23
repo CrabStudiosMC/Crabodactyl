@@ -1,3 +1,4 @@
+{{-- Modified by Crabodactyl. --}}
 @extends('layouts.admin')
 
 @section('title')
@@ -14,7 +15,7 @@
 @endsection
 
 @section('content')
-<form action="{{ route('admin.nests.egg.new') }}" method="POST">
+<form action="{{ route('admin.nests.egg.new') }}" method="POST" enctype="multipart/form-data">
     <div class="row">
         <div class="col-xs-12">
             <div class="box">
@@ -29,7 +30,7 @@
                                 <div>
                                     <select name="nest_id" id="pNestId">
                                         @foreach($nests as $nest)
-                                            <option value="{{ $nest->id }}" {{ old('nest_id') != $nest->id ?: 'selected' }}>{{ $nest->name }} &lt;{{ $nest->author }}&gt;</option>
+                                            <option value="{{ $nest->id }}" {{ old('nest_id', request('nest_id')) != $nest->id ?: 'selected' }}>{{ $nest->name }} &lt;{{ $nest->author }}&gt;</option>
                                         @endforeach
                                     </select>
                                     <p class="text-muted small">Think of a Nest as a category. You can put multiple Eggs in a nest, but consider putting only Eggs that are related to each other in each Nest.</p>
@@ -45,6 +46,7 @@
                                 <textarea id="pDescription" name="description" class="form-control" rows="8">{{ old('description') }}</textarea>
                                 <p class="text-muted small">A description of this Egg.</p>
                             </div>
+                            @include('admin.eggs.metadata')
                             <div class="form-group">
                                 <div class="checkbox checkbox-primary no-margin-bottom">
                                     <input id="pForceOutgoingIp" name="force_outgoing_ip" type="checkbox" value="1" {{ \Pterodactyl\Helpers\Utilities::checked('force_outgoing_ip', 0) }} />
@@ -64,14 +66,10 @@
                         <div class="col-sm-6">
                             <div class="form-group">
                                 <label for="pDockerImage" class="control-label">Docker Images</label>
-                                <textarea id="pDockerImages" name="docker_images" rows="4" placeholder="quay.io/pterodactyl/service" class="form-control">{{ old('docker_images') }}</textarea>
+                                <textarea id="pDockerImages" name="docker_images" rows="4" placeholder="eclipse-temurin:21-jre" class="form-control">{{ old('docker_images') }}</textarea>
                                 <p class="text-muted small">The docker images available to servers using this egg. Enter one per line. Users will be able to select from this list of images if more than one value is provided.</p>
                             </div>
-                            <div class="form-group">
-                                <label for="pStartup" class="control-label">Startup Command</label>
-                                <textarea id="pStartup" name="startup" class="form-control" rows="10">{{ old('startup') }}</textarea>
-                                <p class="text-muted small">The default startup command that should be used for new servers created with this Egg. You can change this per-server as needed.</p>
-                            </div>
+                            @include('admin.eggs.commands')
                             <div class="form-group">
                                 <label for="pConfigFeatures" class="control-label">Features</label>
                                 <div>
@@ -142,6 +140,7 @@
 
 @section('footer-scripts')
     @parent
+    @include('admin.eggs.command-scripts')
     {!! Theme::js('vendor/lodash/lodash.js') !!}
     <script>
     $(document).ready(function() {
