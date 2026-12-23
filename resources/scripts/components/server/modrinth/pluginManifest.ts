@@ -7,10 +7,10 @@ import saveFileContents from '@/api/server/files/saveFileContents';
 
 /**
  * Location of the manifest, relative to the server root. The file-write API
- * creates parent directories implicitly, so we don't need to create `.pyro/`
+ * creates parent directories implicitly, so we don't need to create `.crab/`
  * ourselves.
  */
-export const MANIFEST_PATH = '/.pyro/versions.json';
+export const MANIFEST_PATH = '/.crab/versions.json';
 
 /**
  * A single tracked mod/plugin. `sha1`, `size` and `mtime` form the cache that
@@ -55,7 +55,7 @@ const isManifestEntry = (value: unknown): value is ManifestEntry => {
 };
 
 /**
- * Reads and parses `.pyro/versions.json`. Tolerates a missing or corrupt file
+ * Reads and parses `.crab/versions.json`. Tolerates a missing or corrupt file
  * by returning an empty manifest, so callers never have to special-case the
  * first-run / hand-edited cases.
  */
@@ -82,7 +82,7 @@ export const readManifest = async (uuid: string): Promise<PluginManifest> => {
 
 /**
  * Serializes and writes the manifest back to disk (pretty-printed for human
- * readability). The write endpoint creates `.pyro/` if it doesn't exist.
+ * readability). The write endpoint creates `.crab/` if it doesn't exist.
  */
 export const writeManifest = async (uuid: string, manifest: PluginManifest): Promise<void> => {
     await saveFileContents(uuid, MANIFEST_PATH, JSON.stringify(manifest, null, 2));

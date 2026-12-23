@@ -123,13 +123,13 @@ export const installModFile = async ({
     if (updateDirectory) {
         // Paper inspects the update folder at startup, so even an incomplete
         // download must stay outside it until it can be moved into place.
-        const temporaryDirectory = '/.pyro/plugin-updates';
+        const temporaryDirectory = '/.crab/plugin-updates';
         const temporaryFilename = `${uuidv4()}.jar`;
         const backupFilename = `${temporaryFilename}.previous`;
         const queuedPath = `${target}/${filename}`;
         const backupPath = `${temporaryDirectory}/${backupFilename}`;
         let backedUp = false;
-        await createDirectory(uuid, '/.pyro', 'plugin-updates');
+        await createDirectory(uuid, '/.crab', 'plugin-updates');
         try {
             await http.post(
                 `/api/client/servers/elytra/${uuid}/files/pull`,
