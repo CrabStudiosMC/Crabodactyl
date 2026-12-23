@@ -39,13 +39,33 @@ class ServerDetailsController extends Controller
     {
         $server = $this->repository->getByUuid($uuid);
 
-        // Ensure the requesting node actually owns this server. Without this check any node
-        // holding a valid daemon token could read configuration (including secrets) for every
-        // server on the panel, regardless of which node it lives on. (GHSA-g7vw-f8p5-c728)
         /** @var \Pterodactyl\Models\Node $node */
         $node = $request->attributes->get('node');
         if ($server->node_id !== $node->id) {
-            throw new HttpForbiddenException('You do not have permission to access this server.');
+            // The source can start streaming before the admin request commits. Wait for
+            // its reservation before granting the recipient access to configuration secrets.
+            $server = $this->connection->transaction(function () use ($server, $node) {
+                $server = Server::query()->sharedLock()->findOrFail($server->id);
+                $transfer = $server->transfer;
+                if (!$transfer || $transfer->archived || $transfer->old_node !== $server->node_id || $transfer->new_node !== $node->id) {
+                    throw new HttpForbiddenException('You do not have permission to access this server.');
+                }
+
+                $allocations = $server->allocations()->where('node_id', $node->id)->get();
+                $primary = $allocations->find($transfer->new_allocation);
+                if (!$primary) {
+                    throw new HttpForbiddenException('You do not have permission to access this server.');
+                }
+
+                // Build the incoming environment with its reserved ports. Ownership only
+                // changes in the database when the destination reports success.
+                $server->node()->associate($node);
+                $server->allocation_id = $primary->id;
+                $server->setRelation('allocation', $primary);
+                $server->setRelation('allocations', $allocations);
+
+                return $server;
+            });
         }
 
         return new JsonResponse([
