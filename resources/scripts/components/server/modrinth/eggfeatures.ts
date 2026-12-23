@@ -19,6 +19,7 @@ export const parseEggFeatures = (features: string[]): LoaderMatch[] => {
         'spigot',
         'bukkit',
         'pufferfish',
+        'velocity',
     ];
 
     features.forEach((feature) => {
