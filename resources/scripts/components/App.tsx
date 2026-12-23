@@ -1,3 +1,4 @@
+// Modified by Crabodactyl.
 // Because of how react-router, react lazy, and signals work with each other
 // the only way to prevent mismatching and weird errors is to import the lib
 // in the root first. The github issue for this is still open. Stupid.
@@ -23,6 +24,7 @@ import PyrodactylProvider from './PyrodactylProvider';
 const DashboardRouter = lazy(() => import('@/routers/DashboardRouter'));
 const ServerRouter = lazy(() => import('@/routers/ServerRouter'));
 const AuthenticationRouter = lazy(() => import('@/routers/AuthenticationRouter'));
+const SetupWizard = lazy(() => import('@/components/setup/SetupWizard'));
 
 interface ExtendedWindow extends Window {
     SiteConfiguration?: SiteSettings;
@@ -78,6 +80,15 @@ const App = () => {
                         />
                         <BrowserRouter>
                             <Routes>
+                                <Route
+                                    path='/setup'
+                                    element={
+                                        <Spinner.Suspense>
+                                            <SetupWizard />
+                                        </Spinner.Suspense>
+                                    }
+                                />
+
                                 <Route
                                     path='/auth/*'
                                     element={

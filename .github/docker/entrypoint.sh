@@ -24,6 +24,9 @@ if [ -z "$APP_KEY" ] || [ -z "$HASHIDS_LENGTH" ] || [ -z "$HASHIDS_SALT" ]; then
   if [ ! -f /app/var/.env ]; then
     echo "Creating .env file."
     touch /app/var/.env
+    if [ -z "$DB_CONNECTION$DB_HOST$DB_DATABASE$DB_URL$DATABASE_URL" ]; then
+      echo 'DB_CONNECTION=setup' >> /app/var/.env
+    fi
   fi
   
   # Replace .env in container with our external .env file
@@ -100,29 +103,52 @@ else
   rm -rf /etc/nginx/http.d/default.conf
 fi
 
-if [[ -z $DB_PORT ]]; then
-  echo -e "DB_PORT not specified, defaulting to 3306"
-  DB_PORT=3306
+# Prefer the mounted driver. The image's sample .env defaults to the wizard,
+# but existing environment-only deployments may rely on implicit MySQL.
+if [ -z "$DB_CONNECTION" ]; then
+  if [ ! -f /app/var/.env ] && [ -n "$DB_HOST$DB_DATABASE$DB_URL$DATABASE_URL" ] && cmp -s /app/.env /app/.env.example; then
+    export DB_CONNECTION=mysql
+  else
+    DB_CONNECTION="$(php -r '
+      require "vendor/autoload.php";
+      $path = is_file("/app/var/.env") ? "/app/var" : "/app";
+      $env = Dotenv\Dotenv::createArrayBacked($path)->safeLoad();
+      echo $env["DB_CONNECTION"] ?? "mysql";
+    ')"
+    export DB_CONNECTION
+  fi
 fi
 
-## check for DB up before starting the panel
-echo "Checking database status."
-until nc -z -v -w30 $DB_HOST $DB_PORT
-do
-  echo "Waiting for database connection..."
-  # wait for 1 seconds before check again
-  sleep 1
-done
+mkdir -p /app/var/setup
+chown nginx:nginx /app/var/setup
+chmod 700 /app/var/setup
+if [ "$DB_CONNECTION" = setup ] || [ "$DB_CONNECTION" = sqlite ]; then
+  if [ "$DB_CONNECTION" = sqlite ]; then
+    file="${DB_DATABASE:-/app/var/setup/panel.sqlite}"
+    if [ ! -e "$file" ]; then
+      touch "$file"
+      chown nginx:nginx "$file"
+      chmod 600 "$file"
+    fi
+  fi
+elif [ -n "$DB_HOST" ]; then
+  if [ "$DB_CONNECTION" = pgsql ]; then
+    DB_PORT="${DB_PORT:-5432}"
+  else
+    DB_PORT="${DB_PORT:-3306}"
+  fi
+  until nc -z -w30 "$DB_HOST" "$DB_PORT"; do
+    echo "Waiting for database connection..."
+    sleep 1
+  done
+fi
 
-## make sure the db is set up
-echo -e "Migrating Database"
-php artisan migrate --force
-
-if [ "$SKIP_SEED" != "True" ]; then
-  echo -e "Seeding database"
-  php artisan migrate --seed --force
+if [ "$DB_CONNECTION" = setup ] && [ ! -f /app/var/setup/database.enc ]; then
+  echo "Open the panel and run php artisan p:setup:key to choose a database."
+elif [ "$SKIP_SEED" = True ]; then
+  php artisan migrate --force
 else
-  echo -e "Skipping database seeding (SKIP_SEED=True)"
+  php artisan migrate --seed --force
 fi
 
 # Setup development environment if specified
@@ -226,6 +252,9 @@ fi
     echo "Skipping development setup, already completed."
   fi
 )
+
+# The scheduler and queue worker must both be able to release file cache locks.
+chown -R nginx:nginx /app/storage/framework/cache
 
 ## start cronjobs for the queue
 echo -e "Starting cron jobs."

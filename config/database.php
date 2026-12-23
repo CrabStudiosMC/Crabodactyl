@@ -37,6 +37,9 @@ return [
   */
 
     'connections' => [
+        // Some console commands resolve a connection before the wizard has run.
+        'setup' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'database' => env('DB_DATABASE', base_path('var/setup/panel.sqlite')),

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 use Illuminate\Support\Str;
 
 return [
@@ -14,7 +15,7 @@ return [
     |
     */
 
-    'default' => env('CACHE_STORE', env('CACHE_DRIVER', 'redis')),
+    'default' => env('CACHE_STORE', env('CACHE_DRIVER', env('DB_CONNECTION') === 'setup' ? 'file' : 'redis')),
 
     /*
     |--------------------------------------------------------------------------

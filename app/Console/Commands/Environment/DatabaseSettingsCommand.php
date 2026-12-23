@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Console\Commands\Environment;
 
 use Illuminate\Console\Command;
@@ -82,6 +83,10 @@ class DatabaseSettingsCommand extends Command
             }
 
             return 1;
+        }
+
+        if (config('database.default') === 'setup') {
+            $this->variables['DB_CONNECTION'] = 'mysql';
         }
 
         $this->writeToEnvironment($this->variables);

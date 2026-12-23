@@ -58,6 +58,10 @@ class SettingsRepository extends EloquentRepository implements SettingsRepositor
      */
     public function get(string $key, mixed $default = null): mixed
     {
+        if (config('database.default') === 'setup') {
+            return value($default);
+        }
+
         // If item has already been requested return it from the cache. If
         // we already know it is missing, immediately return the default value.
         if (array_key_exists($key, self::$cache)) {

@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin\Settings;
 
 use Illuminate\View\View;
@@ -49,7 +50,11 @@ class IndexController extends Controller
   public function update(BaseSettingsFormRequest $request): RedirectResponse
   {
     foreach ($request->normalize() as $key => $value) {
-      $this->settings->set('settings::' . $key, $value);
+      if (in_array($key, ['app:url', 'app:timezone'], true)
+        && ($value === config(str_replace(':', '.', $key)) || config('pterodactyl.load_environment_only'))) {
+        continue;
+      }
+      $this->settings->set('settings::' . $key, $key === 'app:url' ? rtrim($value, '/') : $value);
     }
 
     $this->kernel->call('queue:restart');

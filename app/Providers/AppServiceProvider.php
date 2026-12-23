@@ -11,6 +11,8 @@ use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
+use Pterodactyl\Services\Setup\PanelDatabase;
+use Pterodactyl\Services\Setup\PanelServices;
 use Illuminate\Support\ServiceProvider;
 use Pterodactyl\Extensions\Themes\Theme;
 use Symfony\Component\HttpClient\HttpClient;
@@ -72,6 +74,9 @@ class AppServiceProvider extends ServiceProvider
     Passkeys::ignoreRoutes();
     Passkeys::useUserModel(Models\User::class);
 
+    PanelDatabase::restore();
+    PanelServices::restore();
+
     // Bound health requests before the settings provider opens any connections.
     $request = $this->app->bound('request') ? request() : null;
     if ($request?->is('health', 'admin')) {
@@ -91,10 +96,9 @@ class AppServiceProvider extends ServiceProvider
       }
     }
 
-    // Only load the settings service provider if the environment
-    // is configured to allow it.
-    if (!config('pterodactyl.load_environment_only', false) && $this->app->environment() !== 'testing'
-      && !$request?->is('health')) {
+    // Fresh installs must be able to run key:generate before loading encrypted settings.
+    if (config('app.key') && !PanelDatabase::pending() && !config('pterodactyl.load_environment_only', false)
+      && $this->app->environment() !== 'testing' && !$request?->is('health')) {
       $this->app->register(SettingsServiceProvider::class);
     }
 

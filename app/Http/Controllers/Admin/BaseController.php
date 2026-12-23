@@ -22,11 +22,22 @@ class BaseController extends Controller
     public function index(PanelHealthService $health): Response
     {
         $checks = $health->checks();
+        // Cron runs once a minute. Only the installing admin sees this initial wait.
+        if (session('setup.finished_at', 0) > time() - 75) {
+            foreach (['Scheduler', 'Queue worker'] as $service) {
+                if ($checks[$service]['status'] === 'Unavailable') {
+                    $checks[$service]['status'] = 'Waiting for first check';
+                }
+            }
+        }
+
+        $statuses = array_column($checks, 'status');
 
         return response()->view('admin.index', [
             'checks' => $checks,
             'needsEggs' => rescue(fn () => Egg::query()->doesntExist(), false),
             'healthy' => $health->healthy($checks),
+            'starting' => !array_diff($statuses, ['Healthy', 'Synchronous', 'Waiting for first check']),
             'nodes' => rescue(fn () => $this->nodes($health)),
             'failures' => rescue(fn () => $this->queueFailures()),
             'jobs' => rescue(fn () => $this->elytraJobs()),

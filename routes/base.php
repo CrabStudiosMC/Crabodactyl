@@ -3,9 +3,10 @@
 // Modified by Crabodactyl.
 use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Base;
+use Pterodactyl\Http\Middleware\RedirectToSetup;
 use Pterodactyl\Http\Middleware\RequireTwoFactorAuthentication;
 
-Route::get('/', [Base\IndexController::class, 'index'])->name('index')->fallback();
+Route::get('/', [Base\IndexController::class, 'index'])->middleware(RedirectToSetup::class)->name('index')->fallback();
 Route::prefix('/account/passkeys')->middleware('auth')->controller(Base\PasskeyController::class)->group(function () {
   Route::get('/', 'index')->name('passkeys.index');
   Route::post('/options', 'options')->middleware('throttle:5,1')->name('passkeys.options');

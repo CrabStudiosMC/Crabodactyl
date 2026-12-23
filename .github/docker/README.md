@@ -1,10 +1,10 @@
-# Pterodactyl Panel - Docker Image
-This is a ready to use docker image for the panel.
+# Crabodactyl Docker image
+This Docker image has been adapted for Crabodactyl.
 
 ## Requirements
-This docker image requires some additional software to function. The software can either be provided in other containers (see the [docker-compose.yml](https://github.com/pterodactyl/panel/blob/develop/docker-compose.example.yml) as an example) or as existing instances.
+This docker image requires some additional software to function. The software can either be provided in other containers (see the [docker-compose.yml](../../docker-compose.example.yml) as an example) or as existing instances.
 
-A mysql database is required. We recommend the stock [MariaDB Image](https://hub.docker.com/_/mariadb/) image if you prefer to run it in a docker container. As a non-containerized option we recommend mariadb.
+Choose SQLite for a local file, or provide an empty MySQL, MariaDB or PostgreSQL database. This choice is for panel data. Game server databases are configured separately.
 
 A caching software is required as well. We recommend the stock [Redis Image](https://hub.docker.com/_/redis/) image. You can choose any of the [supported options](#cache-drivers).
 
@@ -12,17 +12,23 @@ You can provide additional settings using a custom `.env` file or by setting the
 
 ## Setup
 
-Start the docker container and the required dependencies (either provide existing ones or start containers as well, see the [docker-compose.yml](https://github.com/pterodactyl/panel/blob/develop/docker-compose.example.yml) file as an example.
+Start the docker container and the required dependencies (either provide existing ones or start containers as well, see the [docker-compose.yml](../../docker-compose.example.yml) file as an example.
 
-After the startup is complete you'll need to create a user.
-If you are running the docker container without docker-compose, use:
+On a fresh database, open the panel URL and generate a setup key on the server.
+
+```sh
+docker compose exec panel php artisan p:setup:key
 ```
-docker exec -it <container id> php artisan p:user:make
-```
-If you are using docker compose use
-```
-docker-compose exec panel php artisan p:user:make
-```
+
+For standalone Docker, use `docker exec -it <container-id> php artisan p:setup:key`. The key expires after 30 minutes. Generating another one invalidates the previous key.
+
+The wizard creates the first administrator and lets you choose starter packs or individual eggs. It saves the panel name, URL and time zone in the database unless `APP_ENVIRONMENT_ONLY=true`. Existing panels and automated installs that already created a user skip the wizard.
+
+Set `DB_CONNECTION=setup` for a new installation to choose and test the database in the wizard. Keep this setting after installation. The panel encrypts the connection details with `APP_KEY` and saves them in `/app/var/setup/database.enc`. SQLite uses `/app/var/setup/panel.sqlite`. Persist and back up the entire `/app/var` volume and your application key. Run the setup key command as the web server user on non-Docker installations.
+
+The wizard detects MySQL or MariaDB when it tests the connection. Under **Advanced**, keep the defaults or select the cache, queue and session drivers. A fresh wizard installation uses filesystem caching and sessions with a database queue unless configured otherwise. Redis connections are checked before setup finishes. Custom service settings are encrypted in /app/var/setup/services.enc and ignored in environment-only mode.
+
+For automated deployments, set `DB_CONNECTION` to `mysql`, `mariadb`, `pgsql` or `sqlite` before starting the panel. The wizard shows the configured connection as read-only. Keep existing installations on their current connection.
 
 ## Environment Variables
 There are multiple environment variables to configure the panel when not providing your own `.env` file, see the following table for details on each available option.
@@ -32,13 +38,14 @@ Note: If your `APP_URL` starts with `https://` you need to provide an `LE_EMAIL`
 | Variable            | Description                                                                    | Required |
 | ------------------- | ------------------------------------------------------------------------------ | -------- |
 | `APP_URL`           | The URL the panel will be reachable with (including protocol)                  | yes      |
-| `APP_TIMEZONE`      | The timezone to use for the panel                                              | yes      |
+| `APP_TIMEZONE`      | Default time zone, editable in panel settings                                   | no       |
 | `LE_EMAIL`          | The email used for letsencrypt certificate generation                          | yes      |
-| `DB_HOST`           | The host of the mysql instance                                                 | yes      |
-| `DB_PORT`           | The port of the mysql instance                                                 | yes      |
-| `DB_DATABASE`       | The name of the mysql database                                                 | yes      |
-| `DB_USERNAME`       | The mysql user                                                                 | yes      |
-| `DB_PASSWORD`       | The mysql password for the specified user                                      | yes      |
+| `DB_CONNECTION`     | Database driver or `setup` for the wizard                                       | no       |
+| `DB_HOST`           | Database server hostname                                                       | no       |
+| `DB_PORT`           | Database port (5432 for PostgreSQL, 3306 for MySQL and MariaDB)                 | no       |
+| `DB_DATABASE`       | Database name or absolute SQLite file path                                      | no       |
+| `DB_USERNAME`       | Database user                                                                  | no       |
+| `DB_PASSWORD`       | Database password                                                              | no       |
 | `CACHE_DRIVER`      | The cache driver        (see [Cache drivers](#cache-drivers) for detais)       | yes      |
 | `SESSION_DRIVER`    |                                                                                | yes      |
 | `QUEUE_DRIVER`      |                                                                                | yes      |
