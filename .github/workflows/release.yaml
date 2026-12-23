@@ -1,31 +1,51 @@
 # Modified by Crabodactyl.
-name: Create & Build Release
+name: Prepare release draft
+
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to create (e.g., 1.0.0)'
+        description: 'Version without the v prefix (e.g. 1.0.0-beta.1 or 1.0.0)'
         required: true
         type: string
-      release_type:
-        description: 'Type of release'
-        required: true
-        type: choice
-        options:
-          - release
-          - prerelease
-        default: release
 
 permissions:
   contents: write
-  packages: write
-  actions: read
 
 jobs:
-  release:
-    name: Create Release
-    uses: ./.github/workflows/release-action.yaml
-    with:
-      version: ${{ inputs.version }}
-      release_type: ${{ inputs.release_type }}
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      TAG: v${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
+      - name: Set panel version
+        id: version
+        run: bash .github/release-version.sh "$TAG"
+
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Build the release archive
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          test -s public/build/manifest.json
+          tar -czf panel.tar.gz .env.example artisan composer.json composer.lock \
+            app bootstrap config database public resources routes storage \
+            LICENSE.md LICENSE_APACHE LICENSE_MIT NOTICE README.md
+          sha256sum panel.tar.gz > checksum.txt
+
+      - name: Create a draft at the build commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.version.outputs.channel == 'beta' }}
+        run: |
+          gh release create "$TAG" panel.tar.gz checksum.txt \
+            --target "$GITHUB_SHA" --title "Crabodactyl $TAG" --generate-notes \
+            --draft --prerelease="$PRERELEASE"

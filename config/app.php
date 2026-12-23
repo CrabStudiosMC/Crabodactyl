@@ -8,8 +8,7 @@ return [
   |--------------------------------------------------------------------------
   | Application Version
   |--------------------------------------------------------------------------
-  | This value is set when creating a Pterodactyl release. You should not
-  | change this value if you are not maintaining your own internal versions.
+  | Release builds replace canary with the published Crabodactyl tag.
   */
 
   'version' => 'canary',

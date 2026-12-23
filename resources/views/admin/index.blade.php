@@ -82,7 +82,7 @@
         available: 'Update available',
         current: 'Up to date',
         development: 'Development build',
-        unpublished: 'No stable releases yet',
+        unpublished: 'No releases yet',
         unavailable: 'Update check unavailable',
       };
 

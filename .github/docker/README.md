@@ -1,5 +1,16 @@
 # Crabodactyl Docker image
-This Docker image has been adapted for Crabodactyl.
+## Release channels
+
+Use `ghcr.io/crabstudiosmc/crabodactyl` with one of these tags.
+
+| Tag | Contents |
+| --- | --- |
+| `v1.0.0-beta.1` | A specific beta. Pin a version for repeatable deployments. |
+| `beta` | The most recently published beta. |
+| `latest` | Stable releases only. Available after the first stable release. |
+| `canary` | The latest build from `main`. Use `canary-<commit SHA>` to pin it. |
+
+Beta panels check for newer betas and stable releases. Stable panels only check for stable releases. The panel never installs updates automatically.
 
 ## Requirements
 This docker image requires some additional software to function. The software can either be provided in other containers (see the [docker-compose.yml](../../docker-compose.example.yml) as an example) or as existing instances.
