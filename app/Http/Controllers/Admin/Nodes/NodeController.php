@@ -4,10 +4,13 @@
 namespace Pterodactyl\Http\Controllers\Admin\Nodes;
 
 use Illuminate\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Pterodactyl\Models\Node;
 use Spatie\QueryBuilder\QueryBuilder;
 use Pterodactyl\Http\Controllers\Controller;
+use Pterodactyl\Services\PanelHealthService;
+use Pterodactyl\Services\Helpers\SoftwareVersionService;
 use Illuminate\Contracts\View\Factory as ViewFactory;
 use Pterodactyl\Repositories\Eloquent\NodeRepository;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +21,24 @@ class NodeController extends Controller
      * NodeController constructor.
      */
     public function __construct(private ViewFactory $view) {}
+
+    public function status(Request $request, PanelHealthService $health, SoftwareVersionService $versions): JsonResponse
+    {
+        $input = $request->validate([
+            'nodes' => ['required', 'array', 'max:25'],
+            'nodes.*' => ['integer', 'min:1'],
+        ]);
+        $nodes = Node::query()->whereKey($input['nodes'])->get();
+        $systems = $health->nodeSystems($nodes->all());
+        $release = rescue(fn () => $versions->elytraRelease());
+
+        return response()->json(array_map(function (array $system) use ($versions, $release) {
+            $update = $release && $system['version'] !== null
+                ? $versions->compare($system['version'], $release) : null;
+
+            return $system + ['status' => $update['status'] ?? 'unavailable', 'latest' => $update['latest'] ?? null];
+        }, $systems))->header('Cache-Control', 'private, no-store');
+    }
 
     /**
      * Returns a listing of nodes on the system.

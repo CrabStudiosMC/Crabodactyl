@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Console\Commands;
 
 use Illuminate\Console\Command;
@@ -25,11 +26,18 @@ class InfoCommand extends Command
      */
     public function handle()
     {
-        $this->output->title('Version Information');
+        $this->output->title('Crabodactyl Version Information');
+        $current = $this->config->get('app.version');
+        $release = $this->versionService->panelUpdate();
+        $upToDate = match ($release['status']) {
+            'current' => 'Yes',
+            'available' => $this->formatText('No', 'bg=red'),
+            default => 'N/A',
+        };
         $this->table([], [
-            ['Panel Version', $this->config->get('app.version')],
-            ['Latest Version', $this->versionService->getPanel()],
-            ['Up-to-Date', $this->versionService->isLatestPanel() ? 'Yes' : $this->formatText('No', 'bg=red')],
+            ['Panel Version', $current],
+            ['Latest Release', $release['latest'] ?? 'Unavailable'],
+            ['Up-to-Date', $upToDate],
             ['Unique Identifier', $this->config->get('pterodactyl.service.author')],
         ], 'compact');
 
