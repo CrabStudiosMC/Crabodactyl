@@ -1,102 +1,83 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Helpers;
 
-use GuzzleHttp\Client;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
-use Pterodactyl\Exceptions\Service\Helper\CdnVersionFetchingException;
 
 class SoftwareVersionService
 {
-    public const VERSION_CACHE_KEY = 'pterodactyl:versioning_data';
-
-    private static array $result;
-
-    /**
-     * SoftwareVersionService constructor.
-     */
-    public function __construct(
-        protected CacheRepository $cache,
-        protected Client $client,
-    ) {
-        self::$result = $this->cacheVersionData();
+    public function __construct(private CacheRepository $cache)
+    {
     }
 
-    /**
-     * Get the latest version of the panel from the CDN servers.
-     */
-    public function getPanel(): string
+    /** @return array{status: string, latest: ?string, checked: string} */
+    public function panelUpdate(bool $refresh = false): array
     {
-        return Arr::get(self::$result, 'panel') ?? 'error';
+        return $this->compare((string) config('app.version'), $this->latestRelease('Crabodactyl', $refresh));
     }
 
-    /**
-     * Get the latest version of the daemon from the CDN servers.
-     */
-    public function getDaemon(): string
+    public function elytraRelease(): array
     {
-        return Arr::get(self::$result, 'wings') ?? 'error';
+        return $this->latestRelease('Elytra');
     }
 
-    /**
-     * Get the URL to the discord server.
-     */
-    public function getDiscord(): string
+    public function compare(string $current, array $release): array
     {
-        return Arr::get(self::$result, 'discord') ?? 'https://discord.gg/UhuYKKK2uM';
+        $latest = $release['tag'];
+        $version = '/^v?(\d+\.\d+\.\d+)(?:\+[0-9A-Za-z.-]+)?$/D';
+
+        $status = match (true) {
+            $release['missing'] => 'unpublished',
+            !$latest || !preg_match($version, $latest, $remote) => 'unavailable',
+            !preg_match($version, $current, $installed) => 'development',
+            version_compare($installed[1], $remote[1], '<') => 'available',
+            default => 'current',
+        };
+
+        return [
+            'status' => $status,
+            'latest' => $status === 'unavailable' ? null : $latest,
+            'checked' => $release['checked']->format('d M, H:i T'),
+        ];
     }
 
-    /**
-     * Get the URL for donations.
-     */
-    public function getDonations(): string
+    public function getDaemon(): ?string
     {
-        return Arr::get(self::$result, 'donations') ?? 'https://liberapay.com/pyro';
+        $tag = $this->elytraRelease()['tag'];
+
+        return $tag ? ltrim($tag, 'v') : null;
     }
 
-    /**
-     * Determine if the current version of the panel is the latest.
-     */
-    public function isLatestPanel(): bool
+    private function latestRelease(string $repository, bool $refresh = false): array
     {
-        if (config('app.version') === 'canary') {
-            return true;
+        $key = "crabodactyl:github-release:v2:{$repository}";
+        $cached = $this->cache->get($key);
+        if ($cached && (!$refresh || $cached['checked']->gt(now()->subMinute()))) {
+            return $cached;
         }
 
-        return version_compare(config('app.version'), $this->getPanel()) >= 0;
-    }
-
-    /**
-     * Determine if a passed daemon version string is the latest.
-     */
-    public function isLatestDaemon(string $version): bool
-    {
-        if ($version === 'develop') {
-            return true;
-        }
-
-        return version_compare($version, $this->getDaemon()) >= 0;
-    }
-
-    /**
-     * Keeps the versioning cache up-to-date with the latest results from the CDN.
-     */
-    protected function cacheVersionData(): array
-    {
-        return $this->cache->remember(self::VERSION_CACHE_KEY, CarbonImmutable::now()->addMinutes(config('pterodactyl.cdn.cache_time', 60)), function () {
-            try {
-                $response = $this->client->request('GET', config('pterodactyl.cdn.url'));
-
-                if ($response->getStatusCode() === 200) {
-                    return json_decode($response->getBody(), true);
-                }
-
-                throw new CdnVersionFetchingException();
-            } catch (\Exception) {
-                return [];
+        try {
+            $url = "https://api.github.com/repos/CrabStudiosMC/{$repository}";
+            $response = Http::acceptJson()->timeout(3)->get("{$url}/releases/latest");
+            $tag = $response->ok() ? $response->json('tag_name') : null;
+            $missing = false;
+            if ($response->notFound()) {
+                // GitHub also returns 404 for repositories we cannot access.
+                $repo = Http::acceptJson()->timeout(2)->get($url);
+                $missing = $repo->ok() && $repo->json('private') === false;
             }
-        });
+        } catch (ConnectionException) {
+            $tag = null;
+            $missing = false;
+        }
+
+        $release = ['tag' => is_string($tag) ? $tag : null, 'missing' => $missing, 'checked' => now()];
+        $minutes = $release['tag'] || $missing ? config('pterodactyl.cdn.cache_time', 60) : 5;
+        $this->cache->put($key, $release, now()->addMinutes($minutes));
+
+        return $release;
     }
 }

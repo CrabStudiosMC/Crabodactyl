@@ -3,75 +3,53 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\JsonResponse;
 use Pterodactyl\Models\Node;
 use Pterodactyl\Models\Server;
-use Illuminate\Http\Client\Pool;
 use Pterodactyl\Models\ElytraJob;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Pterodactyl\Enums\Daemon\Adapters;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Services\PanelHealthService;
 use Pterodactyl\Services\Helpers\SoftwareVersionService;
-use Illuminate\Http\Client\Response as NodeResponse;
 
 class BaseController extends Controller
 {
-    private const MAX_SYSTEM_BYTES = 65536;
-
     public function index(PanelHealthService $health): Response
     {
         $checks = $health->checks();
 
-        // Keep the overview available if the cache or version service is unavailable.
-        $version = rescue(fn () => cache()->get(SoftwareVersionService::VERSION_CACHE_KEY), []);
-
         return response()->view('admin.index', [
-            'donations' => $version['donations'] ?? 'https://liberapay.com/pyro',
             'checks' => $checks,
             'healthy' => $health->healthy($checks),
-            'nodes' => rescue(fn () => $this->nodes()),
+            'nodes' => rescue(fn () => $this->nodes($health)),
             'failures' => rescue(fn () => $this->queueFailures()),
             'jobs' => rescue(fn () => $this->elytraJobs()),
             'backups' => rescue(fn () => $this->backupIntegrity()),
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    private function nodes(): Paginator
+    public function updates(Request $request, SoftwareVersionService $versions): JsonResponse
+    {
+        return response()->json($versions->panelUpdate($request->boolean('refresh')))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function nodes(PanelHealthService $health): Paginator
     {
         $nodes = Node::query()->orderBy('id')->simplePaginate(5, ['*'], 'nodes')->withQueryString();
-        $responses = Http::pool(function (Pool $pool) use ($nodes) {
-            foreach ($nodes as $node) {
-                $token = rescue(fn () => $node->getDecryptedKey(), report: false);
-                if ($token) {
-                    $pool->as((string) $node->id)->withToken($token)->acceptJson()
-                        ->withoutRedirecting()->connectTimeout(1)->timeout(2)
-                        ->withOptions([
-                            'decode_content' => false,
-                            'progress' => static fn ($total, $read) => max($total, $read) > self::MAX_SYSTEM_BYTES,
-                        ])
-                        ->get($node->getConnectionAddress() . '/api/system');
-                }
-            }
-        });
+        $systems = $health->nodeSystems($nodes->items());
 
-        return $nodes->through(function (Node $node) use ($responses) {
-            $response = $responses[$node->id] ?? null;
-            $data = $response instanceof NodeResponse && $response->ok() && strlen($response->body()) <= self::MAX_SYSTEM_BYTES
-                ? $response->json() : null;
-            $version = $data['version'] ?? null;
-            $hasVersion = is_string($version) && trim($version) !== '';
-
-            return [
-                'id' => $node->id,
-                'name' => $node->name,
-                'maintenance' => $node->isUnderMaintenance(),
-                'reachable' => $hasVersion || isset($data['os'], $data['architecture']),
-                'version' => $hasVersion ? mb_substr($version, 0, 80) : 'Unavailable',
-            ];
-        });
+        return $nodes->through(fn (Node $node) => [
+            'id' => $node->id,
+            'name' => $node->name,
+            'maintenance' => $node->isUnderMaintenance(),
+            'reachable' => $systems[$node->id]['reachable'],
+            'version' => $systems[$node->id]['version'] ?? 'Unavailable',
+        ]);
     }
 
     private function queueFailures(): ?Paginator

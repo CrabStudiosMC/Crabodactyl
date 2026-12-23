@@ -39,9 +39,11 @@
         <div class="box-body table-responsive no-padding">
         <table class="table table-hover">
           <tr>
-          <td>Daemon Version</td>
-          <td><code data-attr="info-version"><i class="fa fa-refresh fa-fw fa-spin"></i></code> (Latest:
-            <code>{{ $version->getDaemon() }}</code>)
+          <td>Elytra Version</td>
+          <td><code data-attr="info-version"><i class="fa fa-refresh fa-fw fa-spin"></i></code>
+            @if ($latest = $version->getDaemon())
+              (Latest release: <code>{{ $latest }}</code>)
+            @endif
           </td>
           </tr>
           <tr>

@@ -115,16 +115,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | CDN
+    | GitHub release checks
     |--------------------------------------------------------------------------
-    |
-    | Information for the panel to use when contacting the CDN to confirm
-    | if panel is up to date.
     */
 
     'cdn' => [
         'cache_time' => 60,
-        'url' => 'https://cdn.pterodactyl.io/releases/latest.json',
     ],
 
     /*
