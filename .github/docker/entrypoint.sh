@@ -103,15 +103,16 @@ else
   rm -rf /etc/nginx/http.d/default.conf
 fi
 
-# Honour existing environment-based installs. Only an unconfigured panel
-# should start the browser wizard before migrations.
+# Prefer the mounted driver. The image's sample .env defaults to the wizard,
+# but existing environment-only deployments may rely on implicit MySQL.
 if [ -z "$DB_CONNECTION" ]; then
-  if [ -n "$DB_HOST$DB_DATABASE$DB_URL$DATABASE_URL" ]; then
+  if [ ! -f /app/var/.env ] && [ -n "$DB_HOST$DB_DATABASE$DB_URL$DATABASE_URL" ] && cmp -s /app/.env /app/.env.example; then
     export DB_CONNECTION=mysql
   else
     DB_CONNECTION="$(php -r '
       require "vendor/autoload.php";
-      $env = Dotenv\Dotenv::createArrayBacked("/app")->safeLoad();
+      $path = is_file("/app/var/.env") ? "/app/var" : "/app";
+      $env = Dotenv\Dotenv::createArrayBacked($path)->safeLoad();
       echo $env["DB_CONNECTION"] ?? "mysql";
     ')"
     export DB_CONNECTION
