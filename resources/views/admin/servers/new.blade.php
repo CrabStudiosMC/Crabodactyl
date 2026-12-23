@@ -265,11 +265,7 @@
 
                         <select id="pNestId" name="nest_id" class="form-control">
                             @foreach($nests as $nest)
-                                <option value="{{ $nest->id }}"
-                                    @if($nest->id === old('nest_id'))
-                                        selected="selected"
-                                    @endif
-                                >{{ $nest->name }}</option>
+                                <option value="{{ $nest->id }}" @selected($nest->id == old('nest_id'))>{{ $nest->name }}</option>
                             @endforeach
                         </select>
 
@@ -279,7 +275,9 @@
                     <div class="form-group col-xs-12">
                         <label for="pEggId">Egg</label>
                         <select id="pEggId" name="egg_id" class="form-control"></select>
-                        <p class="small text-muted no-margin">Select the Egg that will define how this server should operate.</p>
+                        <p class="small text-muted no-margin" id="eggHint" role="status" hidden>
+                            No eggs available. Choose another nest or <a href="{{ route('admin.nests') }}" target="_blank" rel="noopener">import an egg in Nests</a> and reload this page.
+                        </p>
                     </div>
                     <div class="form-group col-xs-12">
                         <div class="checkbox checkbox-primary no-margin-bottom">
@@ -319,6 +317,10 @@
                 </div>
 
                 <div class="box-body row">
+                    <div class="form-group col-xs-12" hidden>
+                        <label for="pStartupPreset">Startup preset</label>
+                        <select id="pStartupPreset" class="form-control"></select>
+                    </div>
                     <div class="form-group col-xs-12">
                         <label for="pStartup">Startup Command</label>
                         <input type="text" id="pStartup" name="startup" value="{{ old('startup') }}" class="form-control" />
@@ -344,32 +346,8 @@
 
 @section('footer-scripts')
     @parent
-    {!! Theme::js('vendor/lodash/lodash.js') !!}
-
-    <script type="application/javascript">
-        // Persist 'Service Variables'
-        function serviceVariablesUpdated(eggId, ids) {
-            @if (old('egg_id'))
-                // Check if the egg id matches.
-                if (eggId != '{{ old('egg_id') }}') {
-                    return;
-                }
-
-                @if (old('environment'))
-                    @foreach (old('environment') as $key => $value)
-                        $('#' + ids['{{ $key }}']).val('{{ $value }}');
-                    @endforeach
-                @endif
-            @endif
-            @if(old('image'))
-                $('#pDefaultContainer').val('{{ old('image') }}');
-            @endif
-        }
-        // END Persist 'Service Variables'
-    </script>
-
-    {!! Theme::js('js/admin/server/paper.js') !!}
-    {!! Theme::js('js/admin/new-server.js?v=20261216') !!}
+    {!! Theme::js('js/admin/new-server.js?v=egg-presets') !!}
+    @include('admin.servers.partials.egg-fields')
 
     <script type="application/javascript">
         $(document).ready(function() {
@@ -409,20 +387,6 @@
                 // END Persist 'Additional Allocations' select2
             @endif
             // END Persist 'Node' select2
-
-            // Persist 'Nest' select2
-            @if (old('nest_id'))
-                $('#pNestId').val('{{ old('nest_id') }}').change();
-
-                // Persist 'Egg' select2
-                @if (old('egg_id'))
-                    $('#pEggId').val('{{ old('egg_id') }}').change();
-                @endif
-                // END Persist 'Egg' select2
-            @endif
-            // END Persist 'Nest' select2
         });
     </script>
-
-
 @endsection

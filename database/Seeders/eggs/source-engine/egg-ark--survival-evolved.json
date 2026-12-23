@@ -1,7 +1,7 @@
 {
-    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "_comment": "Modified by Crabodactyl. DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
     "meta": {
-        "version": "PTDL_v1",
+        "version": "PTDL_v2",
         "update_url": null
     },
     "exported_at": "2022-01-18T07:01:38-05:00",
@@ -11,9 +11,9 @@
     "features": [
         "steam_disk_space"
     ],
-    "images": [
-        "quay.io\/parkervcp\/pterodactyl-images:debian_source"
-    ],
+    "docker_images": {
+        "quay.io\/parkervcp\/pterodactyl-images:debian_source": "quay.io\/parkervcp\/pterodactyl-images:debian_source"
+    },
     "file_denylist": [],
     "startup": "rmv() { echo -e \"stopping server\"; rcon -t rcon -a 127.0.0.1:${RCON_PORT} -p ${ARK_ADMIN_PASSWORD} -c saveworld && rcon -a 127.0.0.1:${RCON_PORT} -p ${ARK_ADMIN_PASSWORD} -c DoExit; }; trap rmv 15; cd ShooterGame\/Binaries\/Linux && .\/ShooterGameServer {{SERVER_MAP}}?listen?SessionName=\"{{SESSION_NAME}}\"?ServerPassword={{ARK_PASSWORD}}?ServerAdminPassword={{ARK_ADMIN_PASSWORD}}?Port={{SERVER_PORT}}?RCONPort={{RCON_PORT}}?QueryPort={{QUERY_PORT}}?RCONEnabled=True$( [ \"$BATTLE_EYE\" == \"1\" ] || printf %s ' -NoBattlEye' ) -server {{ARGS}} -log & until echo \"waiting for rcon connection...\"; rcon -t rcon -a 127.0.0.1:${RCON_PORT} -p ${ARK_ADMIN_PASSWORD}; do sleep 5; done",
     "config": {
@@ -37,7 +37,8 @@
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "nullable|alpha_dash|between:1,100"
+            "rules": "nullable|alpha_dash|between:1,100",
+            "field_type": "text"
         },
         {
             "name": "Admin Password",
@@ -46,7 +47,8 @@
             "default_value": "PleaseChangeMe",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|alpha_dash|between:1,100"
+            "rules": "required|alpha_dash|between:1,100",
+            "field_type": "text"
         },
         {
             "name": "Server Map",
@@ -55,16 +57,18 @@
             "default_value": "TheIsland",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|string|max:20"
+            "rules": "required|string|max:20",
+            "field_type": "text"
         },
         {
             "name": "Server Name",
             "description": "ARK server name",
             "env_variable": "SESSION_NAME",
-            "default_value": "A Pterodactyl Hosted ARK Server",
+            "default_value": "An ARK Server hosted with Crabodactyl",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|string|max:128"
+            "rules": "required|string|max:128",
+            "field_type": "text"
         },
         {
             "name": "Rcon Port",
@@ -73,7 +77,8 @@
             "default_value": "27020",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|numeric"
+            "rules": "required|numeric",
+            "field_type": "text"
         },
         {
             "name": "Query Port",
@@ -82,7 +87,8 @@
             "default_value": "27015",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|numeric"
+            "rules": "required|numeric",
+            "field_type": "text"
         },
         {
             "name": "Auto-update server",
@@ -91,7 +97,8 @@
             "default_value": "0",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|boolean"
+            "rules": "required|boolean",
+            "field_type": "text"
         },
         {
             "name": "Battle Eye",
@@ -100,7 +107,8 @@
             "default_value": "1",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|boolean"
+            "rules": "required|boolean",
+            "field_type": "text"
         },
         {
             "name": "App ID",
@@ -109,7 +117,8 @@
             "default_value": "376030",
             "user_viewable": true,
             "user_editable": false,
-            "rules": "nullable|numeric"
+            "rules": "nullable|numeric",
+            "field_type": "text"
         },
         {
             "name": "Additional Arguments",
@@ -118,7 +127,8 @@
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "nullable|string"
+            "rules": "nullable|string",
+            "field_type": "text"
         }
     ]
 }

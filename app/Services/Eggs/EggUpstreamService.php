@@ -6,6 +6,7 @@ use Illuminate\Support\Arr;
 use Pterodactyl\Models\Egg;
 use Illuminate\Support\Facades\DB;
 use Pterodactyl\Models\EggUpstream;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Client\ConnectionException;
 use Pterodactyl\Services\Eggs\Variables\VariableUpdateService;
@@ -25,14 +26,15 @@ class EggUpstreamService
         $candidate = $error = null;
         try {
             $candidate = $this->source->fetch($egg->update_url);
-        } catch (ConnectionException) {
+        } catch (ConnectionException|RequestException) {
             $error = 'Could not reach the upstream source. Check the URL and try again.';
         } catch (\LengthException) {
             $error = 'The upstream egg exceeds 1 MiB.';
         } catch (ValidationException $e) {
-            $error = $e->errors()['update_url'][0] ?? 'The upstream egg failed validation. Check its format and variables.';
+            $error = $e->errors()['update_url'][0] ?? $e->errors()['import_file'][0]
+                ?? 'The upstream egg failed validation. Check its format and variables.';
         } catch (\JsonException|\TypeError|\ErrorException) {
-            $error = 'The source did not return a valid PTDL egg.';
+            $error = 'The source did not return a valid Pterodactyl v2 or Pelican v3 egg.';
         }
 
         // Do not hold a database lock during the HTTP request.
@@ -61,14 +63,19 @@ class EggUpstreamService
             $variables[$variable->env_variable] = $variable->only(EggUpstream::VARIABLE_FIELDS);
         }
 
-        return $egg->only(EggUpstream::FIELDS) + ['variables' => $variables];
+        return EggUpstream::definition($egg) + ['variables' => $variables];
     }
 
     private function changes(array $local, array $target): array
     {
+        // Snapshots saved before multiple commands only contain the default startup.
+        if (isset($target['startup'])) {
+            $target['startup_commands'] = EggUpstream::encodeCommands(['Default' => $target['startup']]);
+        }
+
         $changes = [];
         foreach (EggUpstream::FIELDS as $field) {
-            if ($local[$field] === $target[$field]) {
+            if (!array_key_exists($field, $target) || $local[$field] === $target[$field]) {
                 continue;
             }
 
@@ -161,7 +168,13 @@ class EggUpstreamService
                 }
             }
 
-            $egg->fill(Arr::only($next, array_intersect($selected, EggUpstream::FIELDS)))->save();
+            $fields = Arr::only($next, array_intersect($selected, EggUpstream::FIELDS));
+            if (isset($fields['startup_commands'])) {
+                $fields['startup_commands'] = json_decode($fields['startup_commands'], true, flags: JSON_THROW_ON_ERROR);
+                $fields['startup'] = reset($fields['startup_commands']);
+            }
+
+            $egg->fill($fields)->save();
             $state = $egg->upstream;
             $state->previous = $review['local'];
             $state->saved_at = now();

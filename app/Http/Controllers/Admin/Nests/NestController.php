@@ -1,5 +1,6 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Http\Controllers\Admin\Nests;
 
 use Illuminate\View\View;
@@ -70,6 +71,7 @@ class NestController extends Controller
     {
         return $this->view->make('admin.nests.view', [
             'nest' => $this->repository->getWithEggServers($nest),
+            'nests' => $this->repository->all(),
         ]);
     }
 

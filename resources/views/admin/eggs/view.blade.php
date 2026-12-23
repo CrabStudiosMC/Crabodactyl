@@ -36,10 +36,10 @@
                     <div class="row">
                         <div class="col-xs-8">
                             <div class="form-group no-margin-bottom">
-                                <label for="pName" class="control-label">Egg File</label>
+                                <label for="pImportFile" class="control-label">Egg File</label>
                                 <div>
-                                    <input type="file" name="import_file" class="form-control" style="border: 0;margin-left:-10px;" />
-                                    <p class="text-muted small no-margin-bottom">If you would like to replace settings for this Egg by uploading a new JSON file, simply select it here and press "Update Egg". This will not change any existing startup strings or Docker images for existing servers.</p>
+                                    <input type="file" id="pImportFile" name="import_file" accept=".json,.yaml,.yml" class="form-control" style="border: 0;margin-left:-10px;" />
+                                    <p class="text-muted small no-margin-bottom">Upload a Pterodactyl v2 or Pelican v3 egg in JSON or YAML. Existing servers keep their startup commands and Docker images.</p>
                                 </div>
                             </div>
                         </div>
@@ -53,7 +53,7 @@
         </div>
     </div>
 </form>
-<form action="{{ route('admin.nests.egg.view', $egg->id) }}" method="POST">
+<form action="{{ route('admin.nests.egg.view', $egg->id) }}" method="POST" enctype="multipart/form-data">
     <div class="row">
         <div class="col-xs-12">
             <div class="box">
@@ -88,6 +88,7 @@
                                     followed by a pipe character, and then the image URL. Example: <code>Display Name|ghcr.io/my/egg</code>
                                 </p>
                             </div>
+                            @include('admin.eggs.metadata')
                             <div class="form-group">
                                 <div class="checkbox checkbox-primary no-margin-bottom">
                                     <input id="pForceOutgoingIp" name="force_outgoing_ip" type="checkbox" value="1" @if($egg->force_outgoing_ip) checked @endif />
@@ -111,11 +112,7 @@
                                 <textarea id="pDescription" name="description" class="form-control" rows="8">{{ $egg->description }}</textarea>
                                 <p class="text-muted small">A description of this Egg that will be displayed throughout the Panel as needed.</p>
                             </div>
-                            <div class="form-group">
-                                <label for="pStartup" class="control-label">Startup Command <span class="field-required"></span></label>
-                                <textarea id="pStartup" name="startup" class="form-control" rows="8">{{ $egg->startup }}</textarea>
-                                <p class="text-muted small">The default startup command that should be used for new servers using this Egg.</p>
-                            </div>
+                            @include('admin.eggs.commands')
                             <div class="form-group">
                                 <label for="pConfigFeatures" class="control-label">Features</label>
                                 <div>
@@ -184,8 +181,14 @@
                 <div class="box-footer">
                     {!! csrf_field() !!}
                     <button type="submit" name="_method" value="PATCH" class="btn btn-primary btn-sm pull-right">Save</button>
-                    <a href="{{ route('admin.nests.egg.export', $egg->id) }}" class="btn btn-sm btn-info pull-right" style="margin-right:10px;">Export</a>
-                    <button id="deleteButton" type="submit" name="_method" value="DELETE" class="btn btn-danger btn-sm muted muted-hover">
+                    <div class="btn-group pull-right" style="margin-right:10px;">
+                        <button type="button" class="btn btn-sm btn-info dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Export <span class="caret"></span></button>
+                        <ul class="dropdown-menu dropdown-menu-right">
+                            <li><a href="{{ route('admin.nests.egg.export', ['egg' => $egg->id, 'format' => 'yaml']) }}">Pelican v3 YAML</a></li>
+                            <li><a href="{{ route('admin.nests.egg.export', ['egg' => $egg->id, 'format' => 'json']) }}">Pelican v3 JSON</a></li>
+                        </ul>
+                    </div>
+                    <button id="deleteButton" type="submit" formnovalidate name="_method" value="DELETE" class="btn btn-danger btn-sm muted muted-hover">
                         <i class="fa fa-trash-o"></i>
                     </button>
                 </div>
@@ -197,6 +200,7 @@
 
 @section('footer-scripts')
     @parent
+    @include('admin.eggs.command-scripts')
     <script>
     $('#pConfigFrom').select2();
     $('#deleteButton').on('mouseenter', function (event) {

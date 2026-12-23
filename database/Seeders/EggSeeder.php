@@ -66,7 +66,7 @@ class EggSeeder extends Seeder
             }
 
             $decoded = json_decode(file_get_contents($file->getRealPath()), true, 512, JSON_THROW_ON_ERROR);
-            $file = new UploadedFile($file->getPathname(), $file->getFilename(), 'application/json');
+            $file = new UploadedFile($file->getPathname(), $file->getFilename(), 'application/json', test: true);
 
             $egg = $nest->eggs()
                 ->where('author', $decoded['author'])

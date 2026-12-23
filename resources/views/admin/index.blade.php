@@ -42,6 +42,15 @@
     </div>
   </div>
 
+  @if ($needsEggs ?? false)
+    <div class="box">
+      <div class="box-header with-border"><h3 class="box-title">Set up your first egg</h3></div>
+      <div class="box-body">
+        <a href="{{ route('admin.nests') }}#import" class="btn btn-primary btn-sm pull-right">Import Egg</a>
+        Choose a server template from the catalogue, upload one or create your own.
+      </div>
+    </div>
+  @endif
   @include('admin.health')
 
   <div class="row">

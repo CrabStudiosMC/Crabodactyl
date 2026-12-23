@@ -6,6 +6,7 @@ namespace Pterodactyl\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Http\JsonResponse;
+use Pterodactyl\Models\Egg;
 use Pterodactyl\Models\Node;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\ElytraJob;
@@ -24,6 +25,7 @@ class BaseController extends Controller
 
         return response()->view('admin.index', [
             'checks' => $checks,
+            'needsEggs' => rescue(fn () => Egg::query()->doesntExist(), false),
             'healthy' => $health->healthy($checks),
             'nodes' => rescue(fn () => $this->nodes($health)),
             'failures' => rescue(fn () => $this->queueFailures()),

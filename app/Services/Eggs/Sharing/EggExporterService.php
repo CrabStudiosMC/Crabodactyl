@@ -1,10 +1,11 @@
 <?php
 
+// Modified by Crabodactyl.
 namespace Pterodactyl\Services\Eggs\Sharing;
 
 use Carbon\Carbon;
 use Pterodactyl\Models\Egg;
-use Illuminate\Support\Collection;
+use Symfony\Component\Yaml\Yaml;
 use Pterodactyl\Models\EggVariable;
 use Pterodactyl\Contracts\Repository\EggRepositoryInterface;
 
@@ -18,16 +19,16 @@ class EggExporterService
     }
 
     /**
-     * Return a JSON representation of an egg and its variables.
+     * Return a Pelican v3 representation of an egg and its variables.
      *
      * @throws \Pterodactyl\Exceptions\Repository\RecordNotFoundException
      */
-    public function handle(int $egg): string
+    public function handle(int $egg, string $format = 'json'): string
     {
         $egg = $this->repository->getWithExportAttributes($egg);
 
         $struct = [
-            '_comment' => 'DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO',
+            '_comment' => 'DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY CRABODACTYL - https://github.com/CrabStudiosMC/Crabodactyl',
             'meta' => [
                 'version' => Egg::EXPORT_VERSION,
                 'update_url' => $egg->update_url,
@@ -35,13 +36,14 @@ class EggExporterService
             'exported_at' => Carbon::now()->toAtomString(),
             'name' => $egg->name,
             'author' => $egg->author,
+            'uuid' => $egg->source_uuid ?? $egg->uuid,
             'description' => $egg->description,
-            'features' => $egg->features,
+            'tags' => $egg->tags ?? [],
+            'icon' => $egg->icon,
+            'features' => $egg->inherit_features ?? [],
             'docker_images' => $egg->docker_images,
-            'file_denylist' => Collection::make($egg->inherit_file_denylist)->filter(function ($value) {
-                return !empty($value);
-            }),
-            'startup' => $egg->startup,
+            'file_denylist' => array_values(array_filter($egg->inherit_file_denylist ?? [])),
+            'startup_commands' => $egg->startupCommandOptions(),
             'config' => [
                 'files' => $egg->inherit_config_files,
                 'startup' => $egg->inherit_config_startup,
@@ -55,14 +57,28 @@ class EggExporterService
                     'entrypoint' => $egg->copy_script_entry,
                 ],
             ],
-            'variables' => $egg->variables->transform(function (EggVariable $item) {
-                return Collection::make($item->toArray())
-                    ->except(['id', 'egg_id', 'created_at', 'updated_at'])
-                    ->merge(['field_type' => 'text'])
-                    ->toArray();
-            }),
+            'variables' => $egg->variables->values()->map(function (EggVariable $variable, int $index) {
+                return [
+                    'sort' => $index + 1,
+                    'name' => $variable->name,
+                    'description' => $variable->description,
+                    'env_variable' => $variable->env_variable,
+                    'default_value' => $variable->default_value,
+                    'user_viewable' => $variable->user_viewable,
+                    'user_editable' => $variable->user_editable,
+                    'rules' => explode('|', $variable->rules),
+                ];
+            })->all(),
         ];
 
-        return json_encode($struct, JSON_PRETTY_PRINT);
+        if ($format === 'yaml') {
+            foreach (['files', 'startup', 'logs'] as $key) {
+                $struct['config'][$key] = json_decode($struct['config'][$key] ?? '{}', false, 512, JSON_THROW_ON_ERROR);
+            }
+
+            return Yaml::dump($struct, 10, 2, Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK | Yaml::DUMP_OBJECT_AS_MAP);
+        }
+
+        return json_encode($struct, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 }
