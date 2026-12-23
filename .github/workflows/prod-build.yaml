@@ -1,5 +1,5 @@
 # Modified by Crabodactyl.
-name: Build & Push Version (reusable)
+name: Publish release image
 
 on:
   release:
@@ -12,12 +12,18 @@ permissions:
 jobs:
   build-release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.ref }}
-          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set panel version and validate release channel
+        id: version
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: bash .github/release-version.sh "$TAG"
 
       - name: Login to GHCR
         uses: docker/login-action@v4.8.0
@@ -36,7 +42,7 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: |
-            ghcr.io/crabstudiosmc/crabodactyl:${{ github.ref_name }}
-            ghcr.io/crabstudiosmc/crabodactyl:latest
+            ghcr.io/crabstudiosmc/crabodactyl:${{ env.TAG }}
+            ghcr.io/crabstudiosmc/crabodactyl:${{ steps.version.outputs.channel }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
