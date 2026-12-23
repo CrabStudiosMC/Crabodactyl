@@ -41,12 +41,7 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label for="pBackupDisk" class="form-label">Backup Disk</label>
-                        <div>
-                        <select name="backupDisk" id="pBackupDisk" class="form-control">
-                            <!-- Populated via Script-->
-                        </select>
-                        </div>
+                        @include('admin.nodes.backup-disk')
                     </div>
 
 
@@ -203,15 +198,6 @@
         $('#pLocationId').select2();
 
         $(document).ready(function() {
-            const backupDiskSelect = document.getElementById('pBackupDisk');
-            const disks = {!! json_encode($backupDisks ?? []) !!};
-            disks.forEach(disk => {
-                const option = document.createElement('option');
-                option.value = disk;
-                option.textContent = disk;
-                backupDiskSelect.appendChild(option);
-            });
-
             $('[data-toggle="popover"]').popover({
                 placement: 'auto'
             });

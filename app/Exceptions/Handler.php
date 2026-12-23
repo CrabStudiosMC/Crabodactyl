@@ -63,6 +63,7 @@ class Handler extends ExceptionHandler
         'endpoint',
         'token',
         'secret',
+        'access_key_id',
         'password',
         'password_confirmation',
     ];

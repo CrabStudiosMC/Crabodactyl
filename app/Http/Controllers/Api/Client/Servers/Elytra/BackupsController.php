@@ -141,7 +141,7 @@ class BackupsController extends ClientApiController
             'backup_create',
             [
                 'operation' => 'create',
-                'adapter' => $request->input('adapter', $server->node->backupDisk),
+                'adapter' => $server->node->backupDisk ?: config('backups.default', Backup::ADAPTER_RUSTIC_LOCAL),
                 'ignored' => $request->input('ignored', ''),
                 'name' => $request->input('name'),
                 'is_locked' => (bool) $request->input('is_locked', false),

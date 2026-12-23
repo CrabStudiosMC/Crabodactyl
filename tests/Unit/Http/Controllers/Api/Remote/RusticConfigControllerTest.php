@@ -30,7 +30,8 @@ class RusticConfigControllerTest extends TestCase
         $this->assertSame(1800, $configuration['prune_cleanup_timeout']);
         $this->assertSame(43200, $configuration['delete_all_timeout']);
         $this->assertSame(28800, $configuration['integrity_check_timeout']);
-        $this->assertSame('', $configuration['s3']['read_endpoint']);
+        $this->assertArrayNotHasKey('s3', $configuration);
+        $this->assertArrayNotHasKey('enabled', $configuration['local']);
     }
 
     public function testS3ConfigurationPreservesCustomPrefixAndTemporaryCredentials(): void
@@ -53,7 +54,7 @@ class RusticConfigControllerTest extends TestCase
         $path = new \ReflectionMethod($controller, 'getRepositoryPath');
         $this->assertSame(
             'production-backups/customer/custom-prefix/5109824c-7d9e-456d-83c7-7c7b5c0b0822',
-            $path->invoke($controller, $server, 's3')
+            $path->invoke($controller, $server, 's3', config('backups.disks.rustic_s3'))
         );
 
         $credentials = new \ReflectionMethod($controller, 'getS3Credentials');
@@ -68,14 +69,11 @@ class RusticConfigControllerTest extends TestCase
             'force_path_style' => true,
             'disable_ssl' => false,
             'ca_cert_path' => '',
-        ], $credentials->invoke($controller, $server));
+        ], $credentials->invoke($controller, config('backups.disks.rustic_s3')));
 
         $daemon = new Elytra();
         $configuration = new \ReflectionMethod($daemon, 'getBackupConfiguration');
-        $s3 = $configuration->invoke($daemon)['s3'];
-
-        $this->assertSame('https://s3.example.test', $s3['endpoint']);
-        $this->assertSame('https://backup-storage.example.test', $s3['read_endpoint']);
+        $this->assertArrayNotHasKey('s3', $configuration->invoke($daemon));
     }
 
     public function testS3CredentialsWithoutReadEndpointKeepUsingTheOrigin(): void
@@ -85,10 +83,9 @@ class RusticConfigControllerTest extends TestCase
             'endpoint' => 'https://s3.example.test',
         ]);
 
-        $server = new Server();
         $controller = new RusticConfigController();
         $credentials = new \ReflectionMethod($controller, 'getS3Credentials');
-        $configuration = $credentials->invoke($controller, $server);
+        $configuration = $credentials->invoke($controller, config('backups.disks.rustic_s3'));
 
         $this->assertSame('https://s3.example.test', $configuration['endpoint']);
         $this->assertSame('', $configuration['read_endpoint']);

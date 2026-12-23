@@ -5,6 +5,7 @@ namespace Pterodactyl\Services\Nodes;
 
 use Illuminate\Support\Str;
 use Pterodactyl\Models\Node;
+use Pterodactyl\Services\Backups\S3BackupSettings;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Contracts\Encryption\Encrypter;
@@ -33,6 +34,10 @@ class NodeUpdateService
      */
     public function handle(Node $node, array $data, bool $resetToken = false): Node
     {
+        if (($data['backupDisk'] ?? null) !== $node->backupDisk) {
+            app(S3BackupSettings::class)->validateDisk($data['backupDisk'] ?? null);
+        }
+
         if ($resetToken) {
             $data['daemon_token'] = $this->encrypter->encrypt(Str::random(Node::DAEMON_TOKEN_LENGTH));
             $data['daemon_token_id'] = Str::random(Node::DAEMON_TOKEN_ID_LENGTH);

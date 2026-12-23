@@ -11,6 +11,13 @@ return [
     // Options: rustic_local, rustic_s3
     'default' => env('APP_BACKUP_DRIVER', Backup::ADAPTER_RUSTIC_LOCAL),
 
+    // A partially configured environment must never inherit credentials from the database.
+    's3_environment' => (bool) array_filter([
+        env('RUSTIC_S3_ENDPOINT'), env('RUSTIC_S3_READ_ENDPOINT'), env('RUSTIC_S3_REGION'),
+        env('RUSTIC_S3_PREFIX'), env('RUSTIC_S3_SESSION_TOKEN'), env('RUSTIC_S3_FORCE_PATH_STYLE'),
+        env('RUSTIC_S3_DISABLE_SSL'), env('RUSTIC_S3_CA_CERT_PATH'), env('AWS_ENDPOINT'), env('AWS_SESSION_TOKEN'),
+    ]),
+
     // This value is used to determine the lifespan of UploadPart presigned urls for S3 storage.
     // Value is in minutes, so this would default to an hour.
     'presigned_url_lifespan' => env('BACKUP_PRESIGNED_URL_LIFESPAN', 60),
@@ -45,13 +52,6 @@ return [
             // value as persistent repository identity: changing it does not move old data.
             'repository_base_path' => env('RUSTIC_REPOSITORY_BASE_PATH', '/var/lib/pterodactyl/rustic-repos'),
 
-            // Repository version (optional, default handled by rustic)
-            'repository_version' => env('RUSTIC_REPOSITORY_VERSION', 2),
-
-            // Pack size configuration for performance tuning
-            'tree_pack_size_mb' => env('RUSTIC_TREE_PACK_SIZE_MB', 4),
-            'data_pack_size_mb' => env('RUSTIC_DATA_PACK_SIZE_MB', 32),
-
             // Maximum lifetime of a Rustic prune process in seconds. Large
             // remote repositories can legitimately take hours to compact.
             'prune_timeout' => env('RUSTIC_PRUNE_TIMEOUT', 6 * 60 * 60),
@@ -61,10 +61,6 @@ return [
             'prune_cleanup_timeout' => env('RUSTIC_PRUNE_CLEANUP_TIMEOUT', 60 * 60),
             'delete_all_timeout' => env('RUSTIC_DELETE_ALL_TIMEOUT', 24 * 60 * 60),
             'integrity_check_timeout' => env('RUSTIC_INTEGRITY_CHECK_TIMEOUT', 24 * 60 * 60),
-
-            // Hot/cold storage setup option
-            'use_cold_storage' => env('RUSTIC_LOCAL_USE_COLD_STORAGE', false),
-            'hot_repository_path' => env('RUSTIC_LOCAL_HOT_REPOSITORY_PATH', ''),
         ],
 
         // Configuration for Rustic S3 backups. Combines Rustic's features with S3 storage.
@@ -85,11 +81,6 @@ return [
             'key' => env('RUSTIC_S3_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
             'secret' => env('RUSTIC_S3_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
             'session_token' => env('RUSTIC_S3_SESSION_TOKEN', env('AWS_SESSION_TOKEN', '')),
-
-            // Hot/cold storage configuration
-            'use_cold_storage' => env('RUSTIC_S3_USE_COLD_STORAGE', false),
-            'hot_bucket' => env('RUSTIC_S3_HOT_BUCKET', ''),
-            'cold_storage_class' => env('RUSTIC_S3_COLD_STORAGE_CLASS', 'GLACIER'),
 
             // Connection options
             'force_path_style' => env('RUSTIC_S3_FORCE_PATH_STYLE', false),
