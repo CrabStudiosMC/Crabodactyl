@@ -333,6 +333,7 @@ class Server extends Model
     {
         return $this->hasMany(EggVariable::class, 'egg_id', 'egg_id')
             ->select(['egg_variables.*', 'server_variables.variable_value as server_value'])
+            ->orderBy('egg_variables.id')
             ->leftJoin('server_variables', function (JoinClause $join) {
                 // Don't forget to join against the server ID as well since the way we're using this relationship
                 // would actually return all the variables and their values for _all_ servers using that egg,

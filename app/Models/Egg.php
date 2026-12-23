@@ -310,7 +310,7 @@ class Egg extends Model
      */
     public function variables(): HasMany
     {
-        return $this->hasMany(EggVariable::class, 'egg_id');
+        return $this->hasMany(EggVariable::class, 'egg_id')->orderBy('egg_variables.id');
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Pterodactyl\Tests\Integration\Services\Elytra;
 
 use Mockery as m;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\ElytraJob;
@@ -135,13 +136,13 @@ class BackupIntegrityJobTest extends IntegrationTestCase
         $job->refresh();
         $server->refresh();
         $this->assertSame(ElytraJob::STATUS_COMPLETED, $job->status);
-        $this->assertSame([
+        $this->assertSame(Arr::sortRecursive([
             'integrity_status' => 'error',
             'mode' => 'subset-5',
             'checked_at' => $checkedAt->toIso8601String(),
             'error' => 'missing pack file referenced by index',
             'repositories_checked' => 2,
-        ], $job->result_data);
+        ]), Arr::sortRecursive($job->result_data));
         $this->assertSame('error', $server->backup_integrity_status);
         $this->assertSame('subset-5', $server->backup_integrity_mode);
         $this->assertTrue($server->backup_integrity_checked_at->equalTo($checkedAt));
