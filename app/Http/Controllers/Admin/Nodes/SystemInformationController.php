@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Pterodactyl\Models\Node;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Http\Controllers\Controller;
+use Pterodactyl\Services\Helpers\SoftwareVersionService;
 use Pterodactyl\Repositories\Daemon\DaemonConfigurationRepository;
 
 class SystemInformationController extends Controller
@@ -30,6 +31,7 @@ class SystemInformationController extends Controller
 
     return new JsonResponse([
       'version' => $data['version'] ?? '',
+      'update' => !empty($data['version']) ? rescue(fn () => app(SoftwareVersionService::class)->elytraUpdate($data['version'])) : null,
       'system' => [
         'type' => Str::title($data['os'] ?? 'Unknown'),
         'arch' => $data['architecture'] ?? '--',

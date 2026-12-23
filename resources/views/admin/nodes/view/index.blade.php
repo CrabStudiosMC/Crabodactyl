@@ -41,9 +41,7 @@
           <tr>
           <td>Elytra Version</td>
           <td><code data-attr="info-version"><i class="fa fa-refresh fa-fw fa-spin"></i></code>
-            @if ($latest = $version->getDaemon())
-              (Latest release: <code>{{ $latest }}</code>)
-            @endif
+            <span data-attr="info-update" class="text-muted"></span>
           </td>
           </tr>
           <tr>
@@ -182,9 +180,17 @@
     $.ajax({
       method: 'GET',
       url: '/admin/nodes/view/{{ $node->id }}/system-information',
-      timeout: 5000,
+      timeout: 10000,
     }).done(function (data) {
-      $('[data-attr="info-version"]').html(escapeHtml(data.version));
+      $('[data-attr="info-version"]').text(data.version || '—');
+      const update = data.update || {};
+      const labels = {
+        current: 'Up to date',
+        available: 'Update available · ' + update.latest,
+        development: 'Development build',
+        unpublished: 'No releases on this channel yet',
+      };
+      $('[data-attr="info-update"]').text(labels[update.status] || 'Update check unavailable');
       $('[data-attr="info-system"]').html(escapeHtml(data.system.type) + ' (' + escapeHtml(data.system.arch) + ') <code>' + escapeHtml(data.system.release) + '</code>');
       $('[data-attr="info-cpus"]').text(data.system.cpus);
     }).fail(function (jqXHR) {
