@@ -3,6 +3,7 @@
 // Modified by Crabodactyl.
 namespace Pterodactyl\Console;
 
+use Pterodactyl\Services\McpOAuth;
 use Pterodactyl\Models\ActivityLog;
 use Pterodactyl\Jobs\WorkerHeartbeat;
 use Illuminate\Support\Facades\Cache;
@@ -48,6 +49,7 @@ class Kernel extends ConsoleKernel
         })->name('Panel heartbeat')->everyMinute();
 
         // https://laravel.com/docs/10.x/upgrade#redis-cache-tags
+        $schedule->call([McpOAuth::class, 'prune'])->name('Prune expired MCP connections')->hourly();
         $schedule->command('cache:prune-stale-tags')->hourly();
         $schedule->call([ServerNotifications::class, 'retryPending'])->name('Retry notification submissions')->everyMinute();
 

@@ -132,6 +132,8 @@ const AccountApiContainer = () => {
         setShowKeys((prev) => ({ ...prev, [identifier]: !prev[identifier] }));
     };
 
+    const revoking = deleteIdentifier.startsWith('mcp_');
+
     return (
         <PageContentBlock title={'API Keys'}>
             <FlashMessageRender byKey='account:api-keys' />
@@ -211,13 +213,13 @@ const AccountApiContainer = () => {
                 <div className='flex flex-wrap items-center gap-2 text-sm text-neutral-400'>
                     MCP endpoint
                     <CopyChip text={window.location.origin + '/mcp'} masked={false} />
-                    <span>Use a personal API key as the bearer token.</span>
+                    <span>Connect with OAuth or use a personal API key as a bearer token.</span>
                 </div>
             </MainPageHeader>
 
             <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm overflow-hidden'>
                 <div className='flex items-center justify-between gap-3 px-5 py-2.5 min-h-[52px] border-b border-[#ffffff08]'>
-                    <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Your keys</h3>
+                    <h3 className='text-base font-semibold tracking-tight text-zinc-100'>Your keys and connections</h3>
                     {keys.length > 0 && (
                         <span className='shrink-0 inline-flex items-center text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded border border-[#ffffff12] bg-[#ffffff05] text-zinc-400'>
                             {keys.length} {keys.length === 1 ? 'key' : 'keys'}
@@ -226,13 +228,19 @@ const AccountApiContainer = () => {
                 </div>
 
                 <Dialog.Confirm
-                    title={'Delete API Key'}
-                    confirm={'Delete Key'}
+                    title={revoking ? 'Revoke MCP access' : 'Delete API Key'}
+                    confirm={revoking ? 'Revoke access' : 'Delete Key'}
                     open={!!deleteIdentifier}
                     onClose={() => setDeleteIdentifier('')}
                     onConfirmed={() => doDeletion(deleteIdentifier)}
                 >
-                    All requests using the <Code>{deleteIdentifier}</Code> key will be invalidated.
+                    {revoking ? (
+                        'This app will need your permission to reconnect.'
+                    ) : (
+                        <>
+                            All requests using the <Code>{deleteIdentifier}</Code> key will be invalidated.
+                        </>
+                    )}
                 </Dialog.Confirm>
 
                 {loading && keys.length === 0 ? (
@@ -279,29 +287,41 @@ const AccountApiContainer = () => {
                                 </div>
 
                                 <div className='flex items-center gap-1.5 shrink-0'>
-                                    <CopyChip text={key.identifier} masked={!showKeys[key.identifier]} />
-                                    <button
-                                        type='button'
-                                        onClick={() => toggleKeyVisibility(key.identifier)}
-                                        aria-label={showKeys[key.identifier] ? 'Hide key' : 'Reveal key'}
-                                        className='flex items-center justify-center w-7 h-7 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-[#ffffff14] transition-colors cursor-pointer'
-                                    >
-                                        {showKeys[key.identifier] ? (
-                                            <EyeSlash width={14} height={14} fill='currentColor' />
-                                        ) : (
-                                            <Eye width={14} height={14} fill='currentColor' />
-                                        )}
-                                    </button>
-                                    <ActionButton
-                                        variant='danger'
-                                        size='sm'
-                                        onClick={() => setDeleteIdentifier(key.identifier)}
-                                        className='flex items-center gap-1.5'
-                                        aria-label='Delete API key'
-                                    >
-                                        <TrashBin width={14} height={14} fill='currentColor' />
-                                        <span className='hidden sm:inline'>Delete</span>
-                                    </ActionButton>
+                                    {key.identifier.startsWith('mcp_') ? (
+                                        <ActionButton
+                                            variant='danger'
+                                            size='sm'
+                                            onClick={() => setDeleteIdentifier(key.identifier)}
+                                        >
+                                            Revoke access
+                                        </ActionButton>
+                                    ) : (
+                                        <>
+                                            <CopyChip text={key.identifier} masked={!showKeys[key.identifier]} />
+                                            <button
+                                                type='button'
+                                                onClick={() => toggleKeyVisibility(key.identifier)}
+                                                aria-label={showKeys[key.identifier] ? 'Hide key' : 'Reveal key'}
+                                                className='flex items-center justify-center w-7 h-7 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-[#ffffff14] transition-colors cursor-pointer'
+                                            >
+                                                {showKeys[key.identifier] ? (
+                                                    <EyeSlash width={14} height={14} fill='currentColor' />
+                                                ) : (
+                                                    <Eye width={14} height={14} fill='currentColor' />
+                                                )}
+                                            </button>
+                                            <ActionButton
+                                                variant='danger'
+                                                size='sm'
+                                                onClick={() => setDeleteIdentifier(key.identifier)}
+                                                className='flex items-center gap-1.5'
+                                                aria-label='Delete API key'
+                                            >
+                                                <TrashBin width={14} height={14} fill='currentColor' />
+                                                <span className='hidden sm:inline'>Delete</span>
+                                            </ActionButton>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         ))}

@@ -83,7 +83,7 @@ abstract class AbstractLoginController extends Controller
         return new JsonResponse([
             'data' => [
                 'complete' => true,
-                'intended' => $this->redirectPath(),
+                'intended' => $request->session()->pull('mcp.return', $this->redirectPath()),
                 'user' => $user->toVueObject(),
             ],
         ]);

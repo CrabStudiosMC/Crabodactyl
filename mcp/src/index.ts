@@ -25,8 +25,6 @@ Bun.serve({
         if (pathname !== '/mcp') return new Response(null, { status: 404 });
         if (request.headers.has('origin')) return new Response(null, { status: 403 });
         const key = /^Bearer ([a-zA-Z0-9_-]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-        if (!key) return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
-        if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
 
         // Nginx overwrites this header with the actual peer. Laravel still decides
         // whether to trust any forwarded addresses from that peer.
@@ -34,10 +32,12 @@ Bun.serve({
         if (!isIP(peer)) return new Response(null, { status: 400 });
         const panel = new Panel({
             ...policy,
-            PANEL_API_KEY: key,
+            PANEL_API_KEY: key ?? '',
             peer,
             forwarded: request.headers.get('x-forwarded-for'),
         });
+        if (!key) return panel.challenge();
+        if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
         const auth = await panel.authenticate();
         if (auth) return auth;
 

@@ -25,6 +25,7 @@ export function tools(mcp: McpServer, panel: Panel) {
         shape: S,
         handle: (args: Args<S>) => Promise<unknown>,
     ) {
+        if (panel.oauth && (name === 'manage_keys' || name === 'account_security')) return;
         if (panel.config.READ_ONLY && effect !== 'read') return;
         const schema = z.strictObject(shape);
         mcp.registerTool<Record<never, never>, typeof schema>(
