@@ -35,9 +35,11 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
+          (cd mcp && bun install --frozen-lockfile --ignore-scripts && bun run build)
           test -s public/build/manifest.json
           tar -czf panel.tar.gz .env.example artisan composer.json composer.lock \
             app bootstrap config database public resources routes storage \
+            mcp/dist/crabodactyl-mcp.js mcp/*.conf mcp/README.md \
             LICENSE.md LICENSE_APACHE LICENSE_MIT NOTICE README.md
           sha256sum panel.tar.gz > checksum.txt
 

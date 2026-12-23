@@ -66,10 +66,7 @@ class DownloadLinkService
             ->setScope($scope)
             ->handle($backup->server->node, $user->id . $backup->server->uuid);
 
-        // Signed URLs are returned to the browser, so they must use the
-        // externally reachable node address rather than the optional internal
-        // address used for Panel-to-daemon traffic.
-        return sprintf('%s%s?token=%s', $backup->server->node->getBrowserConnectionAddress(), $path, $token->toString());
+        return sprintf('%s%s?token=%s', $backup->server->node->getClientConnectionAddress(), $path, $token->toString());
     }
 
     /**

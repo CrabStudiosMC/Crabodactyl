@@ -63,7 +63,7 @@ class WebsocketController extends ClientApiController
             ->setScope(NodeJWTService::SCOPE_WEBSOCKET)
             ->handle($node, $user->id . $server->uuid);
 
-        $socket = str_replace(['https://', 'http://'], ['wss://', 'ws://'], $node->getBrowserConnectionAddress());
+        $socket = str_replace(['https://', 'http://'], ['wss://', 'ws://'], $node->getClientConnectionAddress());
 
         return new JsonResponse([
             'data' => [

@@ -208,6 +208,11 @@ const AccountApiContainer = () => {
                 <p className='text-sm text-neutral-400 leading-relaxed'>
                     Manage personal access tokens for the panel API. Each key can be scoped to specific IP addresses.
                 </p>
+                <div className='flex flex-wrap items-center gap-2 text-sm text-neutral-400'>
+                    MCP endpoint
+                    <CopyChip text={window.location.origin + '/mcp'} masked={false} />
+                    <span>Use a personal API key as the bearer token.</span>
+                </div>
             </MainPageHeader>
 
             <div className='bg-gradient-to-b from-[#ffffff08] to-[#ffffff05] border border-[#ffffff12] rounded-xl shadow-sm overflow-hidden'>
