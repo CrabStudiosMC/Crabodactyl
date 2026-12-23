@@ -8,7 +8,7 @@ import { ModrinthVersion, useInstallMod } from './useInstallMod';
 
 /**
  * Install state for a single Modrinth project, derived from the manifest
- * (`.pyro/versions.json`) rather than a disk scan — cheap enough to run every
+ * (`.crab/versions.json`) rather than a disk scan — cheap enough to run every
  * time the Browse tab mounts. The manifest is written on every install and
  * reconciled against the real files whenever the Installed tab loads, so it
  * may briefly miss jars added by hand; those simply show as not installed

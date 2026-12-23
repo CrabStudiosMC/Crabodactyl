@@ -115,7 +115,7 @@ describe('pending plugin updates', () => {
 
         expect(saveFileContents).toHaveBeenCalledWith(
             'server',
-            '/.pyro/versions.json',
+            '/.crab/versions.json',
             JSON.stringify(result, null, 2),
         );
         expect(result.mods[0]?.versionId).toBe('v2');

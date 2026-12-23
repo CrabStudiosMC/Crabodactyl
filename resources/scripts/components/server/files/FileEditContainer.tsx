@@ -21,7 +21,7 @@ import ErrorBoundary from '@/components/elements/ErrorBoundary';
 import { MainPageHeader } from '@/components/elements/MainPageHeader';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
 import Spinner from '@/components/elements/Spinner';
-import { json5Language } from '@/components/elements/editor/editorState';
+import { hoconLanguage, json5Language } from '@/components/elements/editor/editorState';
 import FileManagerBreadcrumbs from '@/components/server/files/FileManagerBreadcrumbs';
 import FileNameModal from '@/components/server/files/FileNameModal';
 import {
@@ -42,7 +42,7 @@ import { ServerContext } from '@/state/server';
 import useFlash from '@/plugins/useFlash';
 
 const Editor = lazy(() => import('@/components/elements/editor/Editor'));
-const editorLanguages = [...languages, json5Language].sort((a, b) => a.name.localeCompare(b.name));
+const editorLanguages = [...languages, json5Language, hoconLanguage].sort((a, b) => a.name.localeCompare(b.name));
 
 const isMac =
     typeof navigator !== 'undefined' && (/Mac|iPhone|iPad/.test(navigator.platform) || /Mac/.test(navigator.userAgent));

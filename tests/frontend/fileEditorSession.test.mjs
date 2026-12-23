@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers';
 import ts from 'typescript';
 
-import { json5Language } from '../../resources/scripts/components/elements/editor/editorState';
+import { hoconLanguage, json5Language } from '../../resources/scripts/components/elements/editor/editorState';
 import { exceedsEditorLimit } from '../../resources/scripts/components/server/files/fileEditorSize';
 import { formatFileContents } from '../../resources/scripts/components/server/files/formatFileContents';
 import * as helpers from '../../resources/scripts/helpers';
@@ -196,7 +196,7 @@ const mount = (
         '@/components/server/files/formatFileContents': { formatFileContents: formatter },
         '@/components/server/files/fileEditorDrafts': draftModule,
         '@/components/server/files/fileEditorSize': { exceedsEditorLimit },
-        '@/components/elements/editor/editorState': { json5Language },
+        '@/components/elements/editor/editorState': { hoconLanguage, json5Language },
     };
     const require = (name) => {
         if (modules[name]) return modules[name];

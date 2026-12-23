@@ -28,7 +28,7 @@ const options = {
     autoReplace: true,
 };
 const httpError = (status) => new AxiosError('Request failed', undefined, undefined, undefined, { status });
-const temporaryDirectory = '/.pyro/plugin-updates';
+const temporaryDirectory = '/.crab/plugin-updates';
 const installedFiles = (entries) =>
     listFiles.mockImplementation(async (_uuid, directory) =>
         directory === '/plugins' || directory === '/mods' ? entries : [],
@@ -126,7 +126,7 @@ describe('Paper plugin installation', () => {
                 replaced: 1,
             });
             expect(makeDirectory).toHaveBeenCalledWith(options.uuid, '/plugins', 'update');
-            expect(makeDirectory).toHaveBeenCalledWith(options.uuid, '/.pyro', 'plugin-updates');
+            expect(makeDirectory).toHaveBeenCalledWith(options.uuid, '/.crab', 'plugin-updates');
             expectStagedFile();
             expect(pullFile.mock.calls[0][1].url).toBe(options.file.url);
             expect(removeFiles).not.toHaveBeenCalled();

@@ -21,15 +21,32 @@ export const json5Language = LanguageDescription.of({
     },
 });
 
-export function findLanguageByFilename(filename: string): LanguageDescription | undefined {
+export const hoconLanguage = LanguageDescription.of({
+    name: 'HOCON',
+    extensions: ['hocon', 'conf'],
+    async load() {
+        const { hocon } = await import('./hocon');
+        return new LanguageSupport(hocon);
+    },
+});
+
+export function findLanguageByFilename(filename: string, content = ''): LanguageDescription | undefined {
     const basename = filename.split(/[\\/]/).pop() ?? '';
     const extension = /\.([^.]+)$/.exec(basename)?.[1]?.toLowerCase();
     if (extension === 'json5') return json5Language;
 
-    return (
+    const known =
         LanguageDescription.matchFilename(languages, basename) ??
-        languages.find((language) => extension !== undefined && language.extensions.includes(extension))
-    );
+        languages.find((language) => extension !== undefined && language.extensions.includes(extension));
+    if (extension === 'hocon') return hoconLanguage;
+    if (known || extension !== 'conf') return known;
+
+    // .conf is shared by many formats. Look for a MiniMOTD path or structured HOCON settings.
+    const sample = content.slice(0, 8192);
+    if (/(?:^|[\\/])minimotd[\\/]/i.test(filename)) return hoconLanguage;
+    if (/^[ \t]*[\w.-]+[ \t]*[=:][ \t]*(?:\[|\{|\$\{)/m.test(sample)) return hoconLanguage;
+    const nested = /^[ \t]*[\w.-]+[ \t]*\{/m.test(sample) && /^[ \t]*[\w.-]+[ \t]*=/m.test(sample);
+    return nested ? hoconLanguage : undefined;
 }
 
 export function detectLineSeparator(content: string): string {

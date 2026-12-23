@@ -27,7 +27,7 @@ numbers: choosing an older version deliberately queues a downgrade too. Multiple
 installed copies must be resolved while the server is stopped before staging an
 update.
 
-Downloads first go into `/.pyro/plugin-updates`, outside Paper's update scan, and
+Downloads first go into `/.crab/plugin-updates`, outside Paper's update scan, and
 move into the update folder only after completing. A previous queued version is
 moved aside and kept until its replacement is in place. If that move fails, the
 previous version is restored. If restoration also fails, the backup is retained

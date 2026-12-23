@@ -157,7 +157,7 @@ export default function Editor(props: EditorProps) {
     const [customExtensions] = useState(() => new Compartment());
     const initialContent = props.initialContent ?? '';
     const { onLanguageChanged, fetchContent, onContentSaved, bindSetContent, onContentChanged } = props;
-    const detectedLanguage = findLanguageByFilename(props.filename ?? '');
+    const detectedLanguage = findLanguageByFilename(props.filename ?? '', initialContent);
     const language = props.language ?? detectedLanguage;
 
     useEffect(() => {
@@ -176,7 +176,8 @@ export default function Editor(props: EditorProps) {
                         indentUnit.of(
                             detectIndentation(
                                 initialContent,
-                                (options.language ?? findLanguageByFilename(options.filename ?? ''))?.name,
+                                (options.language ?? findLanguageByFilename(options.filename ?? '', initialContent))
+                                    ?.name,
                             ),
                         ),
                     ),
