@@ -46,12 +46,10 @@
 
   <div class="row">
     <div class="col-xs-6 col-sm-3 text-center">
-    <a href="https://discord.gg/UhuYKKK2uM"><button class="btn btn-warning" style="width:100%;"><i
-        class="fa fa-fw fa-support"></i> Get Help <small>(via Discord)</small></button></a>
+      <a href="https://github.com/CrabStudiosMC/Crabodactyl/issues" class="btn btn-warning btn-block"><i class="fa fa-fw fa-support"></i> Report an issue</a>
     </div>
     <div class="col-xs-6 col-sm-3 text-center">
-    <a href="https://pyrodactyl.dev"><button class="btn btn-primary" style="width:100%;"><i
-        class="fa fa-fw fa-link"></i> Documentation</button></a>
+      <a href="https://crabodactyl.app" class="btn btn-primary btn-block"><i class="fa fa-fw fa-link"></i> Website</a>
     </div>
     <div class="clearfix visible-xs-block">&nbsp;</div>
     <div class="col-xs-6 col-sm-3 text-center">
