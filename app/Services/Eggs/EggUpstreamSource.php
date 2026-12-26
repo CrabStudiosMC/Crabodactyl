@@ -2,31 +2,25 @@
 
 namespace Pterodactyl\Services\Eggs;
 
-use GuzzleHttp\Psr7\Utils;
 use Pterodactyl\Models\Egg;
 use Pterodactyl\Models\EggUpstream;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Client\ConnectionException;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 class EggUpstreamSource
 {
-    public function __construct(private EggParserService $parser)
+    public function __construct(private EggParserService $parser, private NoPrivateNetworkHttpClient $client)
     {
     }
 
     public function validateUrl(string $url): void
     {
-        if (EggCatalogue::isCatalogueUrl($url)) {
-            return;
-        }
-
         $parts = parse_url($url);
-        if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array($parts['scheme'] ?? '', ['http', 'https'], true)
-            || isset($parts['user']) || isset($parts['fragment'])
-            || !in_array(strtolower($parts['host'] ?? ''), config('pterodactyl.allowed_egg_hosts'), true)) {
-            throw ValidationException::withMessages(['update_url' => 'Use a Pelican catalogue URL or a direct HTTP or HTTPS URL on a host listed in ALLOWED_EGG_HOSTS.']);
+        if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            || isset($parts['user']) || isset($parts['fragment'])) {
+            throw ValidationException::withMessages(['update_url' => 'Enter a direct HTTP or HTTPS URL without credentials or a fragment.']);
         }
     }
 
@@ -34,35 +28,36 @@ class EggUpstreamSource
     {
         $this->validateUrl($url);
 
-        $tooLarge = false;
         try {
-            $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(10)->withOptions([
-                'decode_content' => false,
-                'progress' => static function ($total, $downloaded) use (&$tooLarge): void {
-                    // The stream handler ignores callback return values.
-                    if (max($total, $downloaded) > EggParserService::MAX_BYTES) {
-                        $tooLarge = true;
-                        throw new \LengthException();
-                    }
-                },
-            ])->get($url);
-        } catch (ConnectionException|RequestException $e) {
-            if ($tooLarge) {
-                throw new \LengthException();
+            $response = $this->client->request('GET', $url, [
+                'max_redirects' => 0,
+                'max_connect_duration' => 3,
+                'max_duration' => 10,
+                'no_proxy' => '*',
+                'buffer' => false,
+                'headers' => ['Accept-Encoding' => 'identity'],
+            ]);
+            $status = $response->getStatusCode();
+            if ($status !== 200) {
+                throw ValidationException::withMessages(['update_url' => "The source returned HTTP {$status}. Check the direct URL."]);
             }
 
-            throw $e;
-        }
+            $body = '';
+            foreach ($this->client->stream($response) as $chunk) {
+                $body .= $chunk->getContent();
+                if (strlen($body) > EggParserService::MAX_BYTES) {
+                    throw new \LengthException();
+                }
+            }
 
-        $body = Utils::copyToString($response->toPsrResponse()->getBody(), EggParserService::MAX_BYTES + 1);
-        if (strlen($body) > EggParserService::MAX_BYTES) {
-            throw new \LengthException();
+            return $body;
+        } catch (TransportExceptionInterface|\InvalidArgumentException) {
+            throw new ConnectionException('Could not reach the egg source.');
+        } finally {
+            if (isset($response)) {
+                $response->cancel();
+            }
         }
-        if (!$response->ok()) {
-            throw ValidationException::withMessages(['update_url' => "The source returned HTTP {$response->status()}. Check the direct URL."]);
-        }
-
-        return $body;
     }
 
     public function fetch(string $url): array
