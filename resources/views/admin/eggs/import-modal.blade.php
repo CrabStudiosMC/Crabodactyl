@@ -39,7 +39,7 @@
                 <fieldset data-panel="url" hidden disabled>
                     <label for="eggUrl">Egg URL</label>
                     <input type="url" id="eggUrl" class="form-control" name="import_file_url" maxlength="2048" placeholder="https://…" required>
-                    <p class="help-block small">Use a direct link to a JSON or YAML file on a trusted host.</p>
+                    <p class="help-block small">Use a direct link to a public JSON or YAML egg file.</p>
                 </fieldset>
 
                 <fieldset data-panel="custom" hidden disabled>

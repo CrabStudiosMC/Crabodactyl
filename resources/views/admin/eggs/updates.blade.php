@@ -35,7 +35,7 @@
                 <input type="url" class="form-control" name="update_url" id="update_url" maxlength="2048" value="{{ old('update_url', $egg->update_url) }}">
                 <span class="input-group-btn"><button class="btn btn-primary">Save source</button></span>
             </div>
-            <p class="help-block">Use a Pelican catalogue link or a direct JSON or YAML link on a host listed in <code>ALLOWED_EGG_HOSTS</code>. Daily checks only report differences. Clear and save to disable checks.</p>
+            <p class="help-block">Use a Pelican catalogue link or a direct link to a public JSON or YAML egg file. Daily checks only report differences. Clear and save to disable checks.</p>
         </form>
         @if($egg->update_url)
             <form action="{{ route('admin.nests.egg.updates.check', $egg->id) }}" method="POST">
