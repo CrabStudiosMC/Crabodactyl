@@ -214,7 +214,7 @@ const TaskDetailsModal = ({ schedule, task }: Props) => {
                                     <FormikFieldWrapper
                                         name={'payload'}
                                         description={
-                                            'Include the files and folders to be excluded in this backup. By default, the contents of your .pyroignore file will be used. If you have reached your backup limit, the oldest backup will be rotated.'
+                                            'Enter files or folders to exclude. Leave blank to use .crabignore in the server root, or .pteroignore if .crabignore is missing. If you have reached your backup limit, the oldest backup will be rotated.'
                                         }
                                     >
                                         <FormikField

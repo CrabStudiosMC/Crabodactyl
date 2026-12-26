@@ -103,8 +103,8 @@ const ModalContent = ({ ...props }: RequiredModalProps) => {
                         name={'ignored'}
                         label={'Ignored Files & Directories'}
                         description={`
-                            Enter the files or folders to ignore while generating this backup. Leave blank to use
-                            the contents of the .pyroignore file in the root of the server directory if present.
+                            Enter files or folders to exclude. Leave blank to use .crabignore in the server root.
+                            If .crabignore is missing, .pteroignore is used instead.
                             Wildcard matching of files and folders is supported in addition to negating a rule by
                             prefixing the path with an exclamation point.
                         `}
