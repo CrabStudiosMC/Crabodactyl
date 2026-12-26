@@ -11,6 +11,7 @@ interface RenderFuncProps<T> {
 
 interface Props<T> {
     data: PaginatedResult<T>;
+    footerClassName?: string;
     showGoToLast?: boolean;
     showGoToFirst?: boolean;
     onPageSelect: (page: number) => void;
@@ -37,7 +38,12 @@ const buildPageList = (current: number, total: number): (number | 'ellipsis')[] 
     return pages;
 };
 
-function Pagination<T>({ data: { items, pagination }, onPageSelect, children }: Props<T>) {
+function Pagination<T>({
+    data: { items, pagination },
+    footerClassName = 'mt-4 px-1',
+    onPageSelect,
+    children,
+}: Props<T>) {
     const isFirstPage = pagination.currentPage === 1;
     const isLastPage = pagination.currentPage >= pagination.totalPages;
 
@@ -53,7 +59,7 @@ function Pagination<T>({ data: { items, pagination }, onPageSelect, children }: 
     return (
         <>
             {children({ items, isFirstPage, isLastPage })}
-            <div className='flex items-center justify-between gap-3 mt-4 px-1 text-xs text-zinc-400'>
+            <div className={`flex items-center justify-between gap-3 text-xs text-zinc-400 ${footerClassName}`}>
                 <span>
                     Page <span className='text-zinc-100 font-medium'>{pagination.currentPage}</span> of{' '}
                     <span className='text-zinc-100 font-medium'>{pagination.totalPages}</span>
