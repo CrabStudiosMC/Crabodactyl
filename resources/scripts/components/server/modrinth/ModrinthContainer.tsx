@@ -283,7 +283,7 @@ const BrowseView = () => {
             )}
 
             {autoApplied ? (
-                <ModList key={JSON.stringify([searchQuery, selectedLoaders, selectedVersions])} />
+                <ModList />
             ) : (
                 <div className='flex items-center justify-center py-16'>
                     <Spinner />

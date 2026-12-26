@@ -14,6 +14,8 @@ const PAGE_SIZE = 20;
 export const ModList = () => {
     const { selectedLoaders, selectedVersions, searchQuery } = useGlobalStateContext();
     const list = useRef<HTMLDivElement>(null);
+    const filters = JSON.stringify([searchQuery, selectedLoaders, selectedVersions]);
+    const [previousFilters, setPreviousFilters] = useState(filters);
     const [page, setPage] = useState(1);
     const [results, setResults] = useState<{ mods: Mod[]; total: number; page: number }>({
         mods: [],
@@ -25,6 +27,12 @@ export const ModList = () => {
     const [error, setError] = useState<string | null>(null);
 
     const [retry, setRetry] = useState(0);
+
+    // Keep matching cards mounted so pending install confirmations survive a filter change.
+    if (filters !== previousFilters) {
+        setPreviousFilters(filters);
+        setPage(1);
+    }
 
     useEffect(() => {
         let cancelled = false;
