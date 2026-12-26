@@ -5,6 +5,10 @@
 <h1 align="center">Crabodactyl</h1>
 
 <p align="center">
+  <img src="https://crabodactyl.app/assets/hero.webp" alt="Crabodactyl panel preview" width="100%">
+</p>
+
+<p align="center">
   A game server management panel for the Elytra daemon.
 </p>
 
