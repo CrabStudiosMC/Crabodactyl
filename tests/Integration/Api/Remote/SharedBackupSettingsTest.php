@@ -9,6 +9,28 @@ use Pterodactyl\Tests\Integration\IntegrationTestCase;
 
 class SharedBackupSettingsTest extends IntegrationTestCase
 {
+    public function testScheduledChecksOnlyReceiveRepositoriesWithSuccessfulBackups(): void
+    {
+        [, $server] = $this->generateTestAccount();
+        $node = $server->node;
+        $this->withHeader('Authorization', 'Bearer ' . $node->daemon_token_id . '.' . decrypt($node->daemon_token));
+        $path = "/api/remote/servers/{$server->uuid}/rustic-config?scheduled_integrity=1&type=";
+        $this->getJson($path . 'local')->assertOk()->assertJsonPath('repository_path', '');
+
+        $backup = Backup::factory()->create([
+            'server_id' => $server->id,
+            'disk' => Backup::ADAPTER_RUSTIC_LOCAL,
+            'is_successful' => false,
+        ]);
+        $this->getJson($path . 'local')->assertOk()->assertJsonPath('repository_path', '');
+        $backup->forceFill(['is_successful' => true, 'completed_at' => now()])->save();
+        $node->forceFill(['backupDisk' => Backup::ADAPTER_RUSTIC_S3])->save();
+        $this->getJson($path . 'local')->assertOk()->assertJsonPath('repository_path', "/var/lib/pterodactyl/rustic-repos/{$server->uuid}");
+        $this->getJson($path . 's3')->assertOk()->assertJsonMissingPath('s3_credentials');
+        $backup->delete();
+        $this->getJson($path . 'local')->assertOk()->assertJsonPath('repository_path', '');
+    }
+
     public function testLocalMountNegotiationPreservesOlderNodesAndCustomPaths(): void
     {
         [, $server] = $this->generateTestAccount();
