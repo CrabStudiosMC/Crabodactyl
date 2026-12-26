@@ -95,7 +95,6 @@ export const MODRINTH_CONFIG = {
 
 // ==================== CONTEXT & HOOK ====================
 interface GlobalState {
-    mods: Mod[];
     loaders: ModLoader[];
     gameVersions: GameVersion[];
     selectedLoaders: string[];
@@ -105,7 +104,6 @@ interface GlobalState {
 }
 
 interface GlobalStateContextType extends GlobalState {
-    setMods: (mods: Mod[]) => void;
     setLoaders: (loaders: ModLoader[]) => void;
     setGameVersions: (versions: GameVersion[]) => void;
     setSelectedLoaders: (loaders: string[]) => void;
@@ -130,7 +128,6 @@ interface GlobalStateProviderProps {
 }
 
 export const GlobalStateProvider: React.FC<GlobalStateProviderProps> = ({ children }) => {
-    const [mods, setMods] = useState<Mod[]>([]);
     const [loaders, setLoaders] = useState<ModLoader[]>([]);
     const [gameVersions, setGameVersions] = useState<GameVersion[]>([]);
     const [selectedLoaders, setSelectedLoaders] = useState<string[]>([]);
@@ -149,14 +146,12 @@ export const GlobalStateProvider: React.FC<GlobalStateProviderProps> = ({ childr
     };
 
     const value: GlobalStateContextType = {
-        mods,
         loaders,
         gameVersions,
         selectedLoaders,
         selectedVersions,
         searchQuery,
         lastUpdated,
-        setMods,
         setLoaders,
         setGameVersions,
         setSelectedLoaders,
@@ -260,7 +255,7 @@ export const ModrinthService = {
         limit?: number;
         offset?: number;
         index?: 'relevance' | 'downloads' | 'updated' | 'newest';
-    }): Promise<ApiResponse<Mod[]>> {
+    }): Promise<ApiResponse<Mod[]> & { total: number }> {
         try {
             // Build the query parameters properly
             const processedParams: Record<string, any> = {
@@ -333,6 +328,7 @@ export const ModrinthService = {
 
             return {
                 data: mods,
+                total: response.data.total_hits,
                 status: response.status,
                 timestamp: Date.now(),
             };
