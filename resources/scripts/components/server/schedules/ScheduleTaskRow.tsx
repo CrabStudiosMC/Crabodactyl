@@ -122,7 +122,7 @@ const ScheduleTaskRow = ({
                     <div>
                         <dt className='text-zinc-400'>{task.action === 'backup' ? 'Ignored files' : 'Payload'}</dt>
                         <dd className='mt-1 font-mono whitespace-pre-wrap break-all text-zinc-100'>
-                            {payloadPreview || (task.action === 'backup' ? 'Use .pyroignore defaults' : 'None')}
+                            {payloadPreview || (task.action === 'backup' ? 'Use server backup exclusions' : 'None')}
                         </dd>
                     </div>
                     <div>
@@ -195,7 +195,7 @@ const ScheduleTaskRow = ({
                 {payloadPreview || <span className='text-zinc-600'>—</span>}
             </div>
             <div className='min-w-0 @min-[56rem]/tasks:hidden font-mono text-xs text-zinc-300 whitespace-pre-wrap break-all'>
-                {payloadPreview || (task.action === 'backup' ? 'Use .pyroignore defaults' : 'No payload')}
+                {payloadPreview || (task.action === 'backup' ? 'Use server backup exclusions' : 'No payload')}
             </div>
             <div className='flex flex-wrap items-center gap-2 @min-[56rem]/tasks:hidden text-xs text-zinc-400'>
                 <span>{delayLabel(task)}</span>

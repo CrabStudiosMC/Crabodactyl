@@ -227,7 +227,9 @@ class BackupPruneStateTest extends IntegrationTestCase
         ]);
         $server = $server->fresh()->load('node');
         $usesAdapter = new \ReflectionMethod(RusticConfigController::class, 'serverUsesRusticAdapter');
-        $this->assertTrue($usesAdapter->invoke(new RusticConfigController(), $server, 's3'));
+        $controller = new RusticConfigController();
+        $this->assertTrue($usesAdapter->invoke($controller, $server, 's3', false));
+        $this->assertFalse($usesAdapter->invoke($controller, $server, 's3', true));
     }
 
     public function testPartialBulkDeleteMarksOnlyTheSuccessfullyDeletedAdapter(): void

@@ -432,15 +432,16 @@ const FileEditorSession = ({ action, filename, inheritedContent, inheritedSavedC
                     </div>
                 </div>
 
-                {filename === '/.pyroignore' ? (
+                {filename === '/.crabignore' || filename === '/.pteroignore' ? (
                     <div className='px-4 py-3 bg-cyan-500/10 border-b border-cyan-500/20'>
                         <p className='text-cyan-100 text-sm leading-relaxed'>
-                            You&apos;re editing a{' '}
+                            Editing{' '}
                             <code className='font-mono bg-[#ffffff15] text-cyan-200 rounded-md py-px px-1.5'>
-                                .pyroignore
+                                {filename.slice(1)}
                             </code>{' '}
-                            file. Any files or directories listed here will be excluded from backups. Wildcards are
-                            supported by using an asterisk (
+                            for backups without custom exclusions.{' '}
+                            {filename === '/.pteroignore' && 'These rules only apply if .crabignore is missing. '}
+                            Wildcards are supported by using an asterisk (
                             <code className='font-mono bg-[#ffffff15] text-cyan-200 rounded-md py-px px-1.5'>*</code>).
                             You can negate a prior rule by prepending an exclamation point (
                             <code className='font-mono bg-[#ffffff15] text-cyan-200 rounded-md py-px px-1.5'>!</code>

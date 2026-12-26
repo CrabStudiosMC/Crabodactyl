@@ -47,7 +47,7 @@ class RusticConfigController extends Controller
         // The daemon's integrity check opens every repo with a non-empty
         // RepositoryPath, so returning an empty payload here is what stops it
         // from checking adapters this server doesn't actually use.
-        if (!$this->serverUsesRusticAdapter($server, $type)) {
+        if (!$this->serverUsesRusticAdapter($server, $type, $request->boolean('scheduled_integrity'))) {
             return response()->json([
                 'backup_type' => $type,
                 'repository_password' => '',
@@ -81,9 +81,14 @@ class RusticConfigController extends Controller
      * that adapter, owns at least one backup created with it, or still has a
      * durable repository state which requires maintenance/accounting access.
      */
-    private function serverUsesRusticAdapter(Server $server, string $type): bool
+    private function serverUsesRusticAdapter(Server $server, string $type, bool $scheduledIntegrity): bool
     {
         $disk = $type === 'local' ? Backup::ADAPTER_RUSTIC_LOCAL : Backup::ADAPTER_RUSTIC_S3;
+
+        // A configured disk can be empty before the first backup or after the last deletion.
+        if ($scheduledIntegrity) {
+            return $server->backups()->where('disk', $disk)->successful()->exists();
+        }
 
         if (($server->node->backupDisk ?? null) === $disk) {
             return true;
