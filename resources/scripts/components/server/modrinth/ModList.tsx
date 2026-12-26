@@ -1,17 +1,38 @@
 // Modified by Crabodactyl.
 import { Box } from '@gravity-ui/icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import Pagination from '@/components/elements/Pagination';
 import Spinner from '@/components/elements/Spinner';
 
 import { ModCard } from './ModCard';
-import { ModrinthService, useGlobalStateContext } from './config';
+import { type Mod, ModrinthService, useGlobalStateContext } from './config';
+
+const PAGE_SIZE = 20;
 
 export const ModList = () => {
-    const { mods, setMods, selectedLoaders, selectedVersions, searchQuery } = useGlobalStateContext();
-    const [isLoading, setIsLoading] = useState(false);
+    const { selectedLoaders, selectedVersions, searchQuery } = useGlobalStateContext();
+    const list = useRef<HTMLDivElement>(null);
+    const filters = JSON.stringify([searchQuery, selectedLoaders, selectedVersions]);
+    const [previousFilters, setPreviousFilters] = useState(filters);
+    const [page, setPage] = useState(1);
+    const [results, setResults] = useState<{ mods: Mod[]; total: number; page: number }>({
+        mods: [],
+        total: 0,
+        page: 1,
+    });
+    const { mods, total } = results;
+    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+
+    const [retry, setRetry] = useState(0);
+
+    // Keep matching cards mounted so pending install confirmations survive a filter change.
+    if (filters !== previousFilters) {
+        setPreviousFilters(filters);
+        setPage(1);
+    }
 
     useEffect(() => {
         let cancelled = false;
@@ -26,15 +47,21 @@ export const ModList = () => {
                 selectedVersions.forEach((version) => facets.push([`versions:${version}`]));
                 facets.push(['server_side:required', 'server_side:optional']);
 
-                const { data } = await ModrinthService.searchMods({
+                const { data, total } = await ModrinthService.searchMods({
                     query: searchQuery || undefined,
                     facets,
-                    limit: 20,
-                    offset: 0,
+                    limit: PAGE_SIZE,
+                    offset: (page - 1) * PAGE_SIZE,
                     index: 'relevance',
                 });
 
-                if (!cancelled) setMods(data);
+                if (cancelled) return;
+                const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+                if (page > lastPage) {
+                    setPage(lastPage);
+                    return;
+                }
+                setResults({ mods: data, total, page });
             } catch (err) {
                 if (!cancelled) {
                     setError('Failed to load mods. Please try again later.');
@@ -49,10 +76,10 @@ export const ModList = () => {
         return () => {
             cancelled = true;
         };
-    }, [selectedLoaders, selectedVersions, searchQuery, setMods]);
+    }, [selectedLoaders, selectedVersions, searchQuery, page, retry]);
 
     return (
-        <div aria-busy={isLoading}>
+        <div ref={list} aria-busy={isLoading} className='scroll-mt-4'>
             {isLoading && (
                 <div role='status' className='flex items-center justify-center gap-2 px-4 py-4 text-sm text-zinc-400'>
                     <Spinner size='small' />
@@ -62,6 +89,9 @@ export const ModList = () => {
             {error && (
                 <div role='alert' className='px-4 py-4 text-center text-sm'>
                     <p className='text-red-400'>{error}</p>
+                    <button type='button' className='mt-2 underline' onClick={() => setRetry((n) => n + 1)}>
+                        Retry
+                    </button>
                     {mods.length > 0 && <p className='mt-1 text-zinc-400'>Previous results are shown.</p>}
                 </div>
             )}
@@ -76,10 +106,33 @@ export const ModList = () => {
                     </p>
                 </div>
             )}
-            <div inert={isLoading || !!error} className='divide-y divide-[#ffffff08]'>
-                {mods.map((mod) => (
-                    <ModCard key={mod.id} mod={mod} />
-                ))}
+            <div inert={isLoading}>
+                <Pagination
+                    footerClassName='flex-wrap border-t border-[#ffffff08] px-4 py-3'
+                    data={{
+                        items: mods,
+                        pagination: {
+                            currentPage: results.page,
+                            perPage: PAGE_SIZE,
+                            total,
+                            totalPages: Math.ceil(total / PAGE_SIZE),
+                            count: mods.length,
+                        },
+                    }}
+                    onPageSelect={(next) => {
+                        list.current?.scrollIntoView({ block: 'start' });
+                        if (next === page) setRetry((n) => n + 1);
+                        setPage(next);
+                    }}
+                >
+                    {({ items }) => (
+                        <div className='divide-y divide-[#ffffff08]'>
+                            {items.map((mod) => (
+                                <ModCard key={mod.id} mod={mod} />
+                            ))}
+                        </div>
+                    )}
+                </Pagination>
             </div>
         </div>
     );

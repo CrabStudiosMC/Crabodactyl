@@ -92,7 +92,7 @@ const SEARCH_DECORATIONS: ISearchOptions['decorations'] = {
 };
 
 const Console = () => {
-    const TERMINAL_PRELUDE = '\u001b[1m\u001b[33mcontainer@pyrodactyl~ \u001b[0m';
+    const TERMINAL_PRELUDE = '\u001b[1m\u001b[33mcontainer@crabodactyl~ \u001b[0m';
     const ref = useRef<HTMLDivElement>(null);
     const terminal = useMemo(
         () =>
