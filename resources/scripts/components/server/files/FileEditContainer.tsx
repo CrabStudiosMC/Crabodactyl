@@ -4,7 +4,7 @@ import type { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { FolderOpenFill, Gear } from '@gravity-ui/icons';
 import { lazy } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -60,6 +60,45 @@ const readPreference = (key: string): boolean => {
     } catch {
         return false;
     }
+};
+
+const SaveLabel = ({ dirty, saving }: { dirty: boolean; saving: boolean }) => {
+    const label = useRef<HTMLSpanElement>(null);
+    const [width, setWidth] = useState<number>();
+
+    useLayoutEffect(() => {
+        const element = label.current!;
+        const measure = () => setWidth(element.offsetWidth);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [dirty]);
+
+    return (
+        <span
+            className='relative overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none'
+            style={{ width }}
+        >
+            <span ref={label} className='block w-max'>
+                <span
+                    key={String(dirty)}
+                    className={
+                        saving
+                            ? 'invisible'
+                            : 'block motion-safe:animate-in fade-in slide-in-from-bottom-1 duration-200'
+                    }
+                >
+                    {dirty ? 'Unsaved changes' : 'Save'}
+                </span>
+            </span>
+            {saving && (
+                <span className='absolute inset-0 flex items-center justify-center'>
+                    <Spinner size='small' />
+                </span>
+            )}
+        </span>
+    );
 };
 
 const FileEditorSession = ({ action, filename, inheritedContent, inheritedSavedContent }: SessionProps) => {
@@ -234,7 +273,7 @@ const FileEditorSession = ({ action, filename, inheritedContent, inheritedSavedC
         <ServerContentBlock className='p-0!' title={action === 'edit' ? `Editing ${filename}` : `New File`}>
             <FlashMessageRender byKey={'files:view'} />
             {hasUnsavedChanges && (
-                <p role='status' className='px-4 py-3 text-sm text-amber-200'>
+                <p role='status' className={action === 'edit' ? 'sr-only' : 'px-4 py-3 text-sm text-amber-200'}>
                     {recoveredDraft ? 'Recovered unsaved changes.' : 'Unsaved changes.'}{' '}
                     {!draftRecoveryFailed && 'Your draft is kept in this tab until you save.'}
                 </p>
@@ -290,7 +329,7 @@ const FileEditorSession = ({ action, filename, inheritedContent, inheritedSavedC
                         </div>
                     </ErrorBoundary>
 
-                    <div className='flex flex-row gap-1 items-center flex-shrink-0'>
+                    <div className='ml-auto flex flex-wrap justify-end gap-1 items-center max-sm:[&>button]:px-2'>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <ActionButton
@@ -405,15 +444,18 @@ const FileEditorSession = ({ action, filename, inheritedContent, inheritedSavedC
                                     size='sm'
                                     disabled={saving || loading}
                                     onClick={() => void save().catch(() => {})}
-                                    className='bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 hover:text-white gap-2'
+                                    aria-label={saving ? 'Saving' : hasUnsavedChanges ? 'Save unsaved changes' : 'Save'}
+                                    title={recoveredDraft && hasUnsavedChanges ? 'Save recovered draft' : 'Save'}
+                                    className={`gap-2 duration-300 motion-reduce:transition-none ${
+                                        hasUnsavedChanges
+                                            ? 'bg-[#fbbf24]! text-[#261b05]! border-[#fbbf24]! hover:brightness-105'
+                                            : 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 hover:text-white'
+                                    }`}
                                 >
-                                    {saving ? <Spinner size='small' isWhite /> : null}
-                                    {saving ? 'Saving' : 'Save'}
-                                    {!saving && (
-                                        <kbd className='hidden lg:inline-flex items-center leading-none font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-100/80 bg-emerald-700/60 border border-emerald-800/60 rounded px-1.5 h-[18px]'>
-                                            {isMac ? '⌘ S' : 'Ctrl + S'}
-                                        </kbd>
-                                    )}
+                                    <SaveLabel dirty={hasUnsavedChanges} saving={saving} />
+                                    <kbd className='inline-flex items-center leading-none font-mono text-[10px] font-semibold uppercase tracking-wide bg-black/5 border border-black/15 rounded px-1.5 h-[18px]'>
+                                        {isMac ? '⌘ S' : 'Ctrl + S'}
+                                    </kbd>
                                 </ActionButton>
                             </Can>
                         ) : (
