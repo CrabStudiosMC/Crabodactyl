@@ -169,6 +169,7 @@ export default function Editor(props: EditorProps) {
                 extensions: [
                     defaultExtensions,
                     EditorState.lineSeparator.of(detectLineSeparator(initialContent)),
+                    EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),
                     customExtensions.of(options.extensions ?? []),
                     languageConfig.of([]),
                     wordWrapConfig.of(options.wordWrap ? EditorView.lineWrapping : []),
